@@ -6,15 +6,37 @@
 - Never ask for missing images or items: item / equipment pictures are in the repo (`img/eq-*.webp`, `ops/test/image29.png`) and on Drive (Items.PicID, Drive › Core Access Ops › Quote pictures). Use them.
 - Go-live (deploy main, then merge) only on the user's order, once per batch.
 
-## Batch 1 (next chat)
-1. **CodeRabbit AC2 review**: user attaches / pastes `~/cr_ac2.txt` (made on Pop!_OS with `cr review --base-commit 7b1d4cc --plain`). Report findings in a short list, then fix all real ones in the same chat.
-2. **All documents** (quote, PI, invoice, money receipt, challan, notes, PO): computer-generated, **no signature required**: drop signature / stamp / name blocks and print one line, "Computer-generated document — no signature required". Every document in the office screens has **PDF (save / download), Print, Email and Cancel** (Cancel with a reason, where the record allows it). Fix the invoice page-2 spill. Bank details: read from Settings (user fills BankName / BankBranch / BankAccountNo / BankRoutingNo).
-3. **Item photos in quotes only**: each quote line shows a small inline thumbnail of the item's catalog photo, on the quote screen and the quote PDF. Nowhere else (challans, invoices, stock screens print no item photo).
-4. **Item codes auto-generated** at item registration, prefixed by class: e.g. CON- consumable, STL- steel, ALU- aluminium, RL- ringlock, … (class picked from a dropdown; code = prefix + next number; existing codes kept).
+## Batch 1 (next chat) — CodeRabbit AC2 fixes + document rules (one round, one TEST install)
+CodeRabbit run 28 Nov 23:20 (17 "major", `cr_ac2.txt`). Triage done — fix the **F** items, no re-review needed for **R** items:
+- F1 `pg_ar.js`: exit code 1 when any check fails (`process.exitCode`).
+- F2 `specReceipt`: a cancelled / dishonoured receipt prints "No active allocations", never "On account".
+- F3 receipts + invoice make: nonce kept **durably** (Payments.Nonce / Invoices.Nonce column, looked up before any write; cache only speeds it up) → a lost cache never makes a 2nd MR / invoice.
+- F4 `officeRcCancel`: always `refreshDoc` every document the receipt ever touched (positive allocations), even when nothing is left to reverse (resumable).
+- F5 `oArPdf_`: when a linked PDF's fingerprint is known and no longer matches, a view login gets NOPDF ("Accounts must remake it"), not the stale copy.
+- F6 `officeInvMake` hire: a failure after the 1st period → retry returns **all** invoices of that job made by this nonce (record `{job, from InvNo}` in the durable op), not only the new one.
+- F7 `arRc` form: auto amount = ticked total − VDS when 6.6 ticked; auto amount cleared when the last document is unticked (a typed amount is kept).
+- F8 `oArRcDo_`: if `allocatePayment` throws after inserting rows, re-read allocations: rows there → refresh docs, no ALLOC warning.
+- F9 `officeInvCancel` (stage invoice): reset the stages **before** marking the invoice Cancelled; a retry on a Cancelled invoice finishes leftover `Invoiced` stages with that InvNo.
+- F10 `oArPdf_`: track "link write started" (as `oChPdf_` `wr`); only bin the new files when the write surely did not happen.
+- F11 `oArPdf_`: under the script lock also check the new file is alive (`oAlive_`) and not older than the linked one (`oPdfNewer_`) before linking (two renders at once).
+- F12 `arInvView`: draw header, money, version (ev) and buttons from `officeInvGet`'s `r.inv`, not the cached list row.
+- F13 check + fix if real: a vendor-only rental job after a full vendor return — can it reach its Final invoice (hireEndDay needs off-hire notice or status Off-hire)? If not, the vendor return posts the same job-status change as an own-stock return.
+- R1 vendor units on already-issued hire invoices: none exist (live Invoices tab was empty before AC2) → write the cutoff in this plan, no code.
+- R2 `pg_ar.js` harness path: `ops/test/h/h/run.js` exists → refuted.
+- R3 credit note vs invoice balance: engine and picker both ignore CN today (same balance) → handle when the credit-note module is built.
+Each F gets one harness test that fails on r37c and passes on the fix (no separate sabotage runs).
 
-## Batch 2
-5. **Trim the panel**: remove tiles / tabs that are overkill for a small company (the SOON placeholders that add nothing: e.g. Enquiries, Tenders, Site inspections / handover, Job look-up, Feed, and any duplicate entry points). Claude lists the removals in one line in the chat, then removes them.
-6. **Project track record** (auto): when a project is secured (contract), it goes into a TrackRecord table automatically: client, project / site, scope, **start / end year** (from the first delivery / last return challan; year only), status **Ongoing / Completed** (kept in the table automatically), amount **optional** (show / hide when printing). Also records from the **strategic partner** (Edipro group). Output: one PDF to download / share with clients. **Ask the user for the partner's project list and details when this starts.**
+Then, same round — **document rules** (user 23:17):
+- All documents (quote, PI, invoice, money receipt, challan, notes, PO): computer-generated, **no signature required** → drop signature / stamp / name blocks, print one line "Computer-generated document — no signature required". Fix the invoice page-2 spill. Bank details from Settings (user fills BankName / BankBranch / BankAccountNo / BankRoutingNo).
+- Every document in the office screens: **PDF (save / download), Print, Email, Cancel** (Cancel with a reason where the record allows it).
+
+## Batch 2 — items + quotes + panel (one round)
+- **Item photos in quotes only**: inline thumbnail of the item's catalog photo on each quote line (quote screen + quote PDF). Nowhere else.
+- **Item codes auto-generated** by class at registration (CON- consumable, STL- steel, ALU- aluminium, RL- ringlock …; dropdown class; prefix + next no.; existing codes kept).
+- **Trim the panel**: remove overkill tiles / tabs (SOON placeholders such as Enquiries, Tenders, Site inspections / handover, Job look-up, Feed, duplicate entry points). List removals in one line, then remove.
+
+## Batch 3 — project track record (one round)
+- Auto TrackRecord table when a project is secured (contract): client, project / site, scope, start / end **year** (first delivery / last return challan), status Ongoing / Completed (auto), amount optional (show / hide). Plus strategic-partner (Edipro group) projects. One PDF to share. **Ask the user for the partner's project list at the start of this batch.**
 
 ## Rule
 Everything above (fixes and features) goes into the next chat(s), built cheaply as above.
