@@ -4175,7 +4175,7 @@ function oArPdf_(token, what, no) {
     });
   } finally { if (!ok) ids.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* an unlinked copy may stay */ } }); }
   if (!ok) oFail_('STALE');
-  oBinNow_(bin, ids); try { oCtLog_(db, 'PDF', key, what); } catch (e) { /* audit only */ }
+  oBinNow_(bin, ids); // makePdf logs the PDF line itself (live r37b: a second line was written as the script owner)
   return { url: url, doc: String(r.doc || '') };
 }
 function officeInvPdf(token, no) { officeGate_(token, null); return oArPdf_(token, 'Invoice', no); }

@@ -257,7 +257,7 @@ function specReceipt(db, payId) {
     { t: 'sums', width: 85, rows: sr },
     { t: 'p', text: [['Amount received in words:  ', { bold: true }], [takaWords(num(p.Amount)) + '.', {}]], size: 9, before: 8, after: 6 }];
   if (vds && p.Mushak66Received !== 'Yes') b.push({ t: 'p', text: '* VAT deducted at source counts as paid only when we receive the Mushak-6.6 certificate.', size: 8.5, italic: true, color: 'grey', after: 4 });
-  if (cheque) b.push({ t: 'p', text: 'Received by ' + String(p.Method).toLowerCase() + ', subject to realisation.', size: 8.5, after: 4 });
+  if (cheque && String(p.ChequeStatus) === 'Pending') b.push({ t: 'p', text: 'Received by ' + String(p.Method).toLowerCase() + ', subject to realisation.', size: 8.5, after: 4 }); // live check r37b: not once cleared
   b.push({ t: 'p', text: NO_CASH_, size: 8.5, before: 4, after: 10 });
   b.push(ourSig_(db, ''));
   return { kind: 'Payments', key: 'PayID', id: payId, folder: 'Receipts', file: fileName_(p.PayID, cu.Name), docTitle: 'Money Receipt', docNo: p.PayID, blocks: b };
