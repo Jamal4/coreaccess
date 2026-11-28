@@ -416,6 +416,8 @@ span.tv{cursor:default}
 .ch-src{font-size:12px;color:#a3e635}.ch-src.own{color:var(--muted)}.ch-neg{color:#fb7185}.ch-out{color:#fbbf24}
 .ch-f3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0 12px}
 .ch-ol{display:grid;grid-template-columns:minmax(0,2fr) 100px minmax(0,1.6fr) 36px;gap:8px;align-items:center;margin-bottom:8px}.ch-ol .inp{height:40px}
+.ch-pk{position:relative;min-width:0}.ch-sug{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:30;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);max-height:260px;overflow:auto;padding:4px 0}.ch-sug[hidden]{display:none}
+.ch-sug button{display:flex;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:0;color:var(--text);padding:8px 12px;font:inherit;font-size:13px;cursor:pointer}.ch-sug button:hover,.ch-sug button.on{background:var(--bg2)}.ch-sug small{color:var(--muted);white-space:nowrap}.ch-sn{padding:8px 12px;font-size:12px;color:var(--muted)}
 .ch-av{font-size:12px;color:var(--muted)}.ch-av b{color:var(--green)}.ch-av i{font-style:normal;color:#a3e635}
 .ch-mini{width:34px;height:34px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.ch-mini:hover{color:#fda4af;border-color:var(--red)}
 .ltab input.ch-n{height:38px;width:80px;text-align:right;padding:0 8px}
@@ -1513,7 +1515,9 @@ function chEdit(c0,kind){
   h+='<div class="f2">'+(isT?'':chFld('cev','Vehicle no.',c.veh,'e.g. DM-TA 11-4821','text',kind==='Delivery'||kind==='Sale'?'can be filled at Post':'optional'))+chFld('cen','Note (prints on the challan)',c.notes,'optional')+'</div></div>';
   var lab={},byLab={};D.items.forEach(function(i){var t=(i.size&&String(i.name).toLowerCase().indexOf(String(i.size).toLowerCase())<0?i.name+' · '+i.size:i.name||i.code)+(i.set?' (set)':'');if(byLab[t.toLowerCase()])t+=' · '+(i.cat||i.code);if(byLab[t.toLowerCase()])t+=' · '+i.code;lab[i.code]=t;byLab[t.toLowerCase()]=i.code;}); /* r36: pick by name, not code */
   var itOf=function(v){v=String(v||'').trim();return byLab[v.toLowerCase()]||(v?'?'+v:'');};
-  h+='<div class="box"><h4>Lines</h4><datalist id="cedl">'+D.items.map(function(i){return '<option value="'+esc(lab[i.code])+'">'+esc((i.cat||'')+(i.set?' · set':''))+'</option>';}).join('')+'</datalist><div id="cels"></div>'+
+  var ITL=D.items.map(function(i){var c=(i.cat||'')+(i.set?(i.cat?' · ':'')+'set':'');return {t:lab[i.code],c:c,k:(lab[i.code]+' '+c).toLowerCase()};}).sort(function(a,b){return a.t<b.t?-1:a.t>b.t?1:0;});
+  var sugFor=function(v){var w=String(v||'').toLowerCase().split(/\s+/).filter(Boolean);return ITL.filter(function(o){return w.every(function(x){return o.k.indexOf(x)>=0;});}).slice(0,50);};
+  h+='<div class="box"><h4>Lines</h4><div id="cels"></div>'+
     '<div class="bar" style="margin:0"><button type="button" class="btn btn-ghost btn-sm" id="cea">'+ic('plus')+'Add line</button>'+(isO?'<button type="button" class="btn btn-ghost btn-sm" id="celd">'+ic('dl')+'Load all of this supplier\'s items at From</button>':'')+'</div>'+
     '<div class="note">'+ic('alert')+'<span>'+(isH?'A set can be received as a set (it becomes its parts). No stock check — it\'s coming in.':kind==='Delivery'||kind==='Sale'?'Sets expand into parts. Post is never refused for stock: it moves what we have, the rest is from outside (no stock moves; still on hire for billing).':'Sets expand into parts; stock is checked on the parts. Short lines show in red and can still be saved as a draft.')+'</span></div></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="cex">Cancel</button><button type="button" class="btn btn-primary" id="ces">'+ic('check')+(isNew?'Save draft':'Save changes')+'</button></div>';
@@ -1523,11 +1527,20 @@ function chEdit(c0,kind){
   var supShow=function(){var V=isV(),f=document.getElementById('cef'),sh=function(i,on){var e=document.getElementById(i);if(e)e.style.display=on?'':'none';};sh('cevw',V);sh('cevx',V);sh('cevn',V&&g('cevd')==='__new');if(f)f.parentNode.style.display=V?'none':'';document.getElementById('cesw').style.display=(isH||isO||fromV()===D.SUP)?'':'none';};
   var jobTo=function(){var t=document.getElementById('cet');if(!t)return;var v=g('cej'),j=chJob(v),q=!j&&v.indexOf('Q:')===0?chQuote(v.slice(2)):null;t.value=j?(kind==='Sale'?'Sold (leaves stock)':(j.site||'site')+(j.siteName?' · '+j.siteName:'')):q?(kind==='Sale'?'Sold (leaves stock)':'site of '+q.no+(q.siteName?' · '+q.siteName:'')):'';};
   function addLine(l){var d=document.createElement('div');d.className='ch-ol';
-    d.innerHTML='<input class="inp np li" list="cedl" placeholder="Search item: ledger, standard, tube…" value="'+esc(lab[l.it]||l.it||'')+'" aria-label="Item" autocomplete="off"><input class="inp np lq" type="number" min="'+(isO?'0.01':'1')+'" step="'+(isO?'0.01':'1')+'" placeholder="Qty" value="'+esc(l.q)+'" aria-label="Qty"><div class="ch-av"></div><button type="button" class="ch-mini" aria-label="Remove line">'+ic('cx')+'</button>';
-    d.querySelector('.ch-mini').onclick=function(){d.parentNode.removeChild(d);info();};d.querySelector('.li').oninput=info;d.querySelector('.lq').oninput=info;box.appendChild(d);}
+    d.innerHTML='<div class="ch-pk"><input class="inp np li" placeholder="Search item: ledger, standard, tube…" value="'+esc(lab[l.it]||l.it||'')+'" aria-label="Item" autocomplete="off"><div class="ch-sug" hidden></div></div><input class="inp np lq" type="number" min="'+(isO?'0.01':'1')+'" step="'+(isO?'0.01':'1')+'" placeholder="Qty" value="'+esc(l.q)+'" aria-label="Qty"><div class="ch-av"></div><button type="button" class="ch-mini" aria-label="Remove line">'+ic('cx')+'</button>';
+    d.querySelector('.ch-mini').onclick=function(){d.parentNode.removeChild(d);info();};d.querySelector('.lq').oninput=info;pk(d);box.appendChild(d);}
+  function pk(d){var inp=d.querySelector('.li'),sg=d.querySelector('.ch-sug'),cur=-1,list=[]; /* r36: own item search (name / category / size, any word order) */
+    var draw=function(){list=sugFor(inp.value);cur=-1;sg.innerHTML=list.length?list.map(function(o,k){return '<button type="button" data-k="'+k+'">'+esc(o.t)+(o.c?'<small>'+esc(o.c)+'</small>':'')+'</button>';}).join(''):'<div class="ch-sn">No item matches</div>';sg.hidden=false;};
+    var pick=function(k){inp.value=list[k].t;sg.hidden=true;info();d.querySelector('.lq').focus();};
+    inp.addEventListener('focus',draw);inp.addEventListener('input',function(){draw();info();});
+    inp.addEventListener('blur',function(){setTimeout(function(){sg.hidden=true;},150);});
+    inp.addEventListener('keydown',function(e){if(sg.hidden)return;var b=sg.querySelectorAll('button');
+      if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!b.length)return;cur=(cur+(e.key==='ArrowDown'?1:b.length-1)+(cur<0&&e.key==='ArrowUp'?1:0))%b.length;[].forEach.call(b,function(x,k){x.classList.toggle('on',k===cur);});b[cur].scrollIntoView({block:'nearest'});}
+      else if(e.key==='Enter'&&(cur>=0||list.length===1)){e.preventDefault();pick(cur>=0?cur:0);}else if(e.key==='Escape')sg.hidden=true;});
+    sg.addEventListener('mousedown',function(e){var b=e.target.closest('button');if(b){e.preventDefault();pick(+b.getAttribute('data-k'));}});}
   function rows(){return [].map.call(box.querySelectorAll('.ch-ol'),function(d){return {d:d,it:itOf(d.querySelector('.li').value),q:d.querySelector('.lq').value.trim()};});}
   function info(){var from=fromV(),sup=g('cesu'),rs=rows(),need=chParts(rs.filter(function(r){return chItem(r.it);}).map(function(r){return {it:r.it,q:+r.q||0};}));supShow();
-    rs.forEach(function(r){var i=chItem(r.it),el=r.d.querySelector('.ch-av');if(!r.it){el.innerHTML='';return;}if(!i){el.innerHTML='<span class="ch-neg">Unknown item</span>';return;}
+    rs.forEach(function(r){var i=chItem(r.it),el=r.d.querySelector('.ch-av');if(!r.it){el.innerHTML='';return;}if(!i){el.innerHTML=sugFor(r.d.querySelector('.li').value).length?'pick an item from the list':'<span class="ch-neg">No item matches</span>';return;}
       var one=function(k){var n=need[k]||0;if(isV())return esc(k)+' '+stQ(n)+' · <i>vendor rental — not our stock</i>';if(isH)return esc(k)+' '+stQ(n)+' coming in';if(from===D.SUP)return esc(k)+' '+stQ(n)+' · <i>direct from '+esc(sup?chSup(sup).name:'the supplier')+'</i>';
         var pl=chPl(k,from),own=Math.max(0,chN(pl[''])),rt=Object.keys(pl).filter(function(w){return w&&chN(pl[w])>0&&(!isO||w===sup);}),u=chUsable(kind,sup,k,from);
         var pa=(isO?[]:['own '+stQ(own)]).concat(rt.map(function(w){return '<i>'+esc(chSup(w).name)+' '+stQ(pl[w])+'</i>';}));
