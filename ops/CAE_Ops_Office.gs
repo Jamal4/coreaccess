@@ -1241,7 +1241,7 @@ function oQView_(db, env, q, L) {
     no: no, rev: num(q.Rev), date: oQDay_(d0), type: oQType_(q), status: String(q.Status || 'Draft'),
     cust: String(cu.Name || q.CustID || ''), contact: String(q.Attention || cu.ContactPerson || ''), phone: String(cu.Phone || ''), email: String(cu.Email || ''),
     project: site && !blank(site.Project) ? String(site.Project) : String(q.Subject || ''), site: site ? String(site.Address || '') : '', subject: String(q.Subject || ''),
-    job: job ? String(job.JobNo) : '', preparedBy: stf ? String(stf.Name || '') : String(q.PreparedBy || ''), valid: d0 == null ? '' : oQDay_(d0 + vd),
+    job: job ? String(job.JobNo) : '', ct: !!(job && oCtLive_(job)), preparedBy: stf ? String(stf.Name || '') : String(q.PreparedBy || ''), valid: d0 == null ? '' : oQDay_(d0 + vd),
     pdf: oQPdfFresh_(env, q, pv.v, true) || (oQLocked_(db, q) ? String(q.PDF || '') : ''), myEmail: String(L.email), tv: tv, money: M, can: oQCan_(a), locked: oQLocked_(db, q), lines: lines,
     tot: t ? { sub: t.subtotal, vatPct: r2(num(t.vatPct) * 100), vat: t.vat, atPct: r2(num(t.atPct) * 100), at: t.at || 0, aitPct: r2(num(t.aitPct) * 100), ait: t.ait || 0,
       total: t.total, advPct: r2(num(t.advancePct) * 100), advance: t.advance, words: typeof qf4Words_ === 'function' ? qf4Words_(t.total) : takaWords(t.total) } : null,
@@ -1742,7 +1742,9 @@ function oCtEvX_(db, j) { // ev = the row + the effective advance % and value (t
   return oQHash_(oCtEv_(j) + '|' + oCtPct_(db, j, q) + '|' + oCtValue_(db, j, q));
 }
 function oCtKind_(j) { var k = String(j.OrderKind == null ? '' : j.OrderKind); return OCT_KINDS_.indexOf(k) >= 0 ? k : 'WO'; }
-function oCtClosed_(j) { return String(j.Status) === 'Closed'; }
+function oCtClosed_(j) { return String(j.Status) === 'Closed' || String(j.Status) === 'Cancelled'; } // ac1b: a cancelled contract is read only too
+function oCtIs_(j) { return !blank(j.OrderKind) || !blank(j.ClientWONo); } // ac1b: a contract = a job with a client order (PO / WO / signed quote) recorded; a job a challan made from a quote is not one
+function oCtLive_(j) { return oCtIs_(j) && String(j.Status) !== 'Cancelled'; }
 function oCtRow_(db, no) { var n = oQNo_(no), j = n ? find(db.rows('Jobs'), 'JobNo', n) : null; if (!j || blank(j.JobNo)) oFail_('NOTFOUND'); return j; }
 function oCtDay_(v, env, what) { // '' or yyyy-mm-dd from 2020 to a year ahead -> a sheet date
   if (v == null || v === '') return '';
@@ -1794,9 +1796,9 @@ function officeContractList(token) {
   db.rows('Quotes').forEach(function (q) { if (oQNo_(String(q.QuoteNo))) qs[String(q.QuoteNo)] = q; });
   db.rows('Staff').forEach(function (s) { stf[String(s.StaffID)] = s; });
   db.rows('QuoteLines').forEach(function (l) { if (l.Selected === 'Yes' && String(l.NeedsFab) === 'Yes') fab[String(l.QuoteNo)] = (fab[String(l.QuoteNo)] || 0) + 1; });
-  var rows = db.rows('Jobs').filter(function (j) { return !blank(j.JobNo); }).map(function (j) {
+  var rows = db.rows('Jobs').filter(function (j) { return !blank(j.JobNo) && oCtIs_(j); }).map(function (j) {
     var qn = String(j.QuoteNo == null ? '' : j.QuoteNo), q = qs[qn] || null, s = sites[String(j.SiteID)] || null, pm = stf[String(j.PM)];
-    if (qn) has[qn] = 1;
+    if (qn && oCtLive_(j)) has[qn] = 1;
     var o = { job: String(j.JobNo), quote: qn, custId: String(j.CustID), cust: oUncell_((cus[String(j.CustID)] || {}).Name || j.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : q ? oUncell_(q.Subject) : '',
       type: String(j.JobType || (q ? oQType_(q) : '')), kind: oCtKind_(j), no: oUncell_(j.ClientWONo), date: oDay_(j.ClientWODate), pm: pm ? oUncell_(pm.Name) : '', status: String(j.Status || 'Awaiting order'), fab: fab[qn] || 0 };
     if (M) { try { var m = oCtMoney_(db, j, q, oCtPis_(db, qn)); o.value = m.value; o.adv = m.adv; o.paid = m.paid; o.pi = m.pi ? m.pi.amount : null; } catch (e) { o.value = null; o.adv = null; o.paid = 0; o.pi = null; } }
@@ -1804,8 +1806,8 @@ function officeContractList(token) {
   });
   var out = { can: C, money: M, rows: rows, today: oDayOf_(env.now()) };
   if (C) {
-    out.free = Object.keys(qs).filter(function (n) { return !has[n] && String(qs[n].Status) === 'Sent'; }).map(function (n) {
-      var q = qs[n], s = sites[String(q.SiteID)] || null, x = { no: n, cust: oUncell_((cus[String(q.CustID)] || {}).Name || q.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : oUncell_(q.Subject), type: oQType_(q),
+    out.free = Object.keys(qs).filter(function (n) { return !has[n] && String(qs[n].Status) !== 'Cancelled'; }).map(function (n) { // ac1b: any quote without a live contract (Draft too: it may have gone out as a PDF)
+      var q = qs[n], s = sites[String(q.SiteID)] || null, x = { no: n, st: String(q.Status || 'Draft'), cust: oUncell_((cus[String(q.CustID)] || {}).Name || q.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : oUncell_(q.Subject), type: oQType_(q),
         advPct: !blank(q.AdvancePct) ? num(q.AdvancePct) : num(S(db, 'AdvancePct', 0.5)), qv: oCtQv_(db, q) };
       if (M) x.total = oCuQTot_(db, q, n);
       return x;
@@ -1838,8 +1840,8 @@ function officeContractMake(token, d) {
     d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
     oQRevFix_(env, db, String(oQRow_(db, d.quote).QuoteNo)); // CR10: a half-saved revision is completed (-> Draft) before the Sent check
     var q = oQRow_(db, d.quote), qn = String(q.QuoteNo), ex = oQJob_(db, qn);
-    if (ex) oFail_('EXISTS|' + ex.JobNo);
-    if (String(q.Status) !== 'Sent') oFail_('QSTATE|' + String(q.Status || 'Draft'));
+    if (ex && (oCtLive_(ex) || String(ex.Status) === 'Closed')) oFail_('EXISTS|' + ex.JobNo);
+    if (String(q.Status) === 'Cancelled') oFail_('QSTATE|Cancelled'); // ac1b: any other status may take the client's order
     if (typeof d.qv !== 'number' || d.qv !== oCtQv_(db, q)) oFail_('STALE'); // the quote changed since the picker was shown
     if (OCT_KINDS_.indexOf(d.kind) < 0) oFail_('BADINPUT|order kind');
     var wo = oQeTxt_(d.no, 60, 'order no.'), wd = oCtDay_(d.date, env, 'order date');
@@ -1849,7 +1851,15 @@ function officeContractMake(token, d) {
     var tot = oCuQTot_(db, q, qn); if (typeof tot !== 'number' || !isFinite(tot) || tot <= 0) oFail_('NOTOTAL');
     oQeRate_(env, L);
     oCtUp_(db);
-    var jn = quoteToJob(db, qn, { woNo: oCell_(wo), woDate: wd || '', pm: pm, extra: { ContractValue: tot, OrderKind: d.kind, AdvancePct: pct } }); // one row write (ContractValue stays the sheet formula live)
+    var jn;
+    if (ex) { // ac1b: the quote already has a job (made by a challan, or a cancelled contract): the order goes on that row, no second job
+      jn = String(ex.JobNo);
+      var pt = { ClientWONo: oCell_(wo), ClientWODate: wd, OrderKind: d.kind, AdvancePct: pct, ContractValue: tot };
+      if (pm) pt.PM = pm;
+      if (String(ex.Status) === 'Cancelled') pt.Status = 'Awaiting order';
+      uiPutRow_(db, 'Jobs', ex, pt);
+      if (String(q.Status) !== 'Accepted') db.update('Quotes', q, { Status: 'Accepted' });
+    } else jn = quoteToJob(db, qn, { woNo: oCell_(wo), woDate: wd || '', pm: pm, extra: { ContractValue: tot, OrderKind: d.kind, AdvancePct: pct } }); // one row write (ContractValue stays the sheet formula live)
     var w = oCtLog_(db, 'Contract made', jn, qn + ' · ' + d.kind + (wo ? ' ' + wo : '') + (pct !== '' ? ' · advance ' + r2(pct * 100) + ' %' : ''));
     return w ? { job: jn, warn: w } : { job: jn };
   });
@@ -1928,6 +1938,33 @@ function officeContractFab(token, d) {
     l = find(db.rows('QuoteLines'), 'LineID', d.line);
     uiPutRow_(db, 'QuoteLines', l, { NeedsFab: v });
     var w = oCtLog_(db, 'Contract line', String(j.JobNo), 'Line ' + num(l.LineNo) + (d.fab ? ': needs fabrication' : ': from stock'));
+    return w ? { ok: true, warn: w } : { ok: true };
+  });
+}
+// ac1b: officeContractCancel(token, d) d = {job, ev, reason} -> {ok}. Refused while a challan of the job is Posted (cancel it first), an invoice is
+// open or advance money came in. Its unpaid PIs are cancelled, the job turns Cancelled (read only), the quote goes back to Sent (can take an order again).
+function officeContractCancel(token, d) {
+  officeGate_(token, OQ_NEED_);
+  return oQW_(token, function (env, db, L) {
+    d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+    var j = oCtRow_(db, d.job), jn = String(j.JobNo);
+    if (!oCtIs_(j)) oFail_('NOTFOUND');
+    if (typeof d.ev !== 'number' || d.ev !== oCtEvX_(db, j)) oFail_('STALE');
+    if (String(j.Status) === 'Cancelled') oFail_('CANCELLED');
+    if (oCtClosed_(j)) oFail_('CLOSED');
+    var why = oQeTxt_(d.reason, 200, 'reason', true);
+    var ch = db.hasTab('Challans') ? db.rows('Challans').filter(function (c) { return String(c.JobNo) === jn && String(c.Status) === 'Posted'; }).length : 0;
+    if (ch) oFail_('CHALLANS|' + ch);
+    var inv = db.hasTab('Invoices') ? db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && !blank(i.InvNo) && i.Status !== 'Cancelled'; }).length : 0;
+    if (inv) oFail_('INVOICED|' + inv);
+    var qn = String(j.QuoteNo == null ? '' : j.QuoteNo), q = qn ? find(db.rows('Quotes'), 'QuoteNo', qn) : null, pis = qn ? oCtPis_(db, qn) : [];
+    if (oCtMoney_(db, j, q, pis).paid > 0) oFail_('PAID');
+    oQeRate_(env, L);
+    pis.forEach(function (p) { db.update('Proformas', p, { Status: 'Cancelled' }); });
+    var nt = oUncell_(j.Notes), line = 'Cancelled ' + oDayOf_(env.now()) + ': ' + why;
+    uiPutRow_(db, 'Jobs', j, { Status: 'Cancelled', Notes: oCell_(nt ? nt + '\n' + line : line) });
+    if (q && String(q.Status) === 'Accepted') db.update('Quotes', q, { Status: 'Sent' });
+    var w = oCtLog_(db, 'Contract cancelled', jn, (qn ? qn + ' · ' : '') + why + (pis.length ? ' · PI cancelled: ' + pis.map(function (p) { return String(p.PINo); }).join(', ') : ''));
     return w ? { ok: true, warn: w } : { ok: true };
   });
 }
@@ -2392,7 +2429,7 @@ function officeChallanList(token) {
       if (t !== 'Site') { var x = pool[p[0]] = pool[p[0]] || {}, y = x[p[1]] = x[p[1]] || {}; y[w] = r2(q); }
       if (w) { var rk = w + '|' + p[0], r = rent[rk] = rent[rk] || { sup: w, it: p[0], yard: 0, rep: 0, site: 0, lost: 0 }; r[OST_GRP_[t]] += q; } }); });
   var items = Object.keys(X.items).filter(function (c) { var i = X.items[c]; return oStSt_(i) === 'Active' && (oStYes_(i.StockTracked) || oStYes_(i.IsSet)); })
-    .map(function (c) { var i = X.items[c]; return { code: c, name: oUncell_(i.Name), size: oUncell_(i.Size), unit: oUncell_(i.Unit), kg: num(i.WeightKg) || 0, set: oStYes_(i.IsSet) }; });
+    .map(function (c) { var i = X.items[c]; return { code: c, name: oUncell_(i.Name), cat: oUncell_(i.Category), size: oUncell_(i.Size), unit: oUncell_(i.Unit), kg: num(i.WeightKg) || 0, set: oStYes_(i.IsSet) }; }); // r36: cat = challan name search
   var kit = {}; Object.keys(X.kit).forEach(function (s) { if (!X.kit[s].bad) kit[s] = X.kit[s].map(function (p) { return { p: p.p, q: p.q }; }); });
   return { can: { PS: oChCan_(a, 'Delivery'), YW: oChCan_(a, 'Transfer'), psH: oChHead_(a, 'Delivery'), ywH: oChHead_(a, 'Transfer') }, rows: rows, jobs: jobs, quotes: quotes, vout: vout, hire: hire, hpool: hpool, pool: pool,
     rent: Object.keys(rent).sort().map(function (k) { var r = rent[k]; ['yard', 'rep', 'site', 'lost'].forEach(function (g) { r[g] = r2(r[g]); }); return r; }).filter(function (r) { return r.yard || r.rep || r.site || r.lost; }),
@@ -3871,7 +3908,7 @@ var OFFICE_WEB_API_ = ['doGet', 'officeLogin', 'officeMe', 'officeLogout', // la
   'officeQuoteList', 'officeQuoteGet', 'officeQuoteTerm', 'officeQuotePdf', 'officeQuoteEmail',
   'officeQuoteForm', 'officeCustomerAdd', 'officeSiteAdd', 'officeQuoteSave',
   'officeCustList', 'officeCustGet', 'officeCustomerSave', 'officeSiteSave',
-  'officeContractList', 'officeContractGet', 'officeContractMake', 'officeContractSave', 'officeContractFab', 'officeContractAdvance',
+  'officeContractList', 'officeContractGet', 'officeContractMake', 'officeContractSave', 'officeContractFab', 'officeContractAdvance', 'officeContractCancel',
   'officeStockList', 'officeStockItem', 'officeItemSave', 'officeStockOpening', 'officeLocList', 'officeLocSave',
   'officeChallanList', 'officeChallanGet', 'officeChallanSave', 'officeChallanPost', 'officeChallanCancel', 'officeChallanPdf',
   'officeAcList', 'officeBillSave', 'officeBillCancel', 'officePaySave', 'officePayCancel',
