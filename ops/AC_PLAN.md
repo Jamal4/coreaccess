@@ -3,7 +3,7 @@
 Rule: tick a box only when it's done and checked. A ticked item is **never redone or re-asked**. Next chat: read this file first and carry on from the first unticked box.
 
 ## Paste prompt (next chat — cloud session)
-`Token-saving mode. Read claude/ops/AC_PLAN.md (same file as ops/AC_PLAN.md in the repo) and carry on from the first unticked box. Repo: Jamal4/coreaccess branch ac1-bills (add it with push access, clone that branch). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ac|pg_f|pg_ch|pg_w4g|pg_m3_r18>.js .. (one at a time). Browser = Linux Chrome; I keep its window in front. Install on TEST via Claude in Chrome (Apps Script editor, sha256 checked; see CH_PLAN.md "Apps Script editor tips"). Any test record made on TEST gets deleted (DB + Drive) at the end of the round. Ask me for any permission straight away.`
+`Token-saving mode. Read claude/ops/AC_PLAN.md (same file as ops/AC_PLAN.md in the repo) and carry on from the first unticked box. Repo: Jamal4/coreaccess branch main (add it with push access; make a new branch for the next module, e.g. ac2-invoices). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ac|pg_f|pg_ch|pg_w4g|pg_m3_r18>.js .. (one at a time). Browser = Linux Chrome; I keep its window in front. Install on TEST via Claude in Chrome (Apps Script editor, sha256 checked; see CH_PLAN.md "Apps Script editor tips"). Any test record made on TEST gets deleted (DB + Drive) at the end of the round. Ask me for any permission straight away.`
 
 ## User rules this module follows (28 Nov)
 - Vendor's DO / invoice come from them: **no** receipt or other document from us; Accounts records the vendor invoice for payment, invoice / DO no. optional, linked to our quote / job / PO.
@@ -11,7 +11,7 @@ Rule: tick a box only when it's done and checked. A ticked item is **never redon
 - A **cash payment to a supplier needs no invoice / PO** → *Direct payment*: makes its own paid bill line (job P/L + payables stay right).
 - 20:07 user: **don't print the material source / delivery-from on the challan**; keep it in the DB (and office screens).
 
-## What was built (branch `ac1-bills`, PR → main not merged)
+## What was built (branch `ac1-bills`, merged into main via PR #16; live on main V68)
 - `r35` 55e0137 · `r35b` 7559941 · `r35c` 17a6b00 · `r35d` e93ab54 (= TEST **V68**, all 16 editor files sha256 = repo).
 - Office tile **AC › Supplier bills & payments** (PR staff see it too). See: AC / PR 1+. Bill: AC or PR 2+. Pay: AC 2+. Cancel a payment: AC 3 / Director.
 - `officeAcList / officeBillSave / officeBillCancel / officePaySave / officePayCancel` (Office.gs). Retry-safe (`nonce` → cache record before any row; a retry finishes the same PV / bill, never a second).
@@ -27,5 +27,5 @@ Rule: tick a box only when it's done and checked. A ticked item is **never redon
 - [x] A2 screen (list: Bills / Payments / Suppliers, bill view, payment view, vendor view with vendor-rental challans, record bill, pay against bills / direct, cancel dialogs)
 - [x] A3 TEST install + live check as Director (28 Nov 20:20–20:55): bill + New vendor + job link ✔, cash part-payment PV/001 ✔, direct cash PV/002 → own paid bill ✔, cancel PV/001 → bill owed again ✔, challan Draft PDF with vendor rental shows no From / vendor / DO ✔ (opened for the user). Findings fixed: r35b speed, r35c cancelled-payment view, r35d challan hint wording.
 - [x] A4 test-data cleanup: Bills ×2, Payments ×2, Allocations ×3, Suppliers SUP-0004, Challans DC/001 + line, 9 Log lines deleted; Sequences reset (DC/001, PV/001, BILL-00001, AL-00001, CL-000001, SUP-0004); DC-001 PDF + Doc → Drive bin.
-- [ ] A5 **go-live on the user's order**: main deployment `AKfycbzuf7yk…` V64 → TEST's V68 version; merge PR (ac1-bills → main). Rollback = Version 64.
+- [x] A5 go-live (28 Nov ~21:00, user order "both: deploy, then merge"): main deployment `AKfycbzuf7yk…` V64 → **Version 68** (description "MAIN AC1 go-live…"; rollback = Version 64). Main URL opens as Director, Supplier bills & payments tile live, Tk 0 owed ✔. PR **#16** merged into `main` (merge `ed06928`).
 - [ ] Later (not built): outgoing cheque "cleared" button; Suppliers tile (PR) edit / deactivate vendor; pay-save speed (7.9 s, write-bound); Receivables & job P/L screen; next module = AC Invoices + customer receipts.
