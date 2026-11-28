@@ -4169,6 +4169,7 @@ function oArPdf_(token, what, no) {
   try {
     oScrLock_(function () {
       var d1 = oArDb_(env.db()) || db, r1 = find(d1.rows(M[0]), M[1], key);
+      if (url && r1 && d1.headers(M[0]).indexOf('PDF') < 0) d1.ensureColumn(M[0], 'PDF'); // a receipt from the sheet panel before AC2: the column comes now
       if (!url || !r1 || d1.headers(M[0]).indexOf('PDF') < 0 || oArFp_(d1, what, key) !== fp) return;
       env.put(pk, { f: fp, p: oPdfIdOf_(url), d: String(r.doc || '') }); d1.update(M[0], r1, { PDF: url }); ok = true;
     });
