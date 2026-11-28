@@ -67,6 +67,7 @@ V(`PD.insert('Quotes', { QuoteNo: 'CAE/Q/2026/951', Rev: 0, QuoteType: 'Rental',
   ok('F2a vendor fields hidden by default', $('#cevw').style.display === 'none' && $('#cevn').style.display === 'none' && $('#cevx').style.display === 'none');
   pick($('#cesrc'), 'Vendor'); await wait(5);
   ok('F2b vendor picker shown, From hidden', $('#cevw').style.display === '' && $('#cef').parentNode.style.display === 'none');
+  ok('AC1r hint: the printed challan does not show the vendor', /printed challan does not show them/.test($('#cesrc').parentNode.textContent) && !/vendor prints on the challan/.test(d.body.innerHTML));
   pick($('#cevd'), '__new'); await wait(5);
   ok('F2c new-vendor fields shown', $('#cevn').style.display === '');
   type($('.ch-ol .li'), 'RL-STD-20'); type($('.ch-ol .lq'), '999'); await wait(5);
