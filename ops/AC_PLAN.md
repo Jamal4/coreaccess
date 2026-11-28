@@ -1,3 +1,24 @@
+# NEXT: modular build plan (user 28 Nov 23:17) — read this first
+
+## How to build (token-saving, strict)
+- One **batch** per chat = several modules. Build + test **in the harness only** (server runner + page tests). No clicking through the live app.
+- Per batch: **one** TEST install (editor JS paste + sha256, no screenshots unless something fails), **one** short live check (a single server call or one screenshot per new screen), cleanup only if a record was made. No test customers / quotes made by hand through the UI.
+- Never ask for missing images or items: item / equipment pictures are in the repo (`img/eq-*.webp`, `ops/test/image29.png`) and on Drive (Items.PicID, Drive › Core Access Ops › Quote pictures). Use them.
+- Go-live (deploy main, then merge) only on the user's order, once per batch.
+
+## Batch 1 (next chat)
+1. **CodeRabbit AC2 review**: user attaches / pastes `~/cr_ac2.txt` (made on Pop!_OS with `cr review --base-commit 7b1d4cc --plain`). Report findings in a short list, then fix all real ones in the same chat.
+2. **All documents** (quote, PI, invoice, money receipt, challan, notes, PO): computer-generated, **no signature required**: drop signature / stamp / name blocks and print one line, "Computer-generated document — no signature required". Every document in the office screens has **PDF (save / download), Print, Email and Cancel** (Cancel with a reason, where the record allows it). Fix the invoice page-2 spill. Bank details: read from Settings (user fills BankName / BankBranch / BankAccountNo / BankRoutingNo).
+3. **Item photos in quotes only**: each quote line shows a small inline thumbnail of the item's catalog photo, on the quote screen and the quote PDF. Nowhere else (challans, invoices, stock screens print no item photo).
+4. **Item codes auto-generated** at item registration, prefixed by class: e.g. CON- consumable, STL- steel, ALU- aluminium, RL- ringlock, … (class picked from a dropdown; code = prefix + next number; existing codes kept).
+
+## Batch 2
+5. **Trim the panel**: remove tiles / tabs that are overkill for a small company (the SOON placeholders that add nothing: e.g. Enquiries, Tenders, Site inspections / handover, Job look-up, Feed, and any duplicate entry points). Claude lists the removals in one line in the chat, then removes them.
+6. **Project track record** (auto): when a project is secured (contract), it goes into a TrackRecord table automatically: client, project / site, scope, **start / end year** (from the first delivery / last return challan; year only), status **Ongoing / Completed** (kept in the table automatically), amount **optional** (show / hide when printing). Also records from the **strategic partner** (Edipro group). Output: one PDF to download / share with clients. **Ask the user for the partner's project list and details when this starts.**
+
+## Rule
+Everything above (fixes and features) goes into the next chat(s), built cheaply as above.
+
 # AC2 Invoices + customer receipts (plan + state, 28 Nov 2026) — branch `ac2-invoices`
 
 Rule: tick a box only when it's done and checked. A ticked item is **never redone or re-asked**. Next chat: read this file first and carry on from the first unticked box. (AC1 / B1 / B2 history is below, all done.)
