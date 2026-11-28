@@ -1,5 +1,7 @@
 # M8 Challans: complete scope (plan 25 Nov 2026, from r18 / e62b137)
 
+**28 Nov 20:55: M8 is done. Next work lives in `ops/AC_PLAN.md` (AC1 supplier bills & payments, branch ac1-bills; challan PDF no longer prints From / source).**
+
 Rule: tick a box only when it's done and checked. A ticked item is **never redone or re-asked**. Next chat: read this file first and carry on from the first unticked box.
 
 ## Paste prompt (next chat — cloud session, no desktop link needed)
