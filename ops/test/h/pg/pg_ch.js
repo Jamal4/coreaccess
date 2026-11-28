@@ -62,6 +62,10 @@ V(`oSaveLogin_(PE, { email: 'ps2@p.com', name: 'ps2 user', depts: { PS: 2 }, pas
   click($('[data-n="Delivery"]')); await wait(40);
   ok('CHP3 new delivery form: job list has the open rental job, From has the yard; no direct-from-supplier (r34 F5: Material source Vendor rental)', !!$('#cej option[value="CAE/J/2026/901"]') && !!$('#cef option[value="LOC-YARD"]') && !$('#cef option[value="LOC-SUPPLIER"]'));
   pick($('#cej'), 'CAE/J/2026/901'); type($('.ch-ol .li'), 'RL-STD-20'); type($('.ch-ol .lq'), '10'); await wait(10);
+  ok('CHP4a r36: an item code typed is not an item (pick by name)', /Unknown item/.test($('.ch-av').textContent), $('.ch-av').textContent);
+  const rlo = [].find.call(d.querySelectorAll('#cedl option'), function (o) { return /^Ringlock standard/.test(o.value); });
+  ok('CHP4b r36: the item list is by name (size once), no code', !!rlo && rlo.value === 'Ringlock standard 2.0 m', rlo ? rlo.value : [].map.call(d.querySelectorAll('#cedl option'), o => o.value + '|' + o.textContent).join(' ; '));
+  type($('.ch-ol .li'), rlo.value.toUpperCase()); await wait(10);
   ok('CHP4 line shows the yard balance (own 40, ok)', /need 10 · ok · own 40/.test($('.ch-av').textContent), $('.ch-av').textContent);
   click($('#ces')); await wait(150);
   ok('CHP5 saved: view of the new draft with Post / Edit / Discard', /^CAE\/DC\/\d{4}\/\d{3}$/.test(($('#cv h2') || {}).textContent) && !!$('#cvo') && !!$('#cve') && !!$('#cvc') && /Post will take/.test($('#cv').textContent), $('#cv') && $('#cv').textContent.slice(0, 300));

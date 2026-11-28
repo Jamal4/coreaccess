@@ -2429,7 +2429,7 @@ function officeChallanList(token) {
       if (t !== 'Site') { var x = pool[p[0]] = pool[p[0]] || {}, y = x[p[1]] = x[p[1]] || {}; y[w] = r2(q); }
       if (w) { var rk = w + '|' + p[0], r = rent[rk] = rent[rk] || { sup: w, it: p[0], yard: 0, rep: 0, site: 0, lost: 0 }; r[OST_GRP_[t]] += q; } }); });
   var items = Object.keys(X.items).filter(function (c) { var i = X.items[c]; return oStSt_(i) === 'Active' && (oStYes_(i.StockTracked) || oStYes_(i.IsSet)); })
-    .map(function (c) { var i = X.items[c]; return { code: c, name: oUncell_(i.Name), size: oUncell_(i.Size), unit: oUncell_(i.Unit), kg: num(i.WeightKg) || 0, set: oStYes_(i.IsSet) }; });
+    .map(function (c) { var i = X.items[c]; return { code: c, name: oUncell_(i.Name), cat: oUncell_(i.Category), size: oUncell_(i.Size), unit: oUncell_(i.Unit), kg: num(i.WeightKg) || 0, set: oStYes_(i.IsSet) }; }); // r36: cat = challan name search
   var kit = {}; Object.keys(X.kit).forEach(function (s) { if (!X.kit[s].bad) kit[s] = X.kit[s].map(function (p) { return { p: p.p, q: p.q }; }); });
   return { can: { PS: oChCan_(a, 'Delivery'), YW: oChCan_(a, 'Transfer'), psH: oChHead_(a, 'Delivery'), ywH: oChHead_(a, 'Transfer') }, rows: rows, jobs: jobs, quotes: quotes, vout: vout, hire: hire, hpool: hpool, pool: pool,
     rent: Object.keys(rent).sort().map(function (k) { var r = rent[k]; ['yard', 'rep', 'site', 'lost'].forEach(function (g) { r[g] = r2(r[g]); }); return r; }).filter(function (r) { return r.yard || r.rep || r.site || r.lost; }),

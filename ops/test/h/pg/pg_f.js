@@ -70,7 +70,7 @@ V(`PD.insert('Quotes', { QuoteNo: 'CAE/Q/2026/951', Rev: 0, QuoteType: 'Rental',
   ok('AC1r hint: the printed challan does not show the vendor', /printed challan does not show them/.test($('#cesrc').parentNode.textContent) && !/vendor prints on the challan/.test(d.body.innerHTML));
   pick($('#cevd'), '__new'); await wait(5);
   ok('F2c new-vendor fields shown', $('#cevn').style.display === '');
-  type($('.ch-ol .li'), 'RL-STD-20'); type($('.ch-ol .lq'), '999'); await wait(5);
+  type($('.ch-ol .li'), 'Ringlock standard 2.0 m'); type($('.ch-ol .lq'), '999'); await wait(5);
   ok('F2d line: vendor rental, no stock check', /vendor rental/.test($('.ch-av').innerHTML) && !/ch-neg/.test($('.ch-av').innerHTML), $('.ch-av').innerHTML);
   click($('#ces')); await wait(20);
   ok('F2e new vendor needs name, phone, address', /name, phone and address/.test($('#cem').textContent), $('#cem').textContent);
@@ -121,7 +121,7 @@ V(`PD.insert('Quotes', { QuoteNo: 'CAE/Q/2026/951', Rev: 0, QuoteType: 'Rental',
   type($('#cejf'), '952'); await wait(5);
   ok('P5b find by quote no. narrows the list', $$('#cej option').map(o => o.value).join() === ',CAE/J/2026/902', $$('#cej option').map(o => o.value));
   ok('P5c From has no direct-from-supplier', !$('#cef option[value="LOC-SUPPLIER"]') && !!$('#cef option[value="LOC-YARD"]'));
-  pick($('#cej'), 'CAE/J/2026/902'); type($('.ch-ol .li'), 'RL-STD-20'); type($('.ch-ol .lq'), String(y5 + 5)); await wait(5);
+  pick($('#cej'), 'CAE/J/2026/902'); type($('.ch-ol .li'), 'Ringlock standard 2.0 m'); type($('.ch-ol .lq'), String(y5 + 5)); await wait(5);
   ok('P5d line over our stock: "5 from outside", not red', /5 from outside/.test($('.ch-av').textContent) && !/ch-neg/.test($('.ch-av').innerHTML), $('.ch-av').innerHTML);
   type($('#cev'), 'V5'); click($('#ces')); await wait(250);
   ok('P5k usable cell amber (ch-out), not red', !!$('#cv td.ch-out') && !$('#cv td.ch-neg'), $('#cv .ltab') && $('#cv .ltab').innerHTML.slice(0, 400));
