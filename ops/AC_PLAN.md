@@ -1,3 +1,27 @@
+# AC2 Invoices + customer receipts (plan + state, 28 Nov 2026) — branch `ac2-invoices`
+
+Rule: tick a box only when it's done and checked. A ticked item is **never redone or re-asked**. Next chat: read this file first and carry on from the first unticked box. (AC1 / B1 / B2 history is below, all done.)
+
+## Paste prompt (next chat — cloud session)
+`Token-saving mode. Read claude/ops/AC_PLAN.md (same file as ops/AC_PLAN.md in the repo) and carry on from the first unticked box. Repo: Jamal4/coreaccess branch ac2-invoices (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ar|pg_ac|pg_m2|pg_ch|pg_f>.js .. (one at a time). Browser = Linux Chrome. Install on TEST via Claude in Chrome (see CH_PLAN.md "Apps Script editor tips"). Any test record made on TEST gets deleted (DB + Drive) at the end of the round. Ask me for any permission straight away.`
+
+## Design (Claude's call, 28 Nov 22:10)
+- Tiles **AC › Invoices** and **AC › Payments** go live → one screen *Accounts · Invoices & receipts*, tabs **Invoices / Receipts / Customers** (Invoices tile opens Invoices, Payments tile opens Receipts). See: AC 1+ / Director. Make / send an invoice, record / allocate a receipt, cheque cleared, Mushak-6.6 received: AC 2+. Cancel an invoice, cancel a receipt, cheque dishonoured: AC 3 / Director.
+- Invoices come only from the existing engine (Code.gs untouched): **Hire** (monthly in advance, up to a date: `billJob_`, also the final account when off-hire), **Stage** (milestones: tick stages → reached + invoiced in one go: `reachMilestone` + `invoiceMilestones`), **From quote** (Sale / Service: `invoiceFromQuote`). Approved variations ride along (engine). Unused advance (paid PI) is set off automatically (engine).
+- Retry-safe: `nonce` → the made invoice nos. cached; the engine never bills the same period / stage / quote twice anyway.
+- Send = Draft → Sent (+ optional Mushak-6.3 no.). Cancel (reason) refused when money is allocated to it, or for a hire / final invoice that is not the job's latest (a gap would never be re-billed); a cancelled stage invoice puts its stages back to Reached.
+- Receipts (MR): bank transfer / cheque / pay order only (no cash, engine rule). VDS deducted at source counts only once Mushak-6.6 is received. Allocation: tick documents (PI advance / invoice / debit note) or oldest first; money not allocated stays on the receipt (allocate later). Cheque = Pending → Cleared / Dishonoured (reverses). Cancel = reverses its allocations.
+- Invoice PDF = existing `specInvoice` (Drive › PDF › Invoices › year). **Money receipt PDF** (new `specReceipt`, form CAE-AC-F05) for the customer.
+
+## Tick list
+- [ ] C1 server: `officeArList / officeInvGet / officeInvMake / officeInvSend / officeInvCancel / officeInvPdf / officeRcSave / officeRcAlloc / officeRcM66 / officeRcCheque / officeRcCancel / officeRcPdf` (Office.gs AC2 block) + `specReceipt` (PDF.gs) + tests `tools9/ar_block.js` (in run_ac_tests.sh)
+- [ ] C2 screen (Office.html): tiles live, list (Invoices / Receipts / Customers), invoice view, make-invoice dialog, receipt form, receipt view, customer view + page tests `h/pg/pg_ar.js`
+- [ ] C3 CodeRabbit review (local CLI) of the AC2 diff → findings reported to the user first, then fixed
+- [ ] C4 TEST install (sha256 = repo) + live check as Director (hire invoice, stage invoice, receipt with VDS, cheque, PDFs opened for the user)
+- [ ] C5 test-data cleanup on TEST (DB + Drive + Sequences)
+- [ ] C6 go-live on the user's order (deploy main, then merge)
+- [ ] Later: credit notes from the office; damage → debit note button; Receivables & job P/L screen; invoice email to client.
+
 # AC1 Supplier bills & payments (plan + state, 28 Nov 2026)
 
 Rule: tick a box only when it's done and checked. A ticked item is **never redone or re-asked**. Next chat: read this file first and carry on from the first unticked box.

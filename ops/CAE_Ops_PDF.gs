@@ -237,6 +237,32 @@ function specInvoice(db, invNo) {
   return { kind: 'Invoices', key: 'InvNo', id: invNo, folder: 'Invoices', file: fileName_(inv.InvNo, cu.Name), docTitle: 'Invoice', docNo: inv.InvNo, blocks: b };
 }
 
+// AC2 (28 Nov): money receipt for a customer payment (Payments row, Direction In): what it paid, as applied now; any rest is on account.
+function specReceipt(db, payId) {
+  var p = must(db, 'Payments', 'PayID', payId); if (String(p.Direction) !== 'In') throw new Error(payId + ' is not a customer receipt');
+  var cu = party_(db, p.PartyID), net = {}, order = [];
+  db.rows('Allocations').forEach(function (a) { if (String(a.PayID) !== String(payId)) return; var k = a.DocType + '|' + a.DocNo; if (!(k in net)) { net[k] = 0; order.push(k); } net[k] = r2(net[k] + num(a.Amount)); });
+  var ttl = { PI: 'Proforma (advance)', INV: 'Invoice', DN: 'Debit note' }, rows = [];
+  order.forEach(function (k) { if (net[k] > 0.005) { var x = k.split('|'); rows.push([String(rows.length + 1), (ttl[x[0]] || x[0]) + ' ' + x[1], tk(net[k])]); } });
+  var cap = r2(num(p.Amount) + (p.Mushak66Received === 'Yes' ? num(p.VDSDeducted) : 0)), used = r2(sum(order, function (k) { return net[k] > 0 ? net[k] : 0; })), rest = r2(cap - used), vd = String(p.ChequeStatus) === 'Dishonoured' || String(p.ChequeStatus) === 'Cancelled';
+  if (rest > 0.005 && !vd) rows.push([String(rows.length + 1), 'On account (not yet applied to a document)', tk(rest)]);
+  if (!rows.length) rows.push(['1', 'On account', tk(cap)]);
+  var cheque = p.Method === 'Cheque' || p.Method === 'Pay order', vds = num(p.VDSDeducted);
+  var sr = [['Amount received (BDT)', tk(p.Amount), true]];
+  if (vds) sr.push(['VAT deducted at source (BDT)', tk(vds) + (p.Mushak66Received === 'Yes' ? '' : ' *')]);
+  var b = [{ t: 'title', text: 'MONEY RECEIPT', sub: vd ? String(p.ChequeStatus).toUpperCase() : 'Payment received with thanks' },
+    { t: 'pairs', rows: [['Received from', cu.Name, 'Receipt No.', p.PayID], ['Address', cu.Address, 'Date', longDate(p.PayDate)], ['Client BIN', cu.BIN, 'Paid by', p.Method],
+      [cheque ? 'Cheque / PO no.' : 'Transaction ref.', p.RefNo, 'Bank', p.Bank]] },
+    { t: 'p', text: '', after: 6 }, { t: 'grid', cols: [{ h: 'No.', w: 28, al: 'C' }, { h: 'Applied to', w: 369 }, { h: 'Amount (BDT)', w: 85, al: 'R' }], rows: rows },
+    { t: 'sums', width: 85, rows: sr },
+    { t: 'p', text: [['Amount received in words:  ', { bold: true }], [takaWords(num(p.Amount)) + '.', {}]], size: 9, before: 8, after: 6 }];
+  if (vds && p.Mushak66Received !== 'Yes') b.push({ t: 'p', text: '* VAT deducted at source counts as paid only when we receive the Mushak-6.6 certificate.', size: 8.5, italic: true, color: 'grey', after: 4 });
+  if (cheque) b.push({ t: 'p', text: 'Received by ' + String(p.Method).toLowerCase() + ', subject to realisation.', size: 8.5, after: 4 });
+  b.push({ t: 'p', text: NO_CASH_, size: 8.5, before: 4, after: 10 });
+  b.push(ourSig_(db, ''));
+  return { kind: 'Payments', key: 'PayID', id: payId, folder: 'Receipts', file: fileName_(p.PayID, cu.Name), docTitle: 'Money Receipt', docNo: p.PayID, blocks: b };
+}
+
 function specChQuote_(db, c) { // r28 F1: a challan made from a quote before its job: customer / site / quote no. from the quote
   var q = blank(c.QuoteNo) ? null : find(db.rows('Quotes'), 'QuoteNo', c.QuoteNo); return q ? { QuoteNo: q.QuoteNo, CustID: q.CustID, SiteID: q.SiteID, JobType: q.QuoteType } : null;
 }
@@ -349,7 +375,7 @@ function specNote(db, noteNo) {
   b.push(ourSig_(db, ''));
   return { kind: 'Notes', key: 'NoteNo', id: noteNo, folder: 'Notes', file: fileName_(n.NoteNo, cu.Name), docTitle: cn ? 'Credit Note' : 'Debit Note', docNo: n.NoteNo, blocks: b };
 }
-var PDF_SPECS = { Quote: specQuote, PI: specPI, Invoice: specInvoice, Challan: specChallan, PO: specPO, Note: specNote };
+var PDF_SPECS = { Quote: specQuote, PI: specPI, Invoice: specInvoice, Challan: specChallan, PO: specPO, Note: specNote, Receipt: specReceipt }; // AC2: + money receipt
 
 // ======================================================================= Google Docs renderer
 var PDF_C = { ink: '#2B3036', teal: '#1E7F8C', accent: '#2FB3C6', grey: '#5F676E', line: '#C9CED2', band: '#F3F5F6', sky: '#EAF3F8', white: '#FFFFFF' };
