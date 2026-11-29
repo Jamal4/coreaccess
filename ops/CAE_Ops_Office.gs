@@ -4414,7 +4414,7 @@ function specTrack_(db) {
   var o = OTR_OPT_ || {}, A = !!o.amounts, rows = oTrList_(db, A, false), own = rows.filter(function (x) { return x.src === 'Own'; }), par = o.partners === false ? [] : rows.filter(function (x) { return x.src === 'Partner'; });
   var day = o.day || oDayOf_(Date.now()), b = [{ t: 'title', text: 'PROJECT TRACK RECORD', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as of ' + longDate(oDayCell_(day)) }];
   var grid = function (list, part) { // widths (pt) sum to 482: No, Client, Project, Sector, Scope, [Partner], Period, [Amount]
-    var w = part ? (A ? [20, 82, 74, 62, 56, 58, 62, 68] : [20, 98, 88, 72, 64, 66, 74, 0]) : (A ? [20, 96, 90, 70, 72, 0, 62, 72] : [20, 112, 108, 82, 86, 0, 74, 0]);
+    var w = part ? (A ? [26, 72, 66, 70, 60, 58, 56, 74] : [26, 90, 84, 74, 64, 66, 78, 0]) : (A ? [26, 94, 92, 72, 70, 0, 56, 72] : [26, 108, 110, 82, 86, 0, 70, 0]); // live 29 Nov: Petrochemical / Subcontract / SGD 10,000,000 on one line
     var cols = [{ h: 'No.', w: w[0], al: 'C' }, { h: 'Client', w: w[1] }, { h: 'Project / site', w: w[2] }, { h: 'Sector', w: w[3] }, { h: 'Scope', w: w[4] }];
     if (part) cols.push({ h: 'Partner', w: w[5] }); cols.push({ h: 'Period', w: w[6], al: 'C' }); if (A) cols.push({ h: 'Amount', w: w[7], al: 'R' });
     return { t: 'grid', cols: cols, rows: list.map(function (x, i) { var r = [String(i + 1), x.client, x.project, x.sector || '', x.scope]; if (part) r.push(x.partner); r.push(oTrPer_(x)); if (A) r.push(oTrAmt_(x)); return r; }) }; };
