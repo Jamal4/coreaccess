@@ -4338,11 +4338,15 @@ function oTrAuto_(db) { // job -> auto entry (contracts only; a cancelled contra
     var n = String(j.JobNo), q = qs[String(j.QuoteNo == null ? '' : j.QuoteNo)] || null, s = sites[String(j.SiteID)] || null, c = ch[n] || {}, ty = String(j.JobType || (q ? oQType_(q) : ''));
     var done = OTR_DONE_.indexOf(String(j.Status)) >= 0 || (ty === 'Sale' && c.d0 != null), from = c.d0 != null ? c.d0 : oTrYear_(j.ClientWODate);
     var to = done ? (c.r1 != null ? c.r1 : c.d1 != null ? c.d1 : from) : null, v = null; try { v = oCtValue_(db, j, q); } catch (e) { v = null; }
-    out[n] = { job: n, client: oUncell_((cus[String(j.CustID)] || {}).Name || j.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : q ? oUncell_(q.Subject) : '',
-      scope: q && !blank(q.Subject) && !(s && String(s.Project) === String(q.Subject)) ? oUncell_(q.Subject) : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : 'Ongoing', amount: v, cur: 'BDT' };
+    var pj = s ? oUncell_(s.Project).trim() : '', code = oTrCode_(pj), loc = s ? oUncell_(s.Address).trim() : '', sub = q ? oUncell_(q.Subject).trim() : ''; // user 29 Nov 14:01: project name, never the client's ref / quote no.
+    if (code && sub) sub = sub.split(pj).join('').replace(/[\s\u2014\u2013\-:,·|]+$/, '').replace(/^[\s\u2014\u2013\-:,·|]+/, '').trim();
+    var prj = pj && !code ? pj : loc || (sub && !oTrCode_(sub) ? sub : '');
+    out[n] = { job: n, client: oUncell_((cus[String(j.CustID)] || {}).Name || j.CustID), project: prj,
+      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : 'Ongoing', amount: v, cur: 'BDT' };
   });
   return out;
 }
+function oTrCode_(t) { t = String(t || '').trim(); return !!t && /\d/.test(t) && /^[A-Za-z0-9\/\-_.&#]+$/.test(t) && /[\/\-_#]|^[A-Za-z]{1,6}\d{3,}/.test(t); } // a reference / quote no. (EMH000921/1, CAE/Q/2026/007), not a project name
 function oTrNum_(v) { return blank(v) || !isFinite(num(v)) ? null : num(v); }
 function oTrList_(db, M, all) { // merged list, own first (newest start first), then partner; all = hidden rows too
   var au = oTrAuto_(db), ov = {}, rows = [];

@@ -52,6 +52,12 @@
             '2|true|true|true|true|true|true|1|true|true|CAE Track Record 2026-11-29');
           OTR_OPT_ = { amounts: true, partners: true, day: '2026-11-29' }; var j2 = JSON.stringify(PDF_SPECS.Track(db, '').blocks); OTR_OPT_ = null;
           EQ('B3-4c amounts: foreign currency in thousands (SGD 2,500,000), Tk in lakh (5,00,000.00)', [j2.indexOf('SGD 2,500,000') >= 0, j2.indexOf('SGD 25,00,000') < 0, j2.indexOf('5,00,000.00') >= 0].join('|'), 'true|true|true');
+          db.insert('Sites', [{ SiteID: 'SITE-B32', CustID: 'CUST-0001', Project: 'EMH000921/1', Address: 'Aftab Nagar' }]);
+          db.insert('Quotes', [{ QuoteNo: 'CAE/Q/2026/886', Rev: 0, QuoteType: 'Project', CustID: 'CUST-0001', SiteID: 'SITE-B32', Subject: 'Scaffold work \u2014 EMH000921/1', Status: 'Accepted', VATPct: 0.15 }]);
+          db.insert('Jobs', [{ JobNo: 'CAE/J/2026/886', QuoteNo: 'CAE/Q/2026/886', CustID: 'CUST-0001', SiteID: 'SITE-B32', JobType: 'Project', Status: 'On hire', OrderKind: 'WO', ClientWONo: 'WO-6' }]);
+          var c6 = by(officeTrackList(tD3), 'CAE/J/2026/886');
+          EQ('B3-1b project = a name, never the client ref / quote no. (site project EMH000921/1 -> the site location; the ref cut from the scope)', [c6.project, c6.scope, oTrCode_('EMH000921/1'), oTrCode_('CAE/Q/2026/007'), oTrCode_('B3 Tower'), oTrCode_('Terminal 5'), oTrCode_('SIN 60'), oTrCode_('SG1, SG2')].join('|'),
+            'Aftab Nagar|Scaffold work|true|true|false|false|false|false');
           var mk = 0, kq = QF5_STUB_; QF5_STUB_ = { make: function (d, w, n, o) { mk++; return { url: 'https://docs.google.com/x' + mk, doc: '', file: w + '.pdf', amt: OTR_OPT_.amounts, noLink: o && o.noLink }; } };
           var u1, u2; try { u1 = officeTrackPdf(tV3, { amounts: true }); u2 = officeTrackPdf(tD3, { amounts: true }); } finally { QF5_STUB_ = kq; }
           EQ('B3-4b officeTrackPdf: SC View may make it, never with amounts; Director with; on the web API list', [!!u1.url, mk, OTR_OPT_ === null, ['officeTrackList', 'officeTrackSave', 'officeTrackDel', 'officeTrackPdf'].every(function (n) { return OFFICE_WEB_API_.indexOf(n) >= 0; })].join('|'), 'true|2|true|true');
