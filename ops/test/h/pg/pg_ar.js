@@ -57,8 +57,8 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   const DB = s => V(s), rcl = () => V(`['ac2@p.com','ach@p.com'].forEach(function (e) { PE.cdel('OQEW:' + e); })`);
   // AR1 tiles: AC view sees both ready, no buttons; others none
   await login('yard@p.com'); ok('AR1a yard: no invoice / receipt tiles', !tile('invoices') && !tile('payments'));
-  await login('ac1@p.com'); ok('AR1b tiles ready', tile('invoices') && !tile('invoices').querySelector('.soon') && tile('payments') && !tile('payments').querySelector('.soon'));
-  click(tile('payments')); await wait(150);
+  await login('ac1@p.com'); ok('AR1b B2: one tile Invoices & receipts, ready (no Customer receipts tile)', tile('invoices') && !tile('invoices').querySelector('.soon') && /Invoices & receipts/.test(tile('invoices').textContent) && !tile('payments'));
+  click(tile('invoices')); await wait(150); click($('#artb .chip[data-k="rc"]')); await wait(60);
   ok('AR1c view login: receipts tab, no buttons', !!$('#arl') && !$('#arni') && !$('#arnr') && $('#artb .chip.on').getAttribute('data-k') === 'rc');
   ok('AR1d customer name is text, not HTML', DB(`1`) && w.__x === undefined);
   // AR2 make a hire invoice
@@ -105,7 +105,7 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   click($('#arp')); await wait(150); ok('AR5c PDF made + linked', /^https:\/\/drive/.test(DB(`String(find(PD.rows('Payments'), 'PayID', '${mr}').PDF)`)) && /Preview|pop-ups/.test(toast()), toast());
   // AR6 receipt on account, then applied later
   V(`PD.insert('Proformas', { PINo: 'CAE/PI/2026/981', QuoteNo: 'CAE/Q/2026/982', PIDate: new Date(), CustID: 'CUST-0981', Amount: 500, Status: 'Sent' })`);
-  click($('#arvb')); await wait(150); click($('#arb')); await wait(20); click(tile('payments')); await wait(150); click($('#arnr')); await wait(20); pick($('#arcu'), 'CUST-0981'); await wait(5);
+  click($('#arvb')); await wait(150); click($('#arb')); await wait(20); click(tile('invoices')); await wait(150); click($('#artb .chip[data-k="rc"]')); await wait(60); click($('#arnr')); await wait(20); pick($('#arcu'), 'CUST-0981'); await wait(5);
   ok('AR6a open PI listed, not ticked', !!$('.arck[data-k="PI|CAE/PI/2026/981"]') && !$('.arck[data-k="PI|CAE/PI/2026/981"]').checked);
   type($('#ara2'), '800'); ok('AR6b nothing ticked: on account', /stays on account/.test($('#artot').textContent));
   rcl(); click($('#arsv')); await wait(300); const mr2 = DB(`PD.rows('Payments').filter(function (p) { return p.Direction === 'In' && p.Amount === 800; })[0].PayID`);

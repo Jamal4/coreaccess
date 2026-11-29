@@ -1234,6 +1234,7 @@ function oQView_(db, env, q, L) {
     var it = items[String(l.ItemCode)] || {}, dim = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '';
     var o = { n: num(l.LineNo) || i + 1, desc: String(l.Description || it.Name || ''), size: dim || String(it.Size == null ? '' : it.Size), unit: String(l.Unit || ''), qty: num(l.Qty),
       months: blank(l.Months) ? '' : num(l.Months), billing: String(l.Billing || ''), optional: l.Optional === 'Yes', selected: l.Selected === 'Yes' };
+    if (oIPicOf_(db, items[String(l.ItemCode)])) { o.code = String(l.ItemCode); o.pic = true; } // B2: the line's item photo (officeItemThumbs)
     if (M) { o.rate = num(l.Rate); o.amount = lineAmt(l); }
     return o;
   });
@@ -1549,6 +1550,7 @@ function officeQuoteForm(token, no) {
   var list = db.rows('Items').filter(function (i) { return !blank(i.ItemCode) && oQeActive_(i); }).map(function (i) {
     var o = { code: String(i.ItemCode), name: oUncell_(i.Name || i.ItemCode), cat: String(i.Category == null ? '' : i.Category).trim() || 'Other', size: blank(i.Size) ? '' : String(i.Size),
       unit: String(i.Unit || 'pc'), forSale: oQeYes_(i.ForSale), forHire: oQeYes_(i.ForHire), isSet: oQeYes_(i.IsSet) };
+    if (oIPicOf_(db, i)) o.pic = true; // B2: a photo on the quote line
     if (M) { o.sale = num(i.SalePrice) > 0 ? num(i.SalePrice) : null; o.hire = num(i.HireRateMonth) > 0 ? num(i.HireRateMonth) : null; }
     return o;
   });
@@ -2002,6 +2004,14 @@ var OST_GRP_ = { Yard: 'yard', Site: 'site', Repair: 'rep', Lost: 'lost', Scrap:
 var OST_PRICE_ = { hire: 'HireRateMonth', sale: 'SalePrice', repl: 'ReplacementCost', repair: 'RepairRate' };
 var OST_EV_ = ['ItemCode', 'Name', 'Category', 'Size', 'Unit', 'WeightKg', 'StockTracked', 'IsSet', 'ForHire', 'ForSale', 'ReorderLevel', 'Status', 'PicID']; // F3: + the picture
 var OST_CODE_ = /^[A-Z0-9][A-Z0-9.-]{1,23}$/; // as the live codes (TC-TUBE-0.5)
+// B2: a new item's code is made from its class: prefix + '-' + next free 4-digit no. (RL-0001); codes already there are kept (RL-STD-20 is not counted)
+var OIC_CLS_ = [['RL', 'Ringlock'], ['CL', 'Cuplock'], ['TC', 'Tube & coupler'], ['STL', 'Steel'], ['ALU', 'Aluminium'], ['BD', 'Board / plank'], ['CON', 'Consumable'], ['SV', 'Service'], ['OT', 'Other']];
+function oIcNext_(db, pfx) {
+  var re = new RegExp('^' + pfx + '-(\\d+)$'), n = 0;
+  db.rows('Items').forEach(function (r) { var m = re.exec(String(r.ItemCode == null ? '' : r.ItemCode).trim().toUpperCase()); if (m) n = Math.max(n, +m[1]); });
+  var t = String(n + 1); while (t.length < 4) t = '0' + t;
+  return pfx + '-' + t;
+}
 var OST_MOVES_ = 50, OST_LINES_ = 200;
 function oStSee_(a) { return oIsDir_(a) || OST_SEE_.some(function (d) { return (a[d] || 0) >= 1; }); }
 function oStCan_(a) { return oIsDir_(a) || (a.YW || 0) >= 2; }
@@ -2101,7 +2111,7 @@ function officeStockList(token) {
   var locs = oStLocs_(db), Q = oStQty_(db), kit = oStKit_(db);
   var seen = oStMap_(), rows = db.rows('Items').filter(function (it) { var c = String(it.ItemCode == null ? '' : it.ItemCode); if (!oStCode_(c) || seen[c]) return false; seen[c] = 1; return true; }) // a repeated code: listed once, the first row (as find())
     .map(function (it) { var o = oStCard_(it, oStGroups_(Q[String(it.ItemCode)], locs), kit, Q, locs, M); if (!(oStYes_(it.StockTracked) || oStYes_(it.IsSet) || oStHas_(Q[String(it.ItemCode)], locs))) o.cata = true; return o; }); // cata: catalogue only (untracked, no stock; CR run 13: a balance, not move history): listed under "All items", not counted
-  var out = { can: oStCan_(a), head: H, money: M, price: oIsDir_(a), rows: rows, cats: oStLs_(db, 'ItemCategory'), units: oStLs_(db, 'Unit'), defs: oStDefs_(db), today: oDayOf_(env.now()) };
+  var out = { can: oStCan_(a), head: H, money: M, price: oIsDir_(a), rows: rows, cats: oStLs_(db, 'ItemCategory'), units: oStLs_(db, 'Unit'), defs: oStDefs_(db), classes: OIC_CLS_.map(function (c) { return [c[0], c[1], oIcNext_(db, c[0])]; }), today: oDayOf_(env.now()) };
   if (H) { var op = oStMap_(); db.rows('StockMoves').forEach(function (v) { if (String(v.RefType) !== 'Opening' || blank(v.ToLoc)) return; var c = String(v.ItemCode), a = op[c] = op[c] || []; if (a.indexOf(String(v.ToLoc)) < 0) a.push(String(v.ToLoc)); });
     rows.forEach(function (o) { if (op[o.code]) o.op = op[o.code]; }); } // CR run 15: item + location already opened (the post refuses them: EXISTS)
   if (H) out.locs = Object.keys(locs).filter(function (k) { var t = String(locs[k].Type); return (t === 'Yard' || t === 'Repair') && String(locs[k].Status || 'Active') === 'Active'; }).map(function (k) { return { code: k, name: oUncell_(locs[k].Name), type: String(locs[k].Type) }; });
@@ -2245,6 +2255,14 @@ function officeItemSave(token, x) {
   return oStW_(token, oStCan_, function (env, db, L) {
     x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
     var nw = x.ev == null, row = null, code;
+    var nk = '';
+    if (nw && x.cls != null) { // B2: code by class (the form sends no code); nonce: a retry returns the item it made, never a 2nd one
+      if (!OIC_CLS_.some(function (c) { return c[0] === x.cls; }) || (x.code != null && x.code !== '')) oFail_('BADINPUT|class');
+      if (typeof x.nonce !== 'string' || !/^[\w-]{8,64}$/.test(x.nonce)) oFail_('BADINPUT|nonce');
+      nk = 'OICN:' + x.nonce; var dn0 = env.cget(nk);
+      if (dn0 && dn0.code && db.rows('Items').some(function (r) { return String(r.ItemCode) === dn0.code; })) return { code: dn0.code, again: true };
+      x.code = oIcNext_(db, x.cls);
+    }
     if (nw) {
       code = oStCode_(x.code); if (!code) oFail_('BADINPUT|item code');
       if (db.rows('Items').some(function (r) { return String(r.ItemCode == null ? '' : r.ItemCode).trim().toUpperCase() === code; })) oFail_('EXISTS|' + code);
@@ -2286,6 +2304,7 @@ function officeItemSave(token, x) {
     var w, old = 0;
     if (!row) { var r = { ItemCode: code }; Object.keys(p).forEach(function (k) { r[k] = p[k]; }); db.insert('Items', r); w = oCtLog_(db, 'Item added', code, t.Name); }
     else { var patch = {}; ch.forEach(function (k) { patch[k] = p[k]; }); var prev = {}; ch.forEach(function (k) { prev[k] = row[k]; }); var po = oStPdfOld_(env, db, code, ch); old = po.n; try { uiPutRow_(db, 'Items', row, patch); } catch (e) { oStPdfBack_(env, db, po, code, prev); throw e; } w = oCtLog_(db, 'Item updated', code, ch.join(', ')); }
+    if (nk) env.cput(nk, { code: code }, 21600);
     var o = { code: code }; if (row) o.old = old; if (w) o.warn = w;
     return o;
   });
@@ -2980,7 +2999,7 @@ function upgradeQPLive() {
   if (add) { var qs = db.sheet('Quotes'), qh = db.headers('Quotes'); qs.getRange(1, qh.indexOf('PicID') + 1, qs.getMaxRows(), 1).clearDataValidations(); log_(db, 'Upgrade QP', '', 'Quotes + PicID'); }
   SpreadsheetApp.flush(); Logger.log(add ? 'Done: Quotes + PicID' : 'Already up to date.');
 }
-// F3 (28 Nov): a picture per catalogue item (PNG / JPG, max 1 MB), printed with the lines of a Rental quote. Items.PicID = its Drive file (folder Item pictures).
+// F3 (28 Nov): a picture per catalogue item (PNG / JPG, max 1 MB), shown on its quote lines (B2: screen + PDF). Items.PicID = its Drive file (folder Item pictures).
 // officeItemPicPut uploads it (-> id, recorded OIPIC:<id>); officeItemSave then carries pic: that id ('' = none; no pic = kept). Set-up: upgradeF3Live.
 var OIPIC_ADD_ = null; // tests: function (db, name, mime, bytes) -> file id
 function oIPicOk_(db) { return db.headers('Items').indexOf('PicID') >= 0; }
@@ -2998,6 +3017,28 @@ function oIPicArg_(db, x, row, env) {
   var i = /^[\w-]{6,80}$/.test(x.pic) && env.get('OIPIC:' + x.pic) ? oSgDrv_().info(x.pic) : null;
   if (!i || !/^image\/(png|jpeg)$/.test(i.mime)) oFail_('BADINPUT|picture');
   return x.pic;
+}
+// B2: item photos on quote lines only (quote screen + quote PDF). officeItemThumbs(token, [codes]) -> {code: data URL | ''} (Drive's small preview, cached 6 h).
+var OITH_MAX_ = 60000; // bytes: a bigger preview (or original without a preview) is not sent
+function oIThumb_(env, id) {
+  var k = 'OITH:' + id, c = env.cget(k); if (c && typeof c.u === 'string') return c.u;
+  var d = oSgDrv_(), i = d.info(id), u = '';
+  if (i && /^image\/(png|jpeg)$/.test(i.mime)) {
+    var t = d.thumb ? d.thumb(id) : null;
+    if (t) { var by = t.getBytes(), m = String(t.getContentType ? t.getContentType() : 'image/png').replace('image/jpg', 'image/jpeg'); if (by.length <= OITH_MAX_ && /^image\/(png|jpeg)$/.test(m)) u = 'data:' + m + ';base64,' + Utilities.base64Encode(by); }
+    else if (i.size <= OITH_MAX_) { var b = d.b64(id); if (b) u = 'data:' + i.mime + ';base64,' + b; }
+  }
+  env.cput(k, { u: u }, u ? 21600 : 600); // none: asked again in 10 min (Drive makes the preview a little after the upload)
+  return u;
+}
+function officeItemThumbs(token, codes) {
+  officeGate_(token, OQ_NEED_);
+  if (!Array.isArray(codes) || codes.length > 60 || codes.some(function (c) { return typeof c !== 'string' || c.length > 40; })) oFail_('BADINPUT|codes');
+  var env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
+  var out = {}; if (!oIPicOk_(db)) return out;
+  var items = {}; db.rows('Items').forEach(function (i) { items[String(i.ItemCode == null ? '' : i.ItemCode).trim()] = i; });
+  codes.forEach(function (c) { if (out[c] !== undefined) return; var id = oIPicOf_(db, items[c]); out[c] = id ? oIThumb_(env, id) : ''; });
+  return out;
 }
 function officeItemPicPut(token, b64) {
   var L = officeGate_(token, null), env = oEnv_();
@@ -3143,6 +3184,7 @@ function oSgDrv_() {
     info: function (id) { var f = this.file(id); return f ? { size: f.getSize(), mime: f.getMimeType(), name: f.getName() } : null; },
     blob: function (id) { var f = this.file(id); return f ? f.getBlob() : null; },
     b64: function (id) { var f = this.file(id); return f && f.getSize() <= 1.5 * OSG_MAX_ ? Utilities.base64Encode(f.getBlob().getBytes()) : null; },
+    thumb: function (id) { var f = this.file(id); if (!f) return null; try { var b = f.getThumbnail(); return b && b.getBytes().length ? b : null; } catch (e) { return null; } }, // B2: Drive's small preview (~220 px)
     add: function (name, mime, bytes) {
       return DriveApp.getFolderById(OSG_FOLDER_).createFile(Utilities.newBlob(bytes.map(function (x) { return x << 24 >> 24; }), mime, name)).getId();
     },
@@ -3367,6 +3409,17 @@ function oSgImgInto_(p, fileId, w, h) {
     var bl = oSgDrv_().blob(fileId); if (!bl) return false;
     var im = p.appendInlineImage(bl), iw = im.getWidth(), ih = im.getHeight(), k = Math.min(w / iw, h / ih, 1);
     im.setWidth(Math.max(1, Math.round(iw * k))).setHeight(Math.max(1, Math.round(ih * k)));
+    return true;
+  } catch (e) { return false; }
+}
+function oSgImgAt_(p, fileId, w, h) { // B2: a small photo put at the start of paragraph p (a quote line's cell), the text after it
+  if (!fileId || OSG_NOIMG_) return false;
+  OSG_IMGUSED_ = true;
+  try {
+    var d = oSgDrv_(), bl = (d.thumb && d.thumb(fileId)) || d.blob(fileId); if (!bl) return false;
+    var im = p.insertInlineImage(0, bl), iw = im.getWidth(), ih = im.getHeight(), k = Math.min(w / iw, h / ih, 1);
+    im.setWidth(Math.max(1, Math.round(iw * k))).setHeight(Math.max(1, Math.round(ih * k)));
+    p.insertText(1, '  ');
     return true;
   } catch (e) { return false; }
 }

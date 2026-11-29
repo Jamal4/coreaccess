@@ -329,7 +329,8 @@ span.tv{cursor:default}
 .qe-tab .mini{width:32px;height:32px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0;vertical-align:middle}
 .qe-tab .mini:hover{color:var(--teal2);border-color:var(--teal)}
 .qe-tab .mini.del:hover{color:#fda4af;border-color:var(--red)}
-.qe-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px}
+.qe-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;align-items:center}
+img.qth{width:36px;height:36px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid var(--line);vertical-align:middle;margin-right:6px;float:left}.qe-tags img.qth{float:none;width:28px;height:28px;margin:0}
 .qe-tags span{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--card2);color:var(--muted)}
 .qe-tags span.o{background:var(--amberbg);color:var(--amber)}
 .qe-tags span.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600}
@@ -737,36 +738,21 @@ var DEPTS=[
 ];
 /* l = lowest level that sees the tile (1 View, 2 Staff, 3 Head, 4 Director) · s = site screen · r = ready · o = other departments that may view it (level 1+) */
 var TILES=[
-  {d:'SC',k:'enquiries',t:'Enquiries',x:'Requests from customers',ic:'inbox',l:1},
   {d:'SC',k:'quotes',t:'Quotes',x:'Find, view, terms, email',ic:'doc',l:1,r:1},
   {d:'SC',k:'newquote',t:'New quote',x:'Customer, project, lines, terms',ic:'plus',l:2,r:1},
   {d:'SC',k:'customers',t:'Customers & projects',x:'Contacts, sites, history',ic:'building',l:1,r:1},
   {d:'SC',k:'contracts',t:'Contracts (PO / WO)',x:'Client orders, advance',ic:'contract',l:1,r:1},
-  {d:'SC',k:'tenders',t:'Tenders',x:'Submission packs',ic:'award',l:1},
   {d:'PS',k:'jobs',t:'Jobs',x:'Status, close + settlement',ic:'brief',l:1},
   {d:'PS',k:'dos',t:'Delivery orders',x:'Prepare, dispatch, confirm',ic:'truck',l:1,s:1,r:1},
   {d:'PS',k:'returns',t:'Returns',x:'Count good / damaged / lost',ic:'ret',l:1,s:1,r:1},
-  {d:'PS',k:'inspect',t:'Site inspections / handover',x:'Checklist, green tag',ic:'check',l:1,s:1},
-  {d:'PS',k:'joblook',t:'Job look-up',x:'Site, items out, references',ic:'search',l:1,s:1},
   {d:'YW',k:'stock',t:'Stock',x:'Items and locations',ic:'box',l:1,s:1,r:1,o:['PS','SC','PR','AC']},
-  {d:'YW',k:'fab',t:'Fabrication / cutting / repair',x:'Yard work orders',ic:'wrench',l:2},
-  {d:'YW',k:'equip',t:'Equipment inspection',x:'Records, due dates',ic:'gauge',l:2},
-  {d:'PR',k:'suppliers',t:'Suppliers',x:'Approved list, evaluation',ic:'store',l:1},
   {d:'PR',k:'pos',t:'Purchase orders / RFQ',x:'Ask prices, order, receive',ic:'cart',l:1},
-  {d:'PR',k:'hirein',t:'Hire-in',x:'Rent-in from other owners',ic:'key',l:1},
   {d:'AC',k:'bills',t:'Supplier bills & payments',x:'Vendor invoices, pay suppliers',ic:'cash',l:1,r:1,o:['PR']},
-  {d:'AC',k:'invoices',t:'Invoices',x:'Hire, stages, sale / service',ic:'receipt',l:1,r:1},
-  {d:'AC',k:'payments',t:'Customer receipts',x:'Money receipts, advances, cheques, VDS',ic:'cash',l:1,r:1},
+  {d:'AC',k:'invoices',t:'Invoices & receipts',x:'Invoices, money receipts, cheques, VDS',ic:'receipt',l:1,r:1}, /* B2: one tile (the old Customer receipts tile = its Receipts tab) */
   {d:'AC',k:'receivables',t:'Receivables & job P/L',x:'Who owes, job profit',ic:'chart',l:1},
-  {d:'AC',k:'feed',t:'Feed',x:'Raw money in / out',ic:'feed',l:2},
-  {d:'HR',k:'staff',t:'Staff & training',x:'Competence, certificates',ic:'idcard',l:1},
   {d:'HR',k:'users',t:'Users & access',x:'Logins, departments, levels',ic:'users',l:4,r:1},
   {d:'HR',k:'settings',t:'Settings',x:'Company, terms, taxes',ic:'gear',l:4},
-  {d:'QH',k:'docreg',t:'Document register',x:'Codes, revisions',ic:'folders',l:1,r:1},
-  {d:'QH',k:'safety',t:'Safety',x:'Risk, toolbox talks, incidents',ic:'shield',l:1},
-  {d:'QH',k:'ncr',t:'NCR / corrective action',x:'Cause, fix, verify',ic:'ncr',l:1},
-  {d:'QH',k:'complaints',t:'Complaints',x:'Log, answer, close',ic:'chat',l:1},
-  {d:'QH',k:'audit',t:'Internal audit & review',x:'Audit plan, management review',ic:'audit',l:1}
+  {d:'QH',k:'docreg',t:'Document register',x:'Codes, revisions',ic:'folders',l:1,r:1}
 ];
 /* logins made before W2 have only an old role -> departments + level */
 var ROLEMAP={
@@ -850,7 +836,6 @@ function viewHome(f){
     if(k==='dos'||k==='returns') return viewCh(k);
     if(k==='bills') return viewAc('bills');
     if(k==='invoices') return viewAr('inv');
-    if(k==='payments') return viewAr('rc');
     toast(b.querySelector('b').textContent+' — comes in a later step.');
   };});
 }
@@ -2208,6 +2193,7 @@ function stsLoad(){
     if(my!==ST.seq||!document.getElementById('slist'))return;
     r=r||{};ST.loaded=true;ST.can=r.can===true;ST.head=r.head===true;ST.money=r.money===true;ST.price=r.price===true;ST.cats=stList(r.cats);ST.units=stList(r.units);
     ST.defs=cuArr(r.defs).filter(function(x){return Array.isArray(x)&&typeof x[0]==='string'&&x[0];}).map(function(x){return [x[0],x[1]==='Yes'?'Yes':'No',x[2]==='Yes'?'Yes':'No'];});ST.today=isDay(r.today)?r.today:'';
+    ST.classes=cuArr(r.classes).filter(function(x){return Array.isArray(x)&&typeof x[0]==='string'&&x[0];}).map(function(x){return [x[0],cuS(x[1]),cuS(x[2])];}); /* B2: item class -> code prefix + next no. */
     ST.locs=cuArr(r.locs).map(function(l){l=l||{};return {code:cuS(l.code),name:cuS(l.name),type:cuS(l.type)};}).filter(function(l){return l.code;});
     ST.rows=cuArr(r.rows).map(nst).filter(function(x){return x.code;});
     ST.rows.sort(function(a,b){return a.code.localeCompare(b.code);});
@@ -2320,13 +2306,14 @@ function stItemDlg(o){
   var tr=o.tracked?'Yes':'No',st=o.isSet?'Yes':'No',pv=function(x){return x==null?'':x;};
   var PK=!nw&&o.picOk===true,pic=PK&&o.pic?o.pic.id:'',picImg=PK&&o.pic?o.pic.img:'',pic0=pic; /* F3: the item's picture (edit only) */
   var sel=function(id,lab,list,v){return list.length?ctSel(id,lab,stOpts(list,v),v):cuFld(id,lab,v,{m:40});};
-  var my=openDlg('<h3 id="dlgt">'+(nw?'New item':'Edit item')+'</h3><p class="sub">'+(nw?'The code can\'t be changed later.':esc(o.code)+' · changes are logged.')+'</p><div id="derr"></div>'+
-    '<div class="f2">'+(nw?cuFld('xc','Item code','',{m:24}):'<label class="fld"><span>Item code</span><input class="inp np" id="xc" value="'+esc(o.code)+'" readonly></label>')+cuFld('xn','Name',o.name,{m:80})+'</div>'+
+  var CL=ST.classes||[],cln=nw?acNonce():'',clNext=function(k){var r=CL.filter(function(x){return x[0]===k;})[0];return r?r[2]||(k+'-0001'):'';};
+  var my=openDlg('<h3 id="dlgt">'+(nw?'New item':'Edit item')+'</h3><p class="sub">'+(nw?'The code is made from the class on save and can\'t be changed later.':esc(o.code)+' · changes are logged.')+'</p><div id="derr"></div>'+
+    '<div class="f2">'+(nw?ctSel('xcl','Class',[['','— pick —']].concat(CL.map(function(x){return [x[0],x[1]+' ('+x[0]+'-)'];})),'')+'<label class="fld"><span>Item code</span><input class="inp np" id="xcn" value="" placeholder="from the class" readonly></label>':'<label class="fld"><span>Item code</span><input class="inp np" id="xc" value="'+esc(o.code)+'" readonly></label>'+cuFld('xn','Name',o.name,{m:80}))+'</div>'+(nw?cuFld('xn','Name',o.name,{m:80}):'')+
     '<div class="st-f3">'+sel('xk','Category',cats,o.cat)+cuFld('xs','Size',o.size,{m:40})+(o.ulk?'<label class="fld"><span>Unit (in use: fixed)</span><input class="inp np" id="xu" value="'+esc(o.unit)+'" readonly></label>':sel('xu','Unit',units,o.unit))+'</div>'+
     '<div class="st-f3">'+cuFld('xw','Weight (kg)',pv(o.kg),{im:'decimal',m:10})+cuFld('xr','Reorder level',o.reorder||'',{im:'numeric',m:7})+ctSel('xt','Status',stOpts(['Active','Inactive'],o.status),o.status)+'</div>'+
     '<div class="f2"><div class="fld"><span class="lbl">Stock tracked</span>'+stSeg('xtr','Stock tracked',['Yes','No'],tr)+'</div><div class="fld"><span class="lbl">Is a set (made of parts)</span>'+stSeg('xst','Is a set',['No','Yes'],st)+'</div></div>'+
     '<div class="f2"><div class="fld"><span class="lbl">For hire (Rental quotes)</span>'+stSeg('xfh','For hire',['Yes','No'],fh)+'</div><div class="fld"><span class="lbl">For sale (Sale quotes)</span>'+stSeg('xfs','For sale',['Yes','No'],fs)+'</div></div>'+
-    (PK?'<div class="fld"><span>Picture · optional, printed with this item on Rental quotes</span><div class="qe-pic" id="xpic"></div></div>':'')+
+    (PK?'<div class="fld"><span>Picture · optional, shown on this item\'s quote lines (screen + PDF)</span><div class="qe-pic" id="xpic"></div></div>':'')+
     (P?'<span class="lbl">Prices &amp; cost (Directors)</span><div class="f2">'+cuFld('xp1','Hire rate / month',pv(o.hire),{im:'decimal',m:14})+cuFld('xp2','Sale price',pv(o.sale),{im:'decimal',m:14})+'</div><div class="f2">'+cuFld('xp3','Replacement cost',pv(o.repl),{im:'decimal',m:14})+cuFld('xp4','Repair rate',pv(o.repair),{im:'decimal',m:14})+'</div>'
       :'<div class="lockn">'+ic('lock')+'<div>Prices and cost '+(M?'are changed by a Director only':'are not shown to your login')+' — they are kept as they are.</div></div>')+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">'+(nw?'Add item':'Save changes')+'</button></div>');
@@ -2352,28 +2339,29 @@ function stItemDlg(o){
     var x=document.getElementById('xpx');if(x)x.onclick=function(){if(DLG.busy)return;pic='';picImg='';picDraw();};
   };
   stSegOn('xtr',function(x){tr=x;});stSegOn('xst',function(x){st=x;});stSegOn('xfh',function(x){fh=x;fT=true;});stSegOn('xfs',function(x){fs=x;fT=true;});
+  if(nw){var xcl=document.getElementById('xcl');xcl.onchange=function(){document.getElementById('xcn').value=clNext(xcl.value);};}
   if(nw){var kc=function(){if(fT)return;var d2=stDef(vl('xk'));fh=d2[0];fs=d2[1];stSegSet('xfh',fh);stSegSet('xfs',fs);};document.getElementById('xk').addEventListener('change',kc);document.getElementById('xk').addEventListener('input',kc);}
   document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
-  var ifz=function(on){['xc','xn','xk','xs','xu','xw','xr','xt','xp1','xp2','xp3','xp4','xpf','xpx'].forEach(function(i){var e=document.getElementById(i);if(e)e.disabled=on;});};
+  var ifz=function(on){['xc','xcl','xn','xk','xs','xu','xw','xr','xt','xp1','xp2','xp3','xp4','xpf','xpx'].forEach(function(i){var e=document.getElementById(i);if(e)e.disabled=on;});};
   picDraw(); /* CR run 14: no edit while Save is pending (no field of this form is disabled otherwise) */
   yes.onclick=function(){
     if(DLG.busy)return;
-    var c=nw?v('xc').toUpperCase():o.code;
-    if(nw&&!ST_CODE.test(c)){dlgErr('Item code: 2–24 capitals, digits, . or - (starting with a capital or digit).');return;}
+    var c=nw?'':o.code;
+    if(nw&&!vl('xcl')){dlgErr('Pick the class — the item code is made from it.');return;}
     if(!v('xn')){dlgErr('The name is needed.');return;}
     if(!vl('xk').trim()||(!vl('xu').trim()&&(nw||String(o.unit||'').trim()))){dlgErr('The category and the unit are needed.');return;} /* CR run 13: a blank unit kept as it was on edit */
     var kg=stNumIn(v('xw'),3);if(kg===null||kg>10000){dlgErr('Weight: a number in kg (up to 3 decimals).');return;}
     var rl=stNumIn(v('xr'),0);if(rl===null||rl>1e6){dlgErr('Reorder level: a whole number, 0 or more.');return;}
     if(st==='Yes'&&tr==='Yes'){dlgErr('A set is not stock-tracked itself — its parts are. Set <b>Stock tracked</b> to No.');return;} /* CR run 15 */
     var d={code:c,name:v('xn'),cat:vl('xk'),size:v('xs'),unit:vl('xu'),kg:kg,reorder:rl===''?'':rl,status:document.getElementById('xt').value,tracked:tr,isSet:st,forHire:fh,forSale:fs};
-    if(!nw)d.ev=o.ev;
+    if(!nw)d.ev=o.ev;else{d.cls=vl('xcl');d.nonce=cln;}
     if(PK&&pic!==pic0)d.pic=pic; /* F3: only a changed picture is sent (none = kept) */
     if(P){var ks=[['xp1','hire','Hire rate'],['xp2','sale','Sale price'],['xp3','repl','Replacement cost'],['xp4','repair','Repair rate']];
       for(var i=0;i<ks.length;i++){var n=stNumIn(v(ks[i][0]),2);if(n===null||n>1e9){dlgErr(ks[i][2]+': an amount in Tk (up to 2 decimals).');return;}d[ks[i][1]]=n;}}
     DLG.busy=true;ifz(true);busyBtn(yes,true,'Saving…');dlgErr('');
     call('officeItemSave',S.token,d).then(function(r){
       if(my!==DLG.seq)return;DLG.busy=false;closeDlg();
-      var od=r&&+r.old||0;toast((r&&r.same?'Nothing changed.':nw?c+' added.':'Saved.')+(od?' '+od+' open PDF'+(od===1?'':'s')+' printing this item marked old.':'')+(r&&r.warn==='LOG'?' (Log entry not written.)':''));viewItem(c);
+      if(nw)c=r&&typeof r.code==='string'?r.code:'';var od=r&&+r.old||0;toast((r&&r.same?'Nothing changed.':nw?c+' added.':'Saved.')+(od?' '+od+' open PDF'+(od===1?'':'s')+' printing this item marked old.':'')+(r&&r.warn==='LOG'?' (Log entry not written.)':''));viewItem(c);
     },function(m){
       if(my!==DLG.seq)return;DLG.busy=false;ifz(false);if(srvGate(m))return;busyBtn(yes,false);
       var k=code(m).split('|');
@@ -2391,7 +2379,7 @@ function stItemDlg(o){
       dlgErr(errText(m));
     });
   };
-  setTimeout(function(){if(my===DLG.seq)document.getElementById(nw?'xc':'xn').focus();},30);
+  setTimeout(function(){if(my===DLG.seq)document.getElementById(nw?'xcl':'xn').focus();},30);
 }
 function stOpenDlg(pre,fr){ /* CR run 8: items + locations read fresh each time the form opens (fr = just read) */
   var items=ST.rows.filter(function(x){return !x.isSet&&x.tracked&&x.status==='Active';}),locs=ST.locs;
@@ -2825,7 +2813,7 @@ var DTYPES=['Form','Procedure','Record'], DSTAT=['Active','Draft','Withdrawn'];
 function resetCaches(){US.rows=[];US.me='';US.staff=null;US.loaded=false;DR.rows=[];DR.can=false;DR.depts=[];DR.setup=true;DR.loaded=false;
   QS.rows=[];QS.can=false;QS.money=false;QS.cur=null;QS.loaded=false;QS.seq++;
   ST.rows=[];ST.loaded=false;ST.defs=[];ST.locs=[];ST.c=null;ST.seq++;
-  QE.d=null;QE.q=null;QE.dirty=false;QE.saving=false;QE.seq++;QE.job=null;QB.ep++;QB.pend={};QB.jobs={};QB.lost={};qePickClose();}
+  QE.d=null;QE.q=null;QE.dirty=false;QE.saving=false;QE.seq++;QE.job=null;QTH={};QTHP={};QB.ep++;QB.pend={};QB.jobs={};QB.lost={};qePickClose();}
 var RECEX={Quote:'CAE/Q/2026/002',PI:'CAE/PI/2026/001',Invoice:'CAE/INV/2026/001',Note:'CAE/DN/2026/001',Challan:'CAE/DC/2026/001',PO:'CAE/PO/2026/001'};
 function deptOf(c){var o=null;DEPTS.forEach(function(D){if(D.d===c)o=D;});return o;}
 function isDay(s){return typeof s==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(s);}
@@ -3098,7 +3086,7 @@ function nqfull(r){
   b.preparedBy=String(r.preparedBy||'');b.pdf=typeof r.pdf==='string'?r.pdf:'';b.myEmail=String(r.myEmail||'');
   b.tv=+r.tv||0;b.money=r.money===true;b.can=r.can===true;b.ct=r.ct===true;b.locked=r.locked==='JOB'||r.locked==='STATUS'?r.locked:'';
   b.lines=(Array.isArray(r.lines)?r.lines:[]).map(function(l,i){l=l||{};return {n:+l.n||i+1,desc:String(l.desc||''),size:String(l.size||''),unit:String(l.unit||''),qty:num0(l.qty),
-    months:(l.months===''||l.months==null)?'':num0(l.months),billing:String(l.billing||''),rate:has(l.rate)?l.rate:null,amount:has(l.amount)?l.amount:null,optional:l.optional===true,selected:l.selected!==false};});
+    months:(l.months===''||l.months==null)?'':num0(l.months),billing:String(l.billing||''),rate:has(l.rate)?l.rate:null,amount:has(l.amount)?l.amount:null,optional:l.optional===true,selected:l.selected!==false,code:l.pic===true?String(l.code||''):''};});
   var t=r.tot&&typeof r.tot==='object'?r.tot:null;
   b.tot=t?{sub:num0(t.sub),vatPct:num0(t.vatPct),vat:num0(t.vat),atPct:num0(t.atPct),at:num0(t.at),aitPct:num0(t.aitPct),ait:num0(t.ait),total:num0(t.total),advPct:num0(t.advPct),advance:num0(t.advance),words:String(t.words||'')}:null;
   if(!b.tot)b.money=false;
@@ -3176,7 +3164,7 @@ function quoteDraw(){
   else{
     h+='<table class="ltab"><thead><tr><th class="ln">#</th><th>Description</th><th>Size</th><th class="r">Qty</th><th>Unit</th>'+(M?'<th class="r">Rate</th><th class="r">Amount</th>':'')+'</tr></thead><tbody>'+
       q.lines.map(function(l){var off=l.optional&&!l.selected,mo=(l.months!==''&&l.months>0?(l.billing==='Milestone'?' (stages)':' / month'):'')+(l.months!==''&&l.months>1&&l.billing!=='Milestone'?' × '+num(l.months)+' months':'');
-        return '<tr'+(off?' class="opt"':'')+'><td class="ln">'+l.n+'</td><td class="d">'+(l.optional?'<b>Optional:</b> ':'')+esc(l.desc)+(off?'<small>Not included in the total</small>':'')+'</td>'+
+        return '<tr'+(off?' class="opt"':'')+'><td class="ln">'+l.n+'</td><td class="d">'+(l.code?qthImg(l.code):'')+(l.optional?'<b>Optional:</b> ':'')+esc(l.desc)+(off?'<small>Not included in the total</small>':'')+'</td>'+
           '<td class="sz">'+(l.size?esc(l.size):'—')+'</td><td class="r q">'+esc(num(l.qty))+'</td><td class="un">'+esc(l.unit)+esc(mo)+'</td>'+
           (M?'<td class="r ra">'+(l.rate===null?'—':tk(l.rate))+'</td><td class="r">'+(l.amount===null?'—':off?'('+tk(l.amount)+')':tk(l.amount))+'</td>':'')+'</tr>';}).join('')+'</tbody></table>';
     if(M)h+='<div class="tots"><span>Subtotal</span><b>Tk '+tk(q.tot.sub)+'</b><span>VAT '+esc(num(q.tot.vatPct))+' %</span><b>Tk '+tk(q.tot.vat)+'</b>'+
@@ -3210,7 +3198,7 @@ function quoteDraw(){
   });
   if(!shown)h+='<div class="empty">'+(QS.only?'Nothing to fill and nothing changed — all standard.':'No terms on this quote.')+'</div>';
   h+='</div>';
-  el.innerHTML=h;
+  el.innerHTML=h;qthFill();
   document.getElementById('qpdf').onclick=function(){quotePdf(false);};document.getElementById('qprt').onclick=function(){quotePdf(true);};qPdfMark();
   var qx=document.getElementById('qcx');if(qx)qx.onclick=quoteCancelDlg; /* W4d: a PDF still being made */
   var eb=document.getElementById('qedit');if(eb)eb.onclick=function(){viewQuoteEdit(q.no);};
@@ -3418,7 +3406,7 @@ function qeForm(r){
   var o={picOk:r.picOk===true,money:r.money===true,today:isDay(r.today)?r.today:'',myStaff:String(r.myStaff||''),units:arr(r.units).map(String),kits:r.kits&&typeof r.kits==='object'?r.kits:{},
     set:{vat:n(s.vat,15),at:n(s.at,0),ait:n(s.ait,0),adv:n(s.adv,50),validDays:n(s.validDays,30)},
     items:arr(r.items).map(function(i){i=i||{};return {code:String(i.code||''),name:String(i.name||i.code||''),cat:String(i.cat||'Other'),size:String(i.size||''),unit:String(i.unit||'pc'),
-      forSale:i.forSale===true,forHire:i.forHire===true,isSet:i.isSet===true,sale:typeof i.sale==='number'?i.sale:null,hire:typeof i.hire==='number'?i.hire:null};}).filter(function(i){return i.code;}),
+      forSale:i.forSale===true,forHire:i.forHire===true,isSet:i.isSet===true,pic:i.pic===true,sale:typeof i.sale==='number'?i.sale:null,hire:typeof i.hire==='number'?i.hire:null};}).filter(function(i){return i.code;}),
     customers:arr(r.customers).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||''),contact:String(c.contact||''),phone:String(c.phone||''),email:String(c.email||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
     sites:arr(r.sites).map(function(c){c=c||{};return {id:String(c.id||''),cust:String(c.cust||''),project:String(c.project||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
     staff:arr(r.staff).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||'')};}).filter(function(c){return c.id;}),quote:null};
@@ -3511,7 +3499,7 @@ function qeDraw(){
   h+='<div class="qe-sticky"><div class="sum" id="qesum"></div><span class="sp"></span><div id="qeerr" style="width:100%;order:9"></div>'+
     '<button type="button" class="btn btn-ghost" id="qesave">Save draft</button><button type="button" class="btn btn-primary" id="qesavep">'+ic('doc')+'Save &amp; make PDF</button></div>';
   el.innerHTML=h;
-  qeBindType();qeBindHead();qeBindRows();qeSums();
+  qeBindType();qeBindHead();qeBindRows();qeSums();qthFill();
   document.getElementById('qeaddr').onclick=function(){qeAddRow();};
   var kb=document.getElementById('qekit');if(kb)kb.onclick=qeKitDlg;
   var pb=document.getElementById('qepaste');if(pb)pb.onclick=qePasteDlg;
@@ -3664,12 +3652,22 @@ window.addEventListener('resize',qePickMove);
 window.addEventListener('beforeunload',function(e){if(QE.dirty&&document.getElementById('qe')||qeRiskN()){e.preventDefault();e.returnValue='';}}); /* CR: also kept (refused) saves */
 document.addEventListener('scroll',qePickMove,true);
 /* ---------- lines ---------- */
+/* B2: item photo thumbnails on quote lines only (view + form): code -> data URL | '' (officeItemThumbs, kept for this sign-in) */
+var QTH={},QTHP={};
+function qthImg(code){var u=QTH[code]||'';return '<img class="qth" data-th="'+esc(code)+'" alt=""'+(SG_IMG.test(u)?' src="'+u+'"':' hidden')+'>';}
+function qthFill(){
+  var put=function(){[].forEach.call(document.querySelectorAll('img.qth[data-th]'),function(e){var u=QTH[e.getAttribute('data-th')]||'';if(SG_IMG.test(u)){if(e.getAttribute('src')!==u)e.setAttribute('src',u);e.hidden=false;}});};
+  var need=[];[].forEach.call(document.querySelectorAll('img.qth[data-th]'),function(e){var c=e.getAttribute('data-th');if(!(c in QTH)&&!QTHP[c]&&need.indexOf(c)<0)need.push(c);});
+  put();if(!need.length||!S.token)return;need=need.slice(0,60);need.forEach(function(c){QTHP[c]=1;});var tk0=S.token;
+  call('officeItemThumbs',S.token,need).then(function(r){need.forEach(function(c){delete QTHP[c];});if(S.token!==tk0)return;r=r&&typeof r==='object'?r:{};need.forEach(function(c){QTH[c]=typeof r[c]==='string'&&SG_IMG.test(r[c])?r[c]:'';});put();},
+    function(){need.forEach(function(c){delete QTHP[c];});});
+}
 function qeRowsHtml(){
   var q=QE.q,M=QE.d.money===true,P=q.type==='Project';
   return q.lines.map(function(l,i){var a=qeAmt(l);
     return '<tr data-r="'+i+'"'+(qeOff(l)?' class="opt"':'')+'><td class="ln">'+(i+1)+'</td>'+
       '<td class="d" data-n="Line '+(i+1)+'"><textarea class="c" rows="1" data-f="desc" placeholder="'+(P?'Pick a scope or type it':'Pick an item or type it')+'" maxlength="500" aria-label="Line '+(i+1)+' description">'+esc(l.desc)+'</textarea>'+
-        '<div class="qe-tags">'+(l.code?'<span class="code">'+esc(l.code)+'</span>':'')+(l.opt?'<span class="o">'+(l.chosen?'Optional — chosen by the client (in the total)':'Optional — not in the total')+'</span>':'')+(l.basis==='lump'?'<span>Lump sum</span>':'')+'</div></td>'+
+        '<div class="qe-tags">'+(l.code&&(qeItem(l.code)||{}).pic?qthImg(l.code):'')+(l.code?'<span class="code">'+esc(l.code)+'</span>':'')+(l.opt?'<span class="o">'+(l.chosen?'Optional — chosen by the client (in the total)':'Optional — not in the total')+'</span>':'')+(l.basis==='lump'?'<span>Lump sum</span>':'')+'</div></td>'+
       '<td class="sz">'+(P?'<div class="qe-szw"><input class="c" data-f="size" value="'+esc(l.size)+'" readonly placeholder="📐 measure" title="From the measure (📐)" aria-label="Line '+(i+1)+' size"><button type="button" class="mini" data-a="dim" title="Measure: L × H = m², L × W × H = m³" aria-label="Measure line '+(i+1)+'">📐</button></div>':
         '<input class="c" data-f="size" value="'+esc(l.size)+'" readonly title="From the item" aria-label="Line '+(i+1)+' size">')+'</td>'+
       '<td class="q"><input class="c n" data-f="qty" inputmode="decimal" value="'+esc(l.qty)+'"'+(l.basis==='lump'||l.dim?' readonly':'')+' aria-label="Line '+(i+1)+' quantity"></td>'+
@@ -3713,7 +3711,7 @@ function qePicDraw(){ /* QP: the quote's picture (PNG / JPG, max 1 MB): uploaded
   var x=document.getElementById('qepx');if(x)x.onclick=function(){q.pic='';QE.picImg='';QE.dirty=true;qePicDraw();};
 }
 function qeRedrawRows(focus){
-  var tb=document.getElementById('qerows');if(!tb)return;tb.innerHTML=qeRowsHtml();qeBindRows();qeSums();
+  var tb=document.getElementById('qerows');if(!tb)return;tb.innerHTML=qeRowsHtml();qeBindRows();qeSums();qthFill();
   if(focus){var e=tb.querySelector('tr[data-r="'+focus[0]+'"] [data-f="'+focus[1]+'"]');if(e)e.focus();}
 }
 function qeGrow(t){t.style.height='auto';t.style.height=Math.min(Math.max(t.scrollHeight+2,40),160)+'px';}

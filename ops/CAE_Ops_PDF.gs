@@ -106,16 +106,11 @@ function sums_(sub, vatPct, extra) {
   return { vat: vat, total: tot, rows: rows };
 }
 
-function quotePics_(db, lines) { // F3: the printed lines' components that have a picture (Items.PicID), in line order, each once (with all its line nos.), at most 9
+function quoteLinePics_(db, lines) { // B2: per printed line, its item's picture (Items.PicID) or '' -> a thumbnail in that line's Description cell (quotes only)
   if (typeof db.headers !== 'function' || db.headers('Items').indexOf('PicID') < 0) return [];
-  var items = db.rows('Items'), seen = {}, out = [];
-  lines.forEach(function (l, i) {
-    var c = String(l.ItemCode == null ? '' : l.ItemCode).trim(); if (!c) return;
-    if (seen[c]) { seen[c].no.push(i + 1); return; }
-    var it = find(items, 'ItemCode', c); if (out.length >= 9 || !it || blank(it.PicID)) return;
-    seen[c] = { f: String(it.PicID).trim(), name: dash(it.Name) + (blank(it.Size) || String(it.Name).indexOf(String(it.Size).trim()) >= 0 ? '' : ', ' + it.Size), no: [i + 1] }; /* a size already in the name is not repeated (live r31) */ out.push(seen[c]);
-  });
-  return out.map(function (x) { return { f: x.f, cap: 'No. ' + x.no.join(', ') + ' - ' + x.name }; });
+  var items = {}; db.rows('Items').forEach(function (i) { items[String(i.ItemCode == null ? '' : i.ItemCode).trim()] = i; });
+  var out = lines.map(function (l) { var it = items[String(l.ItemCode == null ? '' : l.ItemCode).trim()]; return it && !blank(it.PicID) ? String(it.PicID).trim() : ''; });
+  return out.some(function (x) { return x; }) ? out : [];
 }
 function specQuote(db, quoteNo) {
   var q = must(db, 'Quotes', 'QuoteNo', quoteNo), type = q.QuoteType || 'Rental', cu = party_(db, q.CustID), tok = quoteTokens(db, q);
@@ -147,11 +142,10 @@ function specQuote(db, quoteNo) {
     : 'Thank you for your enquiry. Our first advice is always whether work at height can be avoided or done by a safer method; scaffolding is engineered only where it cannot. We are pleased to submit our offer below. This quotation, once accepted, forms a binding contract on the terms set out in it.', after: 2 });
   // commercial block
   var com = [{ t: 'p', text: 'Amount = Quantity × ' + (withDur ? 'Duration × ' : '') + 'Rate. Prices exclude VAT.' + (unsel ? ' Optional items in brackets are not included in the total.' : ''), size: 8.5, italic: true, color: 'grey', after: 6 },
-    { t: 'grid', cols: cols, rows: rows },
+    (function (g, p) { if (p.length) { g.pics = p; g.picCol = 1; } return g; })({ t: 'grid', cols: cols, rows: rows }, quoteLinePics_(db, lines)), // B2: item photo inline on each line (keys only when there is one: an empty [] would count as a placeholder)
     { t: 'sums', width: cols[cols.length - 1].w, rows: sums_(t.subtotal, q.VATPct).rows.concat([['Total payable (BDT)', tk(t.total), true]]) },
     { t: 'p', text: [['Amount in words:  ', { bold: true }], [takaWords(t.total) + '.', {}]], size: 9, before: 8, after: 4 }];
   if (t.advance > 0) com.push({ t: 'p', text: [['Advance with order:  ', { bold: true }], [pctTxt(t.advancePct) + ' of the total = Tk ' + tk(t.advance), {}]], size: 9, after: 6 });
-  if (type === 'Rental' || type === 'Sale') { var pics = quotePics_(db, lines); if (pics.length) com.push({ t: 'pics', items: pics, cap: 'Pictures for visual reference only - not to scale.' }); } // F3: a picture per component
   if (lines.some(function (l) { return isMilestone(l) && l.Selected === 'Yes'; })) {
     var ms = milestoneRows(db, quoteNo), base = milestoneBase(db, quoteNo), list;
     if (ms.length) list = milestoneAmounts(db, quoteNo).map(function (x) { return [x.row.StageNo, x.row.Stage, num(x.row.Pct), x.amount]; });
@@ -433,21 +427,6 @@ var BLOCKS_ = {
     var p = styleP_(body.appendParagraph(''), '', { align: 'C', before: 2, after: 2, line: 1 });
     if (typeof oSgImgInto_ === 'function' && oSgImgInto_(p, b.f, b.w, b.h)) para_(body, b.cap, { size: 8, italic: true, color: 'grey', align: 'C', after: 8 });
   },
-  pics: function (body, b) { /* F3: component pictures, 3 to a row, each with its line no. + name; a file that can't be read = an empty cell (the PDF is still made) */
-    if (typeof OSG_NOIMG_ !== 'undefined' && OSG_NOIMG_) return;
-    var n = 3, w = Math.floor(BODY_W / n), rows = [], got = 0;
-    for (var i = 0; i < b.items.length; i += n) rows.push(b.items.slice(i, i + n));
-    var hd = para_(body, 'Component pictures', { size: 9, bold: true, before: 8, after: 3 });
-    var tb = body.appendTable(rows.map(function () { var a = []; for (var k = 0; k < n; k++) a.push(''); return a; }));
-    tb.setBorderWidth(0); for (var k = 0; k < n; k++) tb.setColumnWidth(k, w);
-    rows.forEach(function (r, ri) { r.forEach(function (x, ci) {
-      var cell = tb.getCell(ri, ci); cell.setPaddingTop(4).setPaddingBottom(4).setPaddingLeft(4).setPaddingRight(4);
-      var p = styleP_(cell.getChild(0).asParagraph(), '', { align: 'C', after: 2, line: 1 });
-      if (typeof oSgImgInto_ === 'function' && oSgImgInto_(p, x.f, w - 14, 110)) { got++; styleP_(cell.appendParagraph(x.cap), x.cap, { size: 7.5, color: 'grey', align: 'C', after: 0, line: 1 }); }
-    }); });
-    if (got) para_(body, b.cap, { size: 8, italic: true, color: 'grey', align: 'C', after: 8 });
-    else { try { tb.removeFromParent(); hd.removeFromParent(); } catch (e) { /* kept: only an empty table */ } }
-  },
   h: function (body, b) { para_(body, b.text, { size: 10.5, bold: true, color: 'teal', before: 15, after: 6 }); },
   grid: function (body, b) {
     var head = b.cols.map(function (c) { return { v: c.h, fill: 'ink', color: 'white', bold: true, align: c.al }; });
@@ -455,7 +434,10 @@ var BLOCKS_ = {
       var last = b.boldLast && i === b.rows.length - 1;
       return r.map(function (v, j) { return { v: v, align: b.cols[j].al, fill: last ? 'sky' : (i % 2 ? 'band' : null), bold: last }; });
     });
-    table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }));
+    var tb = table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }));
+    if (b.pics && b.pics.length && typeof oSgImgAt_ === 'function') b.pics.forEach(function (f, i) { /* B2: the item's photo at the start of its line's cell; a file that can't be read = no photo (the PDF is still made) */
+      if (f && i < b.rows.length) { try { oSgImgAt_(tb.getCell(i + 1, b.picCol || 1).getChild(0).asParagraph(), f, 40, 30); } catch (e) { /* no photo */ } }
+    });
   },
   sums: function (body, b) {
     var vw = b.width || 85, lw = 160;
