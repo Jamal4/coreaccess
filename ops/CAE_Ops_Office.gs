@@ -1779,6 +1779,8 @@ function oB4Patch_(db, q, a) { // the Quotes cells this choice changes ({} = not
 }
 function oB4Col_(db, t, c) { if (db.headers(t).indexOf(c) >= 0) return; if (db.ensureColumn(t, c) && db.ss) { var s = db.sheet(t), j = db.headers(t).indexOf(c) + 1; s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).clearDataValidations(); } }
 function oB4Cols_(db, p) { if ('VATIncl' in p) { oB4Col_(db, 'Quotes', 'VATIncl'); oB4Col_(db, 'Invoices', 'VATIncl'); } if ('CashOK' in p) oB4Col_(db, 'Quotes', 'CashOK'); }
+// a row written before its VATIncl column existed has a VAT / Total formula without it: rewritten once VATIncl is set on it (small tab, a few calls)
+function oB4Refill_(db, p) { if ('VATIncl' in p && typeof db.fillFormulas === 'function') db.fillFormulas('Quotes'); }
 function oB4Out_(q) { return { vat: oB4Mode_(q), cash: cashOk_(q) }; }
 function oB4VatLock_(db, q, jn, p) { // a VAT change once an advance PI / an invoice is made would put the documents out of step
   if (!('VATPct' in p) && !('VATIncl' in p)) return;
@@ -1875,7 +1877,7 @@ function officeContractMake(token, d) {
     var tot = oCuQTot_(db, q, qn); if (typeof tot !== 'number' || !isFinite(tot) || tot <= 0) oFail_('NOTOTAL');
     oQeRate_(env, L);
     oCtUp_(db);
-    if (Object.keys(bp).length) { oPeBump_(env, [qn]); oB4Cols_(db, bp); uiPutRow_(db, 'Quotes', q, bp); oQPdfStale_(env, db, qn, true); tot = quoteTotals(db, qn).total; }
+    if (Object.keys(bp).length) { oPeBump_(env, [qn]); oB4Cols_(db, bp); uiPutRow_(db, 'Quotes', q, bp); oB4Refill_(db, bp); oQPdfStale_(env, db, qn, true); tot = quoteTotals(db, qn).total; }
     var jn;
     if (ex) { // ac1b: the quote already has a job (made by a challan, or a cancelled contract): the order goes on that row, no second job
       jn = String(ex.JobNo);
@@ -1946,7 +1948,7 @@ function officeContractSave(token, d) {
     var patch = {}; ch.forEach(function (k) { patch[k] = p[k]; });
     var cu = [], wo0 = j.ClientWONo, old = ch.indexOf('ClientWONo') >= 0 ? oCtPdfOld_(db, jn, cu) : 0; // CR7 rule: before the write
     try { if (ch.length) uiPutRow_(db, 'Jobs', j, patch); } catch (e) { oCtPdfBack_(env, db, cu, jn, wo0); throw e; } // CR run 11
-    if (Object.keys(bp).length) { var qn4 = String(q4.QuoteNo); oPeBump_(env, [qn4]); oB4Cols_(db, bp); q4 = must(db, 'Quotes', 'QuoteNo', qn4); uiPutRow_(db, 'Quotes', q4, bp); oQPdfStale_(env, db, qn4, true); ch = ch.concat(Object.keys(bp)); }
+    if (Object.keys(bp).length) { var qn4 = String(q4.QuoteNo); oPeBump_(env, [qn4]); oB4Cols_(db, bp); q4 = must(db, 'Quotes', 'QuoteNo', qn4); uiPutRow_(db, 'Quotes', q4, bp); oB4Refill_(db, bp); oQPdfStale_(env, db, qn4, true); ch = ch.concat(Object.keys(bp)); }
     var w = oCtLog_(db, 'Contract updated', jn, ch.join(', '));
     return w ? { ok: true, old: old, warn: w } : { ok: true, old: old };
   });
@@ -3110,6 +3112,7 @@ function officeQuoteSave(token, d) {
     var r, rk = q ? 'OQRV:' + String(q.QuoteNo) : '';
     if (q && was === 'Sent') env.put(rk, { rev: num(q.Rev) + 1, at: env.now() }); // CR10: before the lines are written; dropped below if nothing changed
     var had = null; if (!q) { had = oStMap_(); db.rows('Quotes').forEach(function (z) { had[String(z.QuoteNo)] = 1; }); } // CR M8 run 1: a new quote that went in, then a later step threw
+    if (b4.vat === 'incl') oB4Cols_(db, { VATIncl: 1 }); if (b4.cash) oB4Cols_(db, { CashOK: 1 }); // B4: the columns first, so a new row's formulas name them
     try { r = UI_ACTIONS_.saveQuoteFull(db, x.a); }
     catch (e) { if (rk) { var kp = true; try { var dR = env.db() || db, qR = find(dR.rows('Quotes'), 'QuoteNo', String(q.QuoteNo)); kp = !qR || oQeEv_(dR, qR) !== d.ev; } catch (e4) { kp = true; } if (!kp) env.del(rk); } // CR M8 run 4: dropped only when the quote is as it was
       if (had) try { var dN = env.db() || db, nq = dN.rows('Quotes').filter(function (z) { return !blank(z.QuoteNo) && !had[String(z.QuoteNo)]; }); if (nq.length === 1) made = { no: String(nq[0].QuoteNo) }; } catch (e3) { /* not known: the error as it is */ }
@@ -3126,7 +3129,7 @@ function officeQuoteSave(token, d) {
       ['PaymentDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule'].forEach(function (k) { if (d2.headers('Quotes').indexOf(k) >= 0 && !blank(q2[k])) p[k] = ''; });
     }
     if (was === 'Sent' && changed) { p.Rev = num(q2.Rev) + 1; p.Status = 'Draft'; } // CR10: the OQRV record above is kept until this is written
-    if (Object.keys(p).length) { oB4Cols_(d2, p); uiPutRow_(d2, 'Quotes', q2, p); }
+    if (Object.keys(p).length) { oB4Cols_(d2, p); uiPutRow_(d2, 'Quotes', q2, p); oB4Refill_(d2, bp); }
     if (p.Rev != null) { try { log_(d2, 'Quote revised', ref, 'Rev ' + p.Rev + ' (edited in the web app)'); } catch (e) { /* log only */ } env.del('OQRV:' + ref); }
     var d3 = env.db() || d2, q3 = must(d3, 'Quotes', 'QuoteNo', ref), out = { no: ref, rev: num(q3.Rev), status: String(q3.Status || 'Draft'), was: was, changed: changed };
     try { out.ev = oQeEv_(d3, q3); } catch (e) { /* W4g: the page then opens the form again for the next save */ }
