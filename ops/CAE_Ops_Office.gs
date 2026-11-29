@@ -4462,18 +4462,18 @@ function specTrack_(db) {
     var hd = { ref: part ? 'Partner' : 'Job no.', client: 'Client', project: 'Project / site', sector: 'Sector', scope: 'Scope', period: 'Period', status: 'Status', amount: 'Amount' };
     var val = function (x, k) { return k === 'ref' ? (part ? x.partner : x.job) : k === 'period' ? (C.indexOf('status') >= 0 ? oTrPer_(x).replace(/ \(upcoming\)$/, '') : oTrPer_(x)) : k === 'amount' ? oTrAmt_(x) : String(x[k] == null ? '' : x[k]); };
     var rows = list.map(function (x, i) { return [String(i + 1)].concat(C.map(function (k) { return val(x, k); })); });
-    var CH = 4.8, PAD = 12, mn = [], wa = [];
-    C.forEach(function (k, c) { var t = [hd[k]].concat(rows.map(function (r) { return r[c + 1]; })), lw = 0, lt = 0;
-      t.forEach(function (v) { v = String(v); lt = Math.max(lt, Math.min(v.length, 30)); v.split(/\s+/).forEach(function (wd) { lw = Math.max(lw, wd.length); }); });
-      if (k === 'period' || k === 'amount' || k === 'ref' && !part) lw = Math.max(lw, k === 'period' ? 11 : lt); // keep 2020 – 2021 / SGD 1,000,000 / CAE/J/2026/001 on one line
-      mn.push(lw * CH + PAD); wa.push(Math.max(lt * CH + PAD, lw * CH + PAD)); });
-    var sm = mn.reduce(function (a, b) { return a + b; }, 0), ws;
+    var em = function (t, b) { var w = 0; String(t).split('').forEach(function (ch) { w += /[il.,:;'|!]/.test(ch) ? 0.24 : /[jtfr\/\-\s()\[\]]/.test(ch) ? 0.31 : /[mwMW]/.test(ch) ? 0.85 : /[A-Z&]/.test(ch) ? 0.7 : 0.56; }); return w * (b ? 1.08 : 1); }; // Helvetica-like widths (em)
+    var fit = function (sz, pad) { var mn = [], wa = []; C.forEach(function (k, c) { var lw = Math.max.apply(null, hd[k].split(' ').map(function (wd) { return em(wd, true); })), lt = 0;
+        rows.forEach(function (r) { var v = String(r[c + 1]); lt = Math.max(lt, Math.min(em(v), 16)); v.split(/\s+/).forEach(function (wd) { lw = Math.max(lw, em(wd)); }); if (k === 'amount' || k === 'ref' && !part || k === 'period') lw = Math.max(lw, em(v)); });
+        mn.push(lw * sz + pad + 2); wa.push(Math.max(lt, lw) * sz + pad + 2); }); return { mn: mn, wa: wa, sz: sz, pad: pad, sum: mn.reduce(function (a, b) { return a + b; }, 0) }; };
+    var F = fit(8.5, 12); if (F.sum > 456) F = fit(7.5, 8); if (F.sum > 456) F = fit(7, 6);
+    var mn = F.mn, wa = F.wa, sm = F.sum, ws;
     if (sm >= 456) ws = mn.map(function (m) { return 456 * m / sm; });
     else { var ex = 456 - sm, gw = wa.map(function (w, c) { return w - mn[c]; }), sg = gw.reduce(function (a, b) { return a + b; }, 0);
       ws = mn.map(function (m, c) { return m + ex * (sg > 0 ? gw[c] / sg : m / sm); }); }
     var left = 456, cols = [{ h: 'No.', w: 26, al: 'C' }];
     C.forEach(function (k, c) { var w = c === C.length - 1 ? left : Math.floor(ws[c]); left -= w; var o2 = { h: hd[k], w: w }; if (k === 'amount') o2.al = 'R'; else if (k === 'period' || k === 'status') o2.al = 'C'; cols.push(o2); });
-    return { t: 'grid', cols: cols, rows: rows }; };
+    var g = { t: 'grid', cols: cols, rows: rows }; if (F.sz !== 8.5) { g.size = F.sz; g.pad = [3, 3, F.pad / 2, F.pad / 2]; } return g; };
   var grid = C ? gridC : function (list, part) { // widths (pt) sum to 482: No, Client, Project, Sector, Scope, [Partner], Period, [Amount]
     var w = part ? (A ? [26, 68, 64, 70, 60, 58, 56, 80] : [26, 90, 84, 74, 64, 66, 78, 0]) : (A ? [26, 94, 92, 50, 92, 0, 56, 72] : [26, 108, 110, 62, 106, 0, 70, 0]); // live 29 Nov: Petrochemical / Subcontract / SGD 10,000,000 on one line
     var cols = [{ h: 'No.', w: w[0], al: 'C' }, { h: 'Client', w: w[1] }, { h: 'Project / site', w: w[2] }, { h: 'Sector', w: w[3] }, { h: 'Scope', w: w[4] }];
