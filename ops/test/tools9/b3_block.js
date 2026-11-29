@@ -38,11 +38,16 @@
             E(function () { officeTrackSave(tS3, { src: 'Partner', partner: 'Pro25', client: '', project: 'x' }); }), E(function () { officeTrackSave(tS3, { src: 'Partner', partner: 'Pro25', client: 'c', project: 'p', from: 2022, to: 2020 }); }),
             E(function () { officeTrackSave(tS3, { src: 'Partner', partner: 'Pro25', client: 'c', project: 'p', from: 1800 }); }), E(function () { officeTrackSave(tS3, { src: 'Own', job: 'CAE/J/2026/884' }); })].join('|'),
             '2|B3 Pier demolition|SGD 2500000|2021|Own|BADINPUT|client|BADINPUT|end year|BADINPUT|start year|NOTFOUND');
+          var p3 = officeTrackSave(tD3, { src: 'Partner', partner: 'Edipro E&C', client: 'B3 Takenaka', project: 'B3 Terminal 5', sector: 'Airport', scope: 'Subcontract', from: 2027, to: 2030, status: 'Upcoming', amount: 7000000, cur: 'SGD' });
+          var P3 = officeTrackList(tD3), u3 = P3.rows.filter(function (x) { return x.id === p3.id; })[0];
+          EQ('B3-3b upcoming 2027-2030 with sector; listed first among partners; Completed in the future refused', [u3.status, u3.from + '-' + u3.to, u3.sector, P3.rows.filter(function (x) { return x.src === 'Partner'; })[0].id === p3.id,
+            E(function () { officeTrackSave(tS3, { src: 'Partner', partner: 'Pro25 Services', client: 'c', project: 'p', from: 2028, status: 'Completed' }); }), E(function () { officeTrackSave(tS3, { src: 'Partner', partner: 'Pro25 Services', client: 'c', project: 'p', from: 2040 }); })].join('|'),
+            'Upcoming|2027-2030|Airport|true|BADINPUT|status|BADINPUT|start year');
           OTR_OPT_ = { amounts: false, partners: true, day: '2026-11-29' }; var sp0 = PDF_SPECS.Track(db, ''), j0 = JSON.stringify(sp0.blocks);
           OTR_OPT_ = { amounts: true, partners: false, day: '2026-11-29' }; var sp1 = PDF_SPECS.Track(db, ''), j1 = JSON.stringify(sp1.blocks); OTR_OPT_ = null;
           var g0 = sp0.blocks.filter(function (b) { return b.t === 'grid'; }), g1 = sp1.blocks.filter(function (b) { return b.t === 'grid'; }), wsum = function (g) { return g.cols.reduce(function (s, c) { return s + c.w; }, 0); };
           EQ('B3-4 PDF: no amounts unless asked; partner section with its own heading; periods; widths fit; last line computer-generated; amounts + no partners',
-            [g0.length, j0.indexOf('5,00,000') < 0 && j0.indexOf('Amount') < 0, j0.indexOf('Edipro group') >= 0, j0.indexOf('2025 – 2026') >= 0, j0.indexOf('2024 – ongoing') >= 0, g0.every(function (g) { return wsum(g) <= 482; }),
+            [g0.length, j0.indexOf('5,00,000') < 0 && j0.indexOf('Amount') < 0, j0.indexOf('Edipro group') >= 0, j0.indexOf('2025 – 2026') >= 0, j0.indexOf('2024 – ongoing') >= 0 && j0.indexOf('2027 – 2030 (upcoming)') >= 0 && j0.indexOf('Airport') >= 0, g0.every(function (g) { return wsum(g) <= 482; }),
               sp0.blocks[sp0.blocks.length - 1].text === OSG_LINE_, g1.length, j1.indexOf('SGD') < 0 && j1.indexOf('5,00,000') >= 0, g1.every(function (g) { return wsum(g) <= 482; }), sp0.file].join('|'),
             '2|true|true|true|true|true|true|1|true|true|CAE Track Record 2026-11-29');
           var mk = 0, kq = QF5_STUB_; QF5_STUB_ = { make: function (d, w, n, o) { mk++; return { url: 'https://docs.google.com/x' + mk, doc: '', file: w + '.pdf', amt: OTR_OPT_.amounts, noLink: o && o.noLink }; } };

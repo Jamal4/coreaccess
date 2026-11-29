@@ -1872,9 +1872,9 @@ function acCancelDlg(k,x){
 var TR={rows:[],can:false,money:false,partners:[],curs:[],now:0,loaded:false,f:'all',q:'',seq:0};
 function ntr(x){x=x||{};var y=function(v){return typeof v==='number'&&isFinite(v)?v:null;},a=x.auto||{};
   return {id:cuS(x.id),src:x.src==='Partner'?'Partner':'Own',job:cuS(x.job),partner:cuS(x.partner),client:cuS(x.client),project:cuS(x.project),scope:cuS(x.scope),from:y(x.from),to:y(x.to),
-    status:x.status==='Completed'?'Completed':'Ongoing',amount:y(x.amount),cur:cuS(x.cur)||'BDT',hide:x.hide===true,ev:typeof x.ev==='number'?x.ev:0,
+    sector:cuS(x.sector),status:x.status==='Completed'||x.status==='Upcoming'?x.status:'Ongoing',amount:y(x.amount),cur:cuS(x.cur)||'BDT',hide:x.hide===true,ev:typeof x.ev==='number'?x.ev:0,
     auto:{client:cuS(a.client),project:cuS(a.project),scope:cuS(a.scope),from:y(a.from),to:y(a.to),status:cuS(a.status),amount:y(a.amount)}};}
-function trPer(x){return x.from==null?'—':x.from+(x.status==='Ongoing'?' – ongoing':x.to!=null&&x.to!==x.from?' – '+x.to:'');}
+function trPer(x){return x.from==null?'—':x.from+(x.to!=null&&x.to!==x.from?' – '+x.to:x.status==='Ongoing'?' – ongoing':'')+(x.status==='Upcoming'?' (upcoming)':'');}
 function trAmt(x){return x.amount==null?'':(x.cur&&x.cur!=='BDT'?x.cur+' ':'Tk ')+Number(x.amount).toLocaleString('en-IN',{maximumFractionDigits:2});}
 function viewTrack(){
   document.title='Core Access · Track record';
@@ -1905,26 +1905,26 @@ function trLoad(){
 }
 function trDraw(){
   var L=document.getElementById('rlist');if(!L||!TR.loaded)return;
-  var vis=TR.rows.filter(function(x){return !x.hide;}),own=vis.filter(function(x){return x.src==='Own';}).length,on=vis.filter(function(x){return x.status==='Ongoing';}).length;
-  document.getElementById('rcnt').textContent=own+' of ours · '+(vis.length-own)+' partner · '+(vis.length-on)+' completed · '+on+' ongoing'+(TR.rows.length>vis.length?' · '+(TR.rows.length-vis.length)+' hidden':'');
+  var vis=TR.rows.filter(function(x){return !x.hide;}),own=vis.filter(function(x){return x.src==='Own';}).length,on=vis.filter(function(x){return x.status==='Ongoing';}).length,up=vis.filter(function(x){return x.status==='Upcoming';}).length;
+  document.getElementById('rcnt').textContent=own+' of ours · '+(vis.length-own)+' partner · '+(vis.length-on-up)+' completed · '+on+' ongoing'+(up?' · '+up+' upcoming':'')+(TR.rows.length>vis.length?' · '+(TR.rows.length-vis.length)+' hidden':'');
   var show=[];TR.rows.forEach(function(x,i){
     if(TR.f==='hidden'?!x.hide:(x.hide||TR.f!=='all'&&x.src!==TR.f))return;
-    if(TR.q&&(x.client+' '+x.project+' '+x.scope+' '+x.partner+' '+x.job).toLowerCase().indexOf(TR.q)<0)return;show.push(i);});
+    if(TR.q&&(x.client+' '+x.project+' '+x.sector+' '+x.scope+' '+x.partner+' '+x.job).toLowerCase().indexOf(TR.q)<0)return;show.push(i);});
   L.innerHTML=show.length?show.map(function(i){var x=TR.rows[i];
     return '<button type="button" class="qcard" data-i="'+i+'"'+(TR.can?'':' tabindex="-1"')+'><div class="qrow"><span class="qno">'+esc(x.src==='Own'?x.job:x.partner||'Partner')+'</span><span class="sp"></span>'+(x.hide?'<span class="tag">Hidden</span>':'')+
-      '<span class="pill '+(x.status==='Completed'?'ok-k':'')+'">'+x.status+'</span></div><div class="qc">'+esc(x.client||'—')+'</div><div class="qp">'+esc([x.project,x.scope].filter(Boolean).join(' · '))+'</div>'+
+      '<span class="pill '+(x.status==='Completed'?'ok-k':'')+'">'+x.status+'</span></div><div class="qc">'+esc(x.client||'—')+'</div><div class="qp">'+esc([x.project,x.sector,x.scope].filter(Boolean).join(' · '))+'</div>'+
       '<div class="qrow"><span class="tag">'+esc(trPer(x))+'</span><span class="sp"></span>'+(TR.money&&x.amount!=null?'<span class="qamt">'+esc(trAmt(x))+'</span>':'')+'</div></button>';}).join(''):
     '<div class="empty">'+(TR.rows.length?'Nothing matches.':'No projects yet: a contract (PO / WO) shows here by itself.')+'</div>';
 }
 function trEdit(x){
   var P=!x||x.src==='Partner',a=x&&x.src==='Own'?x.auto:{},ov=function(k){return x&&!P?(x[k]!==a[k]&&x.id?x[k]:''):(x?x[k]:'');};
-  var yr=function(id,l,v,ph){return '<label class="fld"><span>'+l+'</span><input class="inp np" id="'+id+'" type="number" min="1990" max="'+(TR.now+1)+'" step="1" inputmode="numeric" value="'+(v==null?'':v)+'" placeholder="'+esc(ph==null?'':ph)+'" autocomplete="off"></label>';};
+  var yr=function(id,l,v,ph){return '<label class="fld"><span>'+l+'</span><input class="inp np" id="'+id+'" type="number" min="1990" max="'+(TR.now+10)+'" step="1" inputmode="numeric" value="'+(v==null?'':v)+'" placeholder="'+esc(ph==null?'':ph)+'" autocomplete="off"></label>';};
   var txt=function(id,l,v,ph,m){return '<label class="fld"><span>'+l+'</span><input class="inp np" id="'+id+'" maxlength="'+m+'" value="'+esc(v||'')+'" placeholder="'+esc(ph||'')+'" autocomplete="off"></label>';};
-  var st=x?(P||x.id&&x.status!==a.status?x.status:''):'Completed',sts=(P?[]:[['','Auto ('+(a.status||'—')+')']]).concat([['Ongoing','Ongoing'],['Completed','Completed']]);
+  var st=x?(P||x.id&&x.status!==a.status?x.status:''):'Completed',sts=(P?[]:[['','Auto ('+(a.status||'—')+')']]).concat([['Upcoming','Upcoming'],['Ongoing','Ongoing'],['Completed','Completed']]);
   var pts=TR.partners.slice();if(x&&x.partner&&pts.indexOf(x.partner)<0)pts.unshift(x.partner);
   var my=openDlg('<h3 id="dlgt">'+(x?(P?'Partner project':esc(x.job)):'New partner project')+'</h3><p class="sub">'+(P?'A project done by our strategic partner (Edipro group).':'From the contract. Leave a box blank to keep the automatic value (shown in grey).')+'</p><div id="derr"></div>'+
     (P?ctSel('rp','Partner company',pts.map(function(s){return [s,s];}),x?x.partner:pts[0]):'')+
-    txt('rc','Client',ov('client'),a.client,120)+txt('rj','Project / site',ov('project'),a.project,160)+txt('rs','Scope',ov('scope'),a.scope,200)+
+    txt('rc','Client',ov('client'),a.client,120)+txt('rj','Project / site',ov('project'),a.project,160)+txt('rse','Sector',x?x.sector:'','e.g. Petrochemical, Airport, Data centre',80)+txt('rs','Scope',ov('scope'),a.scope,200)+
     '<div class="f2">'+yr('ry0','Start year',P?(x?x.from:''):ov('from'),P?'':a.from)+yr('ry1','End year',P?(x?x.to:''):ov('to'),P?'blank = ongoing':a.to)+'</div>'+
     ctSel('rst','Status',sts,st)+
     (TR.money?'<div class="f2">'+cuFld('ra','Amount (optional)',x&&(P||x.id&&x.amount!==a.amount)&&x.amount!=null?x.amount:'',{im:'decimal',m:16})+ctSel('rcu','Currency',TR.curs.map(function(c){return [c,c];}),x?x.cur:'BDT')+'</div>':'')+
@@ -1938,12 +1938,12 @@ function trEdit(x){
     call('officeTrackDel',S.token,x.id,x.ev).then(function(r){done(r,P?'Partner project removed.':x.job+' is back to the automatic values.');},bad);};
   yes.onclick=function(){
     if(DLG.busy)return;
-    var y0=v('ry0'),y1=v('ry1'),am=v('ra').replace(/,/g,''),ok=function(s){return s===''||/^\d{4}$/.test(s)&&+s>=1990&&+s<=TR.now+1;};
-    if(!ok(y0)||!ok(y1)){dlgErr('Years: 4 digits, 1990 to '+(TR.now+1)+'.');return;}
+    var y0=v('ry0'),y1=v('ry1'),am=v('ra').replace(/,/g,''),ok=function(s){return s===''||/^\d{4}$/.test(s)&&+s>=1990&&+s<=TR.now+10;};
+    if(!ok(y0)||!ok(y1)){dlgErr('Years: 4 digits, 1990 to '+(TR.now+10)+'.');return;}
     if(y0&&y1&&+y1<+y0){dlgErr('The end year is before the start year.');return;}
     if(P&&(!v('rc')||!v('rj'))){dlgErr('Please fill the <b>client</b> and the <b>project</b>.');return;}
     if(am!==''&&!/^\d+(\.\d{1,2})?$/.test(am)){dlgErr('Amount: a number (up to 2 decimals).');return;}
-    var d={id:x?x.id:'',src:P?'Partner':'Own',job:x?x.job:'',partner:P?v('rp'):'',client:v('rc'),project:v('rj'),scope:v('rs'),from:y0===''?'':+y0,to:y1===''?'':+y1,status:document.getElementById('rst').value,hide:document.getElementById('rh').checked,ev:x?x.ev:0};
+    var d={id:x?x.id:'',src:P?'Partner':'Own',job:x?x.job:'',partner:P?v('rp'):'',client:v('rc'),project:v('rj'),sector:v('rse'),scope:v('rs'),from:y0===''?'':+y0,to:y1===''?'':+y1,status:document.getElementById('rst').value,hide:document.getElementById('rh').checked,ev:x?x.ev:0};
     if(TR.money){d.amount=am===''?'':+am;d.cur=document.getElementById('rcu').value;}
     DLG.busy=true;busyBtn(yes,true,'Saving…');
     call('officeTrackSave',S.token,d).then(function(r){done(r,'Saved.');},bad);
