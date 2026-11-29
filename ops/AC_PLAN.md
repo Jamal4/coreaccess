@@ -9,7 +9,16 @@
 - Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed · **Batch 3 project track record** (SC tile, DB tab TrackRecord with 13 Edipro rows, one-page PDF; PR #20) · **Batch 4 cash + VAT modes** (cash customer receipts, no limit; VAT on top / included / none per quote / contract; Verbal order kind; Aziz CAE/J/2026/001 contract + MR/001).
 - Tests at lock: server 1624 / 0; pages pg_tr 11, pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
 
-## NEXT — nothing open. Batches 1–4 are live and locked. Open finding for the next batch: "Money receipt PDF" opens a blank tab (popup URL hand-off). Batch history below.
+## NEXT — Batch 5 (b5-mrpdf) on TEST V85, waiting for the user's go-live order. Batch history below.
+### Batch 5 state (29 Nov, r42b `e62dfb2`) — money receipt PDF blank tab
+- Cause (live TEST, 29 Nov 15:05): **PDF** = the tab opened in the click goes to Drive `uc?export=download`; the file **does** download (3 copies in ~/Downloads), but a download never loads a page, so the tab stays `about:blank`. Print (= the Drive view) was fine. The app may not write into that tab (Apps Script sandbox: r42 tried, the write is refused on live).
+- [x] B5-a fix (Office.html only, `arPdf` → `docTab`): money receipt / invoice / PI **PDF** = download, toast "The PDF is downloading — find it in your Downloads.", the extra tab is closed 10 s later (`DOC_DL_CLOSE`); Print unchanged. Tests: pg_ar **38** (B5a–b fail on main), server 1624 / 0, pg_tr 11, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116.
+- [x] B5-b TEST install: editor 16 files sha256 = repo `e62dfb2` after save + reload, TEST deployment **Version 85** (main still V83). Live: MR/001 › Money receipt PDF → file downloaded, extra tab closed by itself ✔ (no record made).
+- [ ] B5-c go-live (user order): main → new version of the editor (= e62dfb2), then PR b5-mrpdf → main, merge, move B5 into LOCKED.
+- Not fixed (same download hand-off, other screens — user said fix only the receipt): **quote PDF** (`quotePdf`), **challan PDF** (`chPdf`) and the **track record PDF** still leave a blank tab after downloading. One-line change each to `docTab` when the user asks.
+Paste prompt (go-live chat): `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 5 go-live only (B5-c). Repo: Jamal4/coreaccess branch b5-mrpdf (add it with push access). Main deployment AKfycbzuf7yk… → new version of the editor (= e62dfb2, check sha256 of all 16 first), then PR b5-mrpdf → main and merge. Ask me for any permission straight away.`
+
+Old paste prompt (Batch 3):
 Paste prompt:
 `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 3 only. Ask me for the Edipro partner project list first. Repo: Jamal4/coreaccess branch b3-track (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ar|pg_ac|pg_m2|pg_ch|pg_f|pg_w4g|pg_m3_r18>.js .. (one at a time). TEST install via Claude in Chrome (open each file by a real click, check the open model index before executeEdits). Ask me for any permission straight away.`
 
