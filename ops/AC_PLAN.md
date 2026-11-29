@@ -3,18 +3,19 @@
 2. Do **only** the batch named in the user's prompt (section NEXT). Everything else in this file is history / reference.
 3. Tick a box only when it is done and checked; when a batch goes live, move it into LOCKED in the same commit.
 
-## LOCKED — done and live (29 Nov 2026 ~15:00 SGT)
-- Main deployment `AKfycbzuf7yk…` = **Version 83** (description "MAIN Batch 4 go-live: cash receipts, VAT per quote/contract (V83 = 2dbe06f)"; rollback = Version 81). TEST deployment = V82 (same code). Editor 16 files = repo `2dbe06f` (sha256 checked 29 Nov 14:59).
-- `main` = merge `c2ead89` (PR #21 from `b4-cash`). Branches `ac2-invoices`, `b3-track`, `b4-cash` are finished — don't use them.
-- Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed · **Batch 3 project track record** (SC tile, DB tab TrackRecord with 13 Edipro rows, one-page PDF; PR #20) · **Batch 4 cash + VAT modes** (cash customer receipts, no limit; VAT on top / included / none per quote / contract; Verbal order kind; Aziz CAE/J/2026/001 contract + MR/001).
-- Tests at lock: server 1624 / 0; pages pg_tr 11, pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
+## LOCKED — done and live (29 Nov 2026 ~15:30 SGT)
+- Main deployment `AKfycbzuf7yk…` = **Version 86** (description "MAIN Batch 5 go-live: money receipt / invoice / PI PDF download, no blank tab (V86 = e62dfb2)"; rollback = Version 83). TEST deployment = V85 (same code). Editor 16 files = repo `e62dfb2` (sha256 checked 29 Nov 15:27).
+- `main` = merge of PR #22 from `b5-mrpdf`. Branches `ac2-invoices`, `b3-track`, `b4-cash`, `b5-mrpdf` are finished — don't use them.
+- Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed · **Batch 3 project track record** (SC tile, DB tab TrackRecord with 13 Edipro rows, one-page PDF; PR #20) · **Batch 4 cash + VAT modes** (cash customer receipts, no limit; VAT on top / included / none per quote / contract; Verbal order kind; Aziz CAE/J/2026/001 contract + MR/001; PR #21) · **Batch 5 money receipt / invoice / PI PDF** = download + toast, extra tab closes itself (`docTab`).
+- Tests at lock: server 1624 / 0; pages pg_tr 11, pg_ar 38, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
+- Open (not built, user asks): quote / challan / track record PDF still leave a blank tab after downloading — one-line change each to `docTab`.
 
-## NEXT — Batch 5 (b5-mrpdf) on TEST V85, waiting for the user's go-live order. Batch history below.
+## NEXT — nothing queued (Batch 5 live). Batch history below.
 ### Batch 5 state (29 Nov, r42b `e62dfb2`) — money receipt PDF blank tab
 - Cause (live TEST, 29 Nov 15:05): **PDF** = the tab opened in the click goes to Drive `uc?export=download`; the file **does** download (3 copies in ~/Downloads), but a download never loads a page, so the tab stays `about:blank`. Print (= the Drive view) was fine. The app may not write into that tab (Apps Script sandbox: r42 tried, the write is refused on live).
 - [x] B5-a fix (Office.html only, `arPdf` → `docTab`): money receipt / invoice / PI **PDF** = download, toast "The PDF is downloading — find it in your Downloads.", the extra tab is closed 10 s later (`DOC_DL_CLOSE`); Print unchanged. Tests: pg_ar **38** (B5a–b fail on main), server 1624 / 0, pg_tr 11, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116.
 - [x] B5-b TEST install: editor 16 files sha256 = repo `e62dfb2` after save + reload, TEST deployment **Version 85** (main still V83). Live: MR/001 › Money receipt PDF → file downloaded, extra tab closed by itself ✔ (no record made).
-- [ ] B5-c go-live (user order): main → new version of the editor (= e62dfb2), then PR b5-mrpdf → main, merge, move B5 into LOCKED.
+- [x] B5-c go-live (29 Nov ~15:28, user order): editor 16 files sha256 = repo `e62dfb2`; main deployment → **Version 86** (rollback = V83); main URL opens as Director ✔; PR #22 merged. See LOCKED.
 - Not fixed (same download hand-off, other screens — user said fix only the receipt): **quote PDF** (`quotePdf`), **challan PDF** (`chPdf`) and the **track record PDF** still leave a blank tab after downloading. One-line change each to `docTab` when the user asks.
 Paste prompt (go-live chat): `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 5 go-live only (B5-c). Repo: Jamal4/coreaccess branch b5-mrpdf (add it with push access). Main deployment AKfycbzuf7yk… → new version of the editor (= e62dfb2, check sha256 of all 16 first), then PR b5-mrpdf → main and merge. Ask me for any permission straight away.`
 
