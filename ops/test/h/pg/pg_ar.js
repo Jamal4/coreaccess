@@ -103,6 +103,13 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   ok('AR5a cleared + PDF buttons, no head buttons', !!$('#arcl') && !!$('#arp') && !$('#ardh') && !$('#arx'));
   rcl(); click($('#arcl')); await wait(250); ok('AR5b cleared', DB(`find(PD.rows('Payments'), 'PayID', '${mr}').ChequeStatus`) === 'Cleared' && /Cheque cleared/.test(toast()), toast());
   click($('#arp')); await wait(150); ok('AR5c PDF made + linked', /^https:\/\/drive/.test(DB(`String(find(PD.rows('Payments'), 'PayID', '${mr}').PDF)`)) && /Preview|pop-ups/.test(toast()), toast());
+  { // B5: PDF = download -> the tab opened in the click shows a page (a download never replaces it), Print = the PDF itself
+    const pop = () => { const t = { html: '', href: '', document: { open() {}, write(h) { t.html += h; }, close() {} }, close() {} }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
+    let P = pop(); w.open = () => P; click($('#arp')); await wait(150);
+    ok('B5a receipt PDF tab not blank', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && /PDF is downloading/.test(P.html) && /href="https:\/\/drive\.google\.com\/file\/d\//.test(P.html), [P.href, P.html.slice(0, 80)]);
+    P = pop(); click($('#arppr')); await wait(150);
+    ok('B5b receipt Print opens the PDF', /\/file\/d\/.+\/view/.test(P.href) && P.html === '', [P.href, P.html]);
+    w.open = () => null; }
   // AR6 receipt on account, then applied later
   V(`PD.insert('Proformas', { PINo: 'CAE/PI/2026/981', QuoteNo: 'CAE/Q/2026/982', PIDate: new Date(), CustID: 'CUST-0981', Amount: 500, Status: 'Sent' })`);
   click($('#arvb')); await wait(150); click($('#arb')); await wait(20); click(tile('invoices')); await wait(150); click($('#artb .chip[data-k="rc"]')); await wait(60); click($('#arnr')); await wait(20); pick($('#arcu'), 'CUST-0981'); await wait(5);
