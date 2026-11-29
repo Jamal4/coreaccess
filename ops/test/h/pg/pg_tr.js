@@ -66,7 +66,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     w.open = () => null; V('PAMT.length = 1'); }
   { // B7: table, columns ticked by the user (kept), the PDF prints the ticked ones; status moves on by itself
     const th = () => $$('#rlist thead th').map(e => e.textContent).join('|');
-    ok('B7a table with all columns (money login), no cards', th() === 'PDF|Job / partner|Client|Project / site|Sector|Scope|Period|Status|Amount' && !$('#rlist .qcard') && $$('#rlist tbody tr').length === 1, th());
+    ok('B7a table with all columns (money login), no cards', th() === 'PDF|Job / partner|Client|Project / site|Scaffold type|Sector|Scope|Period|Status|Amount' && !$('#rlist .qcard') && $$('#rlist tbody tr').length === 1, th());
     const sec = $('#rcol input[data-k="sector"]'); sec.checked = false; sec.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(10);
     ok('B7b untick Sector: column gone, choice kept in the browser', !/Sector/.test(th()) && !/sector/.test(w.localStorage.getItem('cae.trcols')) && /scope/.test(w.localStorage.getItem('cae.trcols')), [th(), w.localStorage.getItem('cae.trcols')]);
     click($('#rpdf')); await wait(40);
@@ -74,7 +74,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     $$('#rpc input').forEach(e => { e.checked = false; }); click($('#dyes')); await wait(40);
     ok('B7d no column ticked: stopped in the dialog', /at least one column/.test($('#derr').textContent) && V('PAMT.length') === 1);
     $$('#rpc input').forEach(e => { e.checked = e.getAttribute('data-k') !== 'sector'; }); click($('#dyes')); await wait(150);
-    ok('B7e PDF made with the ticked columns', V('PCOLS[PCOLS.length - 1]') === 'ref,client,project,scope,period,status,amount' && V("PAMT[PAMT.length - 1]") === 'Track:true:true', V('PCOLS.join(" / ")'));
+    ok('B7e PDF made with the ticked columns', V('PCOLS[PCOLS.length - 1]') === 'ref,client,project,type,scope,period,status,amount' && V("PAMT[PAMT.length - 1]") === 'Track:true:true', V('PCOLS.join(" / ")'));
     const g = V("JSON.stringify((OTR_OPT_ = { amounts: false, partners: true, cols: ['client', 'status'] }, specTrack_(PD)).blocks.filter(function (b) { return b.t === 'grid'; }).map(function (b) { return b.cols.map(function (c) { return c.h + ':' + c.w; }).join(','); })) + (OTR_OPT_ = null, '')");
     ok('B7f PDF grid = No. + ticked columns, full width, sized to the text', /^\["No\.:26,Client:(\d+),Status:(\d+)"\]$/.test(g) && (function (m) { return +m[1] + +m[2] === 456 && +m[2] >= 55 && +m[1] > +m[2]; })(g.match(/Client:(\d+),Status:(\d+)/)), g);
     const st = V("[oTrStNow_('Ongoing', '', 2018, 2020, 2026), oTrStNow_('Upcoming', '', 2020, null, 2026), oTrStNow_('Upcoming', '', 2030, null, 2026), oTrStNow_('', '', 2024, 2030, 2026), oTrStNow_('', '', 2018, 2021, 2026), oTrStNow_('Ongoing', 'Completed', null, null, 2026), oTrStNow_('Completed', '', 2027, 2028, 2026), oTrStNow_('', 'Ongoing', null, null, 2026)].join()");

@@ -1241,7 +1241,7 @@ function oQView_(db, env, q, L) {
   return {
     no: no, rev: num(q.Rev), date: oQDay_(d0), type: oQType_(q), status: String(q.Status || 'Draft'),
     cust: String(cu.Name || q.CustID || ''), contact: String(q.Attention || cu.ContactPerson || ''), phone: String(cu.Phone || ''), email: String(cu.Email || ''),
-    project: site && !blank(site.Project) ? String(site.Project) : String(q.Subject || ''), site: site ? String(site.Address || '') : '', subject: String(q.Subject || ''),
+    project: site && !blank(site.Project) ? String(site.Project) : String(q.Subject || ''), site: site ? String(site.Address || '') : '', subject: String(q.Subject || ''), sc: oB9Sc_(q),
     job: job ? String(job.JobNo) : '', ct: !!(job && oCtLive_(job)), preparedBy: stf ? String(stf.Name || '') : String(q.PreparedBy || ''), valid: d0 == null ? '' : oQDay_(d0 + vd),
     pdf: oQPdfFresh_(env, q, pv.v, true) || (oQLocked_(db, q) ? String(q.PDF || '') : ''), myEmail: String(L.email), tv: tv, money: M, can: oQCan_(a), locked: oQLocked_(db, q), lines: lines,
     tot: t ? { sub: t.subtotal, vatPct: r2(num(t.vatPct) * 100), vat: t.vat, incl: !!t.incl, cash: cashOk_(q), atPct: r2(num(t.atPct) * 100), at: t.at || 0, aitPct: r2(num(t.aitPct) * 100), ait: t.ait || 0,
@@ -1265,7 +1265,7 @@ function officeQuoteList(token) {
     var vd = qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : num(S(db, 'QuoteValidityDays', 30)), o = {
       no: no, rev: num(q.Rev), date: oQDay_(d0), type: oQType_(q), status: String(q.Status || 'Draft'),
       cust: String((cus[String(q.CustID)] || {}).Name || q.CustID || ''), project: s && !blank(s.Project) ? String(s.Project) : String(q.Subject || ''),
-      valid: d0 == null ? '' : oQDay_(d0 + vd), job: jobs[no] || '', pdf: !blank(q.PDF), fill: T.fill, changed: T.changed };
+      valid: d0 == null ? '' : oQDay_(d0 + vd), job: jobs[no] || '', pdf: !blank(q.PDF), fill: T.fill, changed: T.changed, sc: oB9Sc_(q) };
     if (M) { try { o.total = typeof q.Total === 'number' && isFinite(q.Total) ? q.Total : quoteTotals(db, no).total; } catch (e) { o.total = null; } } // Total = sheet formula
     return o;
   });
@@ -1533,6 +1533,7 @@ function oQeOld_(db, no) { // lines the 7 columns can't show without changing th
 function oQeEv_(db, q) {
   var L = oQLines_(db, q.QuoteNo).map(function (l) { return [l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected, l.DimL, l.DimW, l.DimH, l.DimN, l.RateBasis].map(function (x) { return x instanceof Date ? x.getTime() : String(x == null ? '' : x); }); });
   var h = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'AdvancePct', 'VATPct', 'Attention', 'Subject', 'PreparedBy', 'ValidityDays', 'YourRef', 'Notes', 'PicID', 'VATIncl', 'CashOK'].map(function (k) { var x = q[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); });
+  if (oB9Sc_(q)) h.push(oB9Sc_(q)); // B9: only when set (the ev of every other quote stays as it was)
   return oQHash_(JSON.stringify([h, L]));
 }
 function oQeSizeOf_(l, items) { var d = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '', it = items[String(l.ItemCode)]; return d || (it && !blank(it.Size) ? String(it.Size) : ''); }
@@ -1557,14 +1558,14 @@ function officeQuoteForm(token, no) {
   var kits = {};
   list.forEach(function (i) { if (i.isSet && typeof kitParts_ === 'function') { try { kits[i.code] = kitParts_(db, i.code).map(function (p) { return [p.item, p.qty]; }); } catch (e) { /* a set without parts: no kit */ } } });
   var units = uiList_(db, 'Unit').map(String);
-  var out = { picOk: db.headers('Quotes').indexOf('PicID') >= 0, money: M, today: oDayOf_(env.now()), myStaff: String(L.staff || ''), set: oQeSet_(db, q), units: units, items: list, kits: kits,
+  var out = { scTypes: OB9_SC_.slice(), picOk: db.headers('Quotes').indexOf('PicID') >= 0, money: M, today: oDayOf_(env.now()), myStaff: String(L.staff || ''), set: oQeSet_(db, q), units: units, items: list, kits: kits,
     customers: db.rows('Customers').filter(function (c) { return !blank(c.CustID) && (oCuSt_(c) === 'Active' || (q && String(c.CustID) === String(q.CustID))); }).map(oQeCustOut_), // M1: Inactive ones are not offered (an edit keeps its own)
     sites: db.rows('Sites').filter(function (s) { return !blank(s.SiteID); }).map(oQeSiteOut_),
     staff: db.rows('Staff').filter(function (s) { return !blank(s.StaffID) && !blank(s.Name); }).map(function (s) { return { id: String(s.StaffID), name: oUncell_(s.Name) }; }), quote: null };
   if (q) {
     var d0 = oQDn_(q.QuoteDate), vd = qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : out.set.validDays;
     out.quote = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), type: oQType_(q) === 'Service' ? 'Project' : oQType_(q), cust: String(q.CustID || ''), site: String(q.SiteID || ''),
-      attention: oUncell_(q.Attention), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q), vat: oB4Mode_(q), cash: cashOk_(q),
+      attention: oUncell_(q.Attention), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q), vat: oB4Mode_(q), cash: cashOk_(q), sc: oB9Sc_(q),
       lines: oQLines_(db, q.QuoteNo).map(function (l) {
         var mo = num(l.Months) > 0, lump = String(l.RateBasis) === 'Lump sum', dim = !blank(l.DimL) || !blank(l.DimH);
         var o = { code: String(l.ItemCode || ''), desc: oUncell_(l.Description), size: oQeSizeOf_(l, items), qty: num(l.Qty), unit: String(l.Unit || '') + (mo ? ' / month' : ''),
@@ -1782,6 +1783,18 @@ function oB4Cols_(db, p) { if ('VATIncl' in p) { oB4Col_(db, 'Quotes', 'VATIncl'
 // a row written before its VATIncl column existed has a VAT / Total formula without it: rewritten once VATIncl is set on it (small tab, a few calls)
 function oB4Refill_(db, p) { if ('VATIncl' in p && typeof db.fillFormulas === 'function') db.fillFormulas('Quotes'); }
 function oB4Out_(q) { return { vat: oB4Mode_(q), cash: cashOk_(q) }; }
+// B9 (29 Nov, user): scaffold type per project = one cell, Quotes.ScaffType (contracts / challans / track record read it from the job's quote); small catalog pictures embedded (no Drive call per row)
+var OB9_PIC_ = 14; // pt, the type's picture in a track record PDF cell
+var OB9_SC_ = ['Ringlock scaffold', 'Tubular scaffold', 'Frame scaffold', 'Aluminium scaffold'];
+var OB9_IMG_ = {"Ringlock scaffold": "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", "Tubular scaffold": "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", "Frame scaffold": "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", "Aluminium scaffold": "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"}; // 72 px JPEG: img ringlock bay (ops/test/image29.png), eq-tubular, items/FR-H-17, eq-mobile-tower
+function oB9Sc_(q) { var v = q ? String(q.ScaffType == null ? '' : q.ScaffType).trim() : ''; return OB9_SC_.indexOf(v) >= 0 ? v : ''; }
+function oB9Arg_(d) { var v = d ? d.sc : null; return v == null ? null : v === '' ? '' : OB9_SC_.indexOf(v) >= 0 ? v : oFail_('BADINPUT|scaffold type'); } // null = keep as it is
+function oB9Put_(db, qn, v) { // the quote's scaffold type -> true when written (no new revision: not printed on the quote)
+  var q = find(db.rows('Quotes'), 'QuoteNo', qn); if (v == null || !q || v === oB9Sc_(q)) return false;
+  if (db.headers('Quotes').indexOf('ScaffType') < 0) { oB4Col_(db, 'Quotes', 'ScaffType'); q = must(db, 'Quotes', 'QuoteNo', qn); }
+  db.update('Quotes', q, { ScaffType: v }); return true;
+}
+function oB9Blob_(id) { var k = String(id).slice(3), b = OB9_IMG_[k]; return b ? Utilities.newBlob(Utilities.base64Decode(b), 'image/jpeg', k + '.jpg') : null; } // 'b9:<type>' -> picture for a PDF cell
 function oB4VatLock_(db, q, jn, p) { // a VAT change once an advance PI / an invoice is made would put the documents out of step
   if (!('VATPct' in p) && !('VATIncl' in p)) return;
   if (oCtPis_(db, String(q.QuoteNo)).length) oFail_('VATLOCK|PI');
@@ -1825,15 +1838,15 @@ function officeContractList(token) {
     var qn = String(j.QuoteNo == null ? '' : j.QuoteNo), q = qs[qn] || null, s = sites[String(j.SiteID)] || null, pm = stf[String(j.PM)];
     if (qn && oCtLive_(j)) has[qn] = 1;
     var o = { job: String(j.JobNo), quote: qn, custId: String(j.CustID), cust: oUncell_((cus[String(j.CustID)] || {}).Name || j.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : q ? oUncell_(q.Subject) : '',
-      type: String(j.JobType || (q ? oQType_(q) : '')), kind: oCtKind_(j), no: oUncell_(j.ClientWONo), date: oDay_(j.ClientWODate), pm: pm ? oUncell_(pm.Name) : '', status: String(j.Status || 'Awaiting order'), fab: fab[qn] || 0 };
+      type: String(j.JobType || (q ? oQType_(q) : '')), kind: oCtKind_(j), no: oUncell_(j.ClientWONo), date: oDay_(j.ClientWODate), pm: pm ? oUncell_(pm.Name) : '', status: String(j.Status || 'Awaiting order'), fab: fab[qn] || 0, sc: oB9Sc_(q) };
     if (M) { try { var m = oCtMoney_(db, j, q, oCtPis_(db, qn)); o.value = m.value; o.adv = m.adv; o.paid = m.paid; o.pi = m.pi ? m.pi.amount : null; } catch (e) { o.value = null; o.adv = null; o.paid = 0; o.pi = null; } }
     return o;
   });
-  var out = { can: C, money: M, rows: rows, today: oDayOf_(env.now()) };
+  var out = { can: C, money: M, rows: rows, today: oDayOf_(env.now()), scTypes: OB9_SC_.slice() };
   if (C) {
     out.free = Object.keys(qs).filter(function (n) { return !has[n] && String(qs[n].Status) !== 'Cancelled'; }).map(function (n) { // ac1b: any quote without a live contract (Draft too: it may have gone out as a PDF)
       var q = qs[n], s = sites[String(q.SiteID)] || null, x = { no: n, st: String(q.Status || 'Draft'), cust: oUncell_((cus[String(q.CustID)] || {}).Name || q.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : oUncell_(q.Subject), type: oQType_(q),
-        advPct: !blank(q.AdvancePct) ? num(q.AdvancePct) : num(S(db, 'AdvancePct', 0.5)), qv: oCtQv_(db, q) };
+        advPct: !blank(q.AdvancePct) ? num(q.AdvancePct) : num(S(db, 'AdvancePct', 0.5)), qv: oCtQv_(db, q), sc: oB9Sc_(q) };
       if (M) { x.total = oCuQTot_(db, q, n); x.vat = oB4Mode_(q); x.cash = cashOk_(q); }
       return x;
     });
@@ -1850,7 +1863,7 @@ function officeContractGet(token, no) {
   var o = { job: String(j.JobNo), quote: qn, custId: String(j.CustID), cust: oUncell_(cu.Name || j.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : q ? oUncell_(q.Subject) : '', site: s ? oUncell_(s.Address) : '',
     type: String(j.JobType || (q ? oQType_(q) : '')), kind: oCtKind_(j), no: oUncell_(j.ClientWONo), date: oDay_(j.ClientWODate), pm: blank(j.PM) ? '' : String(j.PM), pmName: pm ? oUncell_(pm.Name) : '',
     status: String(j.Status || 'Awaiting order'), notes: oUncell_(j.Notes), closed: cl, ev: oCtEvX_(db, j), money: M, can: oQCan_(a) && !cl, lines: lines, qStatus: q ? String(q.Status || '') : '', today: oDayOf_(env.now()),
-    fab: lines.filter(function (l) { return l.fab; }).length, lists: { status: uiList_(db, 'JobStatus'), sd: uiList_(db, 'SecDepStatus') }, staff: oCtStaff_(db) };
+    fab: lines.filter(function (l) { return l.fab; }).length, lists: { status: uiList_(db, 'JobStatus'), sd: uiList_(db, 'SecDepStatus') }, staff: oCtStaff_(db), sc: oB9Sc_(q), scTypes: OB9_SC_.slice() };
   if (oStSee_(a)) o.ch = oChOfJob_(db, o.job); // C5: this job's challans (no prices), for logins that see Stock
   if (M) { var b4 = oB4Out_(q); o.vat = b4.vat; o.cash = b4.cash;
     var m = oCtMoney_(db, j, q, qn ? oCtPis_(db, qn) : []);
@@ -1874,6 +1887,7 @@ function officeContractMake(token, d) {
     var qp = !blank(q.AdvancePct) ? num(q.AdvancePct) : num(S(db, 'AdvancePct', 0.5)), pct = '';
     if (oCanSeeMoney_(oAcc_(L)) && d.adv != null && d.adv !== '') { var p = Math.round(oQeNum_(d.adv, 0, 100, 2, 'advance') * 100) / 1e4; if (oCt4_(p) !== oCt4_(qp)) pct = p; }
     var bp = oCanSeeMoney_(oAcc_(L)) ? oB4Patch_(db, q, oB4Args_(d)) : {}; oB4VatLock_(db, q, ex ? String(ex.JobNo) : '', bp); // B4
+    var b9 = oB9Arg_(d); // B9
     var tot = oCuQTot_(db, q, qn); if (typeof tot !== 'number' || !isFinite(tot) || tot <= 0) oFail_('NOTOTAL');
     oQeRate_(env, L);
     oCtUp_(db);
@@ -1887,7 +1901,8 @@ function officeContractMake(token, d) {
       uiPutRow_(db, 'Jobs', ex, pt);
       if (String(q.Status) !== 'Accepted') db.update('Quotes', q, { Status: 'Accepted' });
     } else jn = quoteToJob(db, qn, { woNo: oCell_(wo), woDate: wd || '', pm: pm, extra: { ContractValue: tot, OrderKind: d.kind, AdvancePct: pct } }); // one row write (ContractValue stays the sheet formula live)
-    var w = oCtLog_(db, 'Contract made', jn, qn + ' · ' + d.kind + (wo ? ' ' + wo : '') + (pct !== '' ? ' · advance ' + r2(pct * 100) + ' %' : '') + (Object.keys(bp).length ? ' · VAT ' + oB4Mode_(q) + (cashOk_(q) ? ' · cash' : '') : ''));
+    var s9 = oB9Put_(db, qn, b9); // B9: on the quote
+    var w = oCtLog_(db, 'Contract made', jn, qn + ' · ' + d.kind + (s9 && b9 ? ' · ' + b9 : '') + (wo ? ' ' + wo : '') + (pct !== '' ? ' · advance ' + r2(pct * 100) + ' %' : '') + (Object.keys(bp).length ? ' · VAT ' + oB4Mode_(q) + (cashOk_(q) ? ' · cash' : '') : ''));
     return w ? { job: jn, warn: w } : { job: jn };
   });
 }
@@ -1942,13 +1957,15 @@ function officeContractSave(token, d) {
     var ch = Object.keys(p).filter(function (k) { return k in lg ? !(cur(k) === String(lg[k]) || cur(k) === p[k]) : nv(k, p[k]) !== nv(k, j[k]); });
     var q4 = M && !blank(j.QuoteNo) ? find(db.rows('Quotes'), 'QuoteNo', String(j.QuoteNo)) : null, bp = q4 ? oB4Patch_(db, q4, oB4Args_(d)) : {}; // B4: VAT / cash on the contract = on its quote
     if (q4) oB4VatLock_(db, q4, jn, bp);
-    if (!ch.length && !Object.keys(bp).length) return { ok: true, same: true, old: 0 };
+    var b9 = oB9Arg_(d), q9 = blank(j.QuoteNo) ? null : find(db.rows('Quotes'), 'QuoteNo', String(j.QuoteNo)); if (!q9 || b9 === oB9Sc_(q9)) b9 = null; // B9: scaffold type = on its quote (any contract editor)
+    if (!ch.length && !Object.keys(bp).length && b9 == null) return { ok: true, same: true, old: 0 };
     oQeRate_(env, L);
     oCtUp_(db); j = must(db, 'Jobs', 'JobNo', jn);
     var patch = {}; ch.forEach(function (k) { patch[k] = p[k]; });
     var cu = [], wo0 = j.ClientWONo, old = ch.indexOf('ClientWONo') >= 0 ? oCtPdfOld_(db, jn, cu) : 0; // CR7 rule: before the write
     try { if (ch.length) uiPutRow_(db, 'Jobs', j, patch); } catch (e) { oCtPdfBack_(env, db, cu, jn, wo0); throw e; } // CR run 11
     if (Object.keys(bp).length) { var qn4 = String(q4.QuoteNo); oPeBump_(env, [qn4]); oB4Cols_(db, bp); q4 = must(db, 'Quotes', 'QuoteNo', qn4); uiPutRow_(db, 'Quotes', q4, bp); oB4Refill_(db, bp); oQPdfStale_(env, db, qn4, true); ch = ch.concat(Object.keys(bp)); }
+    if (b9 != null && oB9Put_(db, String(q9.QuoteNo), b9)) ch = ch.concat(['ScaffType']);
     var w = oCtLog_(db, 'Contract updated', jn, ch.join(', '));
     return w ? { ok: true, old: old, warn: w } : { ok: true, old: old };
   });
@@ -2735,13 +2752,13 @@ function officeChallanList(token) {
   var jobs = [], hire = {}, hpool = {}, P = oChPool_(db), oc = chOwnCol_(db);
   Object.keys(X.jobs).forEach(function (n) { var j = X.jobs[n]; if (String(j.Status) === 'Closed') return;
     var si = X.sites[String(j.SiteID)] || {}, sl = blank(si.LocID) ? '' : String(si.LocID);
-    jobs.push({ no: n, cust: X.cust(j), site: sl, siteName: oUncell_(si.Project || si.Address || ''), type: String(j.JobType || ''), ref: oUncell_(j.ClientWONo), st: String(j.Status || ''), quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo) }); // r34 F5-a: + quote no.
+    jobs.push({ no: n, cust: X.cust(j), site: sl, siteName: oUncell_(si.Project || si.Address || ''), type: String(j.JobType || ''), ref: oUncell_(j.ClientWONo), st: String(j.Status || ''), quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), sc: blank(j.QuoteNo) ? '' : oB9Sc_(X.quotes[String(j.QuoteNo)]) }); // r34 F5-a: + quote no.; B9: + scaffold type
     if (String(j.JobType) === 'Sale') return;
     var h = onHire(db, n), o = {}; Object.keys(h).forEach(function (k) { if (h[k] > 1e-9) o[k] = r2(h[k]); }); if (!Object.keys(o).length) return; hire[n] = o;
     if (sl && oc) { var jm = chOwnMap_(db, n), hp = {}; Object.keys(o).forEach(function (k) { var x = jm[k + '|' + sl]; if (x) { hp[k] = {}; Object.keys(x).forEach(function (w) { if (x[w] > 1e-9) hp[k][w] = r2(x[w]); }); } }); hpool[n] = hp; } });
   var qj = oStMap_(); db.rows('Jobs').forEach(function (j) { if (!blank(j.QuoteNo) && !qj[String(j.QuoteNo)]) qj[String(j.QuoteNo)] = j; }); // r28 F1: no PO needed; r34 F5-a: every open quote, with its job if it has one
   var quotes = Object.keys(X.quotes).filter(function (n) { return oChQOk_(X.quotes[n]) && !(qj[n] && String(qj[n].Status) === 'Closed'); }).sort().map(function (n) { var q = X.quotes[n], si = X.sites[String(q.SiteID)] || {};
-    return { no: n, cust: X.cust(q), siteName: oUncell_(si.Project || si.Address || ''), type: String(q.QuoteType || ''), st: String(q.Status || ''), job: qj[n] ? String(qj[n].JobNo) : '' }; });
+    return { no: n, cust: X.cust(q), siteName: oUncell_(si.Project || si.Address || ''), type: String(q.QuoteType || ''), st: String(q.Status || ''), job: qj[n] ? String(qj[n].JobNo) : '', sc: oB9Sc_(q) }; });
   var vout = {}, VA = chVendorAll_(db); Object.keys(VA).forEach(function (n) { if (!X.jobs[n] || String(X.jobs[n].Status) === 'Closed') return; // r34 F5-b: vendor items still out per open job (vendor returns)
     Object.keys(VA[n]).forEach(function (s) { var m = VA[n][s], o = {}; Object.keys(m).forEach(function (k) { if (m[k] > 1e-9) o[k] = m[k]; }); if (Object.keys(o).length) (vout[n] = vout[n] || {})[s] = o; }); });
   var pool = {}, rent = oStMap_();
@@ -3382,9 +3399,10 @@ function officeQuoteSave(token, d) {
     if (q) { if (oQLocked_(db, q)) oFail_('QLOCKED'); if (typeof d.ev !== 'number' || d.ev !== oQeEv_(db, q)) oFail_('STALE'); oQeOld_(db, q.QuoteNo); }
     oQeRate_(env, L);
     if (!oIsDir_(oAcc_(L)) && !(d.prep == null || d.prep === '' || (typeof d.prep === 'string' && !!L.staff && d.prep === String(L.staff)))) oFail_('BADINPUT|prepared by'); // D2: own name only
-    var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '', b4 = oB4Args_(d);
+    var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '', b4 = oB4Args_(d), b9 = oB9Arg_(d);
     if (q && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oW4gSame_(db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
       var o5 = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), was: was, changed: false, ev: d.ev };
+      if (oB9Put_(db, String(q.QuoteNo), b9)) { oCtLog_(db, 'Scaffold type', String(q.QuoteNo), b9 || 'cleared'); o5.ev = oQeEv_(db, must(db, 'Quotes', 'QuoteNo', String(q.QuoteNo))); } // B9: the type alone = no revision
       if (d.pdf !== true) try { var db5 = env.db() || db; o5.view = oQView_(db5, env, oQRow_(db5, q.QuoteNo), L); } catch (e) { delete o5.view; }
       return o5;
     }
@@ -3411,6 +3429,7 @@ function officeQuoteSave(token, d) {
     if (was === 'Sent' && changed) { p.Rev = num(q2.Rev) + 1; p.Status = 'Draft'; } // CR10: the OQRV record above is kept until this is written
     if (Object.keys(p).length) { oB4Cols_(d2, p); uiPutRow_(d2, 'Quotes', q2, p); oB4Refill_(d2, bp); }
     if (p.Rev != null) { try { log_(d2, 'Quote revised', ref, 'Rev ' + p.Rev + ' (edited in the web app)'); } catch (e) { /* log only */ } env.del('OQRV:' + ref); }
+    oB9Put_(d2, ref, b9); // B9: after the change check (the type alone makes no revision)
     var d3 = env.db() || d2, q3 = must(d3, 'Quotes', 'QuoteNo', ref), out = { no: ref, rev: num(q3.Rev), status: String(q3.Status || 'Draft'), was: was, changed: changed };
     try { out.ev = oQeEv_(d3, q3); } catch (e) { /* W4g: the page then opens the form again for the next save */ }
     if (made) made.ev = out.ev;
@@ -3726,7 +3745,7 @@ function oSgImgAt_(p, fileId, w, h) { // B2: a small photo put at the start of p
   if (!fileId || OSG_NOIMG_) return false;
   OSG_IMGUSED_ = true;
   try {
-    var d = oSgDrv_(), bl = (d.thumb && d.thumb(fileId)) || d.blob(fileId); if (!bl) return false;
+    var d = oSgDrv_(), bl = String(fileId).indexOf('b9:') === 0 ? oB9Blob_(fileId) : (d.thumb && d.thumb(fileId)) || d.blob(fileId); if (!bl) return false; // B9: an embedded type picture
     var im = p.insertInlineImage(0, bl), iw = im.getWidth(), ih = im.getHeight(), k = Math.min(w / iw, h / ih, 1);
     im.setWidth(Math.max(1, Math.round(iw * k))).setHeight(Math.max(1, Math.round(ih * k)));
     p.insertText(1, '  ');
@@ -4629,14 +4648,14 @@ function officeQuoteCancel(token, no, why) {
 // officeTrackDel(token, id, ev) partner row -> removed; own row -> back to auto
 // officeTrackPdf(token, o)      o = {amounts, partners, hidden} -> {url, doc} (amounts only for money logins)
 // See: SC 1+ / Director. Edit: SC 2+ / Director. Codes: NOACCESS, BUSY, BADINPUT|field, NOTFOUND, STALE, NOTHING.
-var OTR_T_ = 'TrackRecord', OTR_H_ = ['TRID', 'Src', 'JobNo', 'Partner', 'Client', 'Project', 'Sector', 'Scope', 'StartYear', 'EndYear', 'Status', 'Amount', 'Currency', 'Hide', 'Removed', 'Notes', 'MadeBy', 'UpdatedAt'];
+var OTR_T_ = 'TrackRecord', OTR_H_ = ['TRID', 'Src', 'JobNo', 'Partner', 'Client', 'Project', 'Sector', 'Scope', 'StartYear', 'EndYear', 'Status', 'Amount', 'Currency', 'Hide', 'Removed', 'Notes', 'MadeBy', 'UpdatedAt', 'ScaffType']; // B9: + ScaffType (own row = override of the quote's, partner row = its type)
 var OTR_ST_ = ['Ongoing', 'Completed', 'Upcoming'], OTR_DONE_ = ['Off-hire', 'Closed', 'Completed'], OTR_CUR_ = ['BDT', 'SGD', 'USD', 'CNY', 'EUR'], OTR_PARTNERS_ = ['Edipro E&C', 'Edipro Services', 'Pro25 Services', 'Edipro group']; // user list 29 Nov
-var OTR_COLS_ = ['ref', 'client', 'project', 'sector', 'scope', 'period', 'status', 'amount']; // B7: columns the user can tick (screen + PDF)
+var OTR_COLS_ = ['ref', 'client', 'project', 'type', 'sector', 'scope', 'period', 'status', 'amount']; // B7: columns the user can tick (screen + PDF)
 var OTR_OPT_ = null; // officeTrackPdf -> specTrack_ options for one render
 function oTrSetup_(db) { if (!db.hasTab(OTR_T_)) db.ensureTab(OTR_T_, OTR_H_); else OTR_H_.forEach(function (c) { db.ensureColumn(OTR_T_, c); }); }
 function oTrRows_(db) { return db.hasTab(OTR_T_) ? db.rows(OTR_T_).filter(function (r) { return !blank(r.TRID) && String(r.Removed) !== 'Yes'; }) : []; }
 function oTrYear_(v) { if (v instanceof Date) return isNaN(v.getTime()) ? null : v.getFullYear(); var m = oUncell_(v).match(/\b(19|20)\d\d\b/); return m ? Number(m[0]) : null; }
-function oTrEv_(r) { return r ? oQHash_(OTR_H_.map(function (c) { var v = r[c]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }).join('|')) : 0; }
+function oTrEv_(r) { return r ? oQHash_(OTR_H_.filter(function (c) { return c !== 'ScaffType' || !blank(r[c]); }).map(function (c) { var v = r[c]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }).join('|')) : 0; }
 function oTrAuto_(db) { // job -> auto entry (contracts only; a cancelled contract is no track record)
   var cus = {}, sites = {}, qs = {}, ch = {}, out = {};
   db.rows('Customers').forEach(function (c) { cus[String(c.CustID)] = c; });
@@ -4653,7 +4672,7 @@ function oTrAuto_(db) { // job -> auto entry (contracts only; a cancelled contra
     if (code && sub) sub = sub.split(pj).join('').replace(/[\s\u2014\u2013\-:,·|]+$/, '').replace(/^[\s\u2014\u2013\-:,·|]+/, '').trim();
     var prj = pj && !code ? pj : loc || (sub && !oTrCode_(sub) ? sub : '');
     out[n] = { job: n, client: oUncell_((cus[String(j.CustID)] || {}).Name || j.CustID), project: prj,
-      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : from == null ? 'Upcoming' : 'Ongoing', amount: v, cur: 'BDT' };
+      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : from == null ? 'Upcoming' : 'Ongoing', amount: v, cur: 'BDT', sc: oB9Sc_(q) };
   });
   return out;
 }
@@ -4675,13 +4694,13 @@ function oTrList_(db, M, all) { // merged list, own first (newest start first), 
   Object.keys(au).forEach(function (n) { var a = au[n], r = ov[n] || null;
     var o = { id: r ? String(r.TRID) : '', src: 'Own', job: n, partner: '', client: pick(r, 'Client', a.client), project: pick(r, 'Project', a.project), sector: pick(r, 'Sector', ''), scope: pick(r, 'Scope', a.scope),
       from: r && !blank(r.StartYear) ? oTrYear_(r.StartYear) : a.from, to: r && !blank(r.EndYear) ? oTrYear_(r.EndYear) : a.to, status: r && OTR_ST_.indexOf(String(r.Status)) >= 0 ? oTrStNow_(String(r.Status), a.status, blank(r.StartYear) ? null : oTrYear_(r.StartYear), blank(r.EndYear) ? null : oTrYear_(r.EndYear), now) : a.status,
-      hide: !!r && String(r.Hide) === 'Yes', ev: oTrEv_(r), auto: { client: a.client, project: a.project, scope: a.scope, from: a.from, to: a.to, status: a.status } };
+      hide: !!r && String(r.Hide) === 'Yes', ev: oTrEv_(r), sc: r && oB9Sc_(r) ? oB9Sc_(r) : a.sc, auto: { client: a.client, project: a.project, scope: a.scope, from: a.from, to: a.to, status: a.status, sc: a.sc } };
     if (o.status === 'Ongoing' && !(r && !blank(r.EndYear))) o.to = null;
     if (M) { o.amount = r && oTrNum_(r.Amount) != null ? oTrNum_(r.Amount) : a.amount; o.cur = r && !blank(r.Currency) ? String(r.Currency) : 'BDT'; o.auto.amount = a.amount; }
     if (all || !o.hide) rows.push(o); });
   oTrRows_(db).forEach(function (r) { if (r.Src !== 'Partner') return;
     var o = { id: String(r.TRID), src: 'Partner', job: '', partner: oUncell_(r.Partner), client: oUncell_(r.Client), project: oUncell_(r.Project), sector: oUncell_(r.Sector), scope: oUncell_(r.Scope), from: oTrYear_(r.StartYear), to: oTrYear_(r.EndYear),
-      status: oTrStNow_(OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '', '', oTrYear_(r.StartYear), oTrYear_(r.EndYear), now), hide: String(r.Hide) === 'Yes', ev: oTrEv_(r), st0: OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '' };
+      status: oTrStNow_(OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '', '', oTrYear_(r.StartYear), oTrYear_(r.EndYear), now), hide: String(r.Hide) === 'Yes', ev: oTrEv_(r), sc: oB9Sc_(r), st0: OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '' };
     if (M) { o.amount = oTrNum_(r.Amount); o.cur = blank(r.Currency) ? 'BDT' : String(r.Currency); }
     if (all || !o.hide) rows.push(o); });
   var yr = function (x) { return x.from == null ? 0 : x.from; };
@@ -4712,6 +4731,7 @@ function officeTrackSave(token, d) {
       Client: oTrTx_(d.client, 120, 'client', need), Project: oTrTx_(d.project, 160, 'project', need), Sector: oTrTx_(d.sector, 80, 'sector', false), Scope: oTrTx_(d.scope, 200, 'scope', false),
       StartYear: oTrYr_(d.from, 'start year', now), EndYear: oTrYr_(d.to, 'end year', now), Status: d.status == null || d.status === '' ? '' : OTR_ST_.indexOf(d.status) >= 0 ? d.status : oFail_('BADINPUT|status'),
       Hide: d.hide === true ? 'Yes' : '', MadeBy: L.email, UpdatedAt: new Date(env.now()) };
+    var sc9 = oB9Arg_(d); if (sc9 != null) p.ScaffType = sc9; else if (r) p.ScaffType = oB9Sc_(r); else p.ScaffType = ''; // B9
     if (p.StartYear !== '' && p.EndYear !== '' && p.EndYear < p.StartYear) oFail_('BADINPUT|end year');
     if (p.Status === 'Completed' && p.StartYear !== '' && p.StartYear > now) oFail_('BADINPUT|status');
     if (M) { var am = d.amount; p.Amount = am == null || am === '' ? '' : (typeof am === 'number' && isFinite(am) && am >= 0 && am < 1e13 ? r2(am) : oFail_('BADINPUT|amount'));
@@ -4740,13 +4760,13 @@ function specTrack_(db) {
   var C = Array.isArray(o.cols) ? OTR_COLS_.filter(function (k) { return o.cols.indexOf(k) >= 0 && (k !== 'amount' || A); }) : null;
   if (C && !C.length) C = ['client'];
   var gridC = function (list, part) { // B7: the columns ticked on the screen; No. fixed 26 pt, the rest share 456 pt sized to their text (live 29 Nov: fixed weights broke words, 2 pages)
-    var hd = { ref: part ? 'Partner' : 'Job no.', client: 'Client', project: 'Project / site', sector: 'Sector', scope: 'Scope', period: 'Period', status: 'Status', amount: 'Amount' };
-    var val = function (x, k) { return k === 'ref' ? (part ? x.partner : x.job) : k === 'period' ? (C.indexOf('status') >= 0 ? oTrPer_(x).replace(/ \(upcoming\)$/, '') : oTrPer_(x)) : k === 'amount' ? oTrAmt_(x) : String(x[k] == null ? '' : x[k]); };
+    var hd = { ref: part ? 'Partner' : 'Job no.', client: 'Client', project: 'Project / site', type: 'Type', sector: 'Sector', scope: 'Scope', period: 'Period', status: 'Status', amount: 'Amount' };
+    var val = function (x, k) { return k === 'ref' ? (part ? x.partner : x.job) : k === 'period' ? (C.indexOf('status') >= 0 ? oTrPer_(x).replace(/ \(upcoming\)$/, '') : oTrPer_(x)) : k === 'amount' ? oTrAmt_(x) : k === 'type' ? (x.sc || '').replace(/ scaffold$/, '') : String(x[k] == null ? '' : x[k]); }; // B9: type = Ringlock / Tubular / Frame / Aluminium + its picture
     var rows = list.map(function (x, i) { return [String(i + 1)].concat(C.map(function (k) { return val(x, k); })); });
     var em = function (t, b) { var w = 0; String(t).split('').forEach(function (ch) { w += /[il.,:;'|!]/.test(ch) ? 0.24 : /[jtfr\/\-\s()\[\]]/.test(ch) ? 0.31 : /[mwMW]/.test(ch) ? 0.85 : /[A-Z&]/.test(ch) ? 0.7 : 0.56; }); return w * (b ? 1.08 : 1); }; // Helvetica-like widths (em)
     var fit = function (sz, pad) { var mn = [], wa = []; C.forEach(function (k, c) { var lw = Math.max.apply(null, hd[k].split(' ').map(function (wd) { return em(wd, true); })), lt = 0;
         rows.forEach(function (r) { var v = String(r[c + 1]); lt = Math.max(lt, Math.min(em(v), 16)); v.split(/\s+/).forEach(function (wd) { lw = Math.max(lw, em(wd)); }); if (k === 'amount' || k === 'ref' && !part || k === 'period') lw = Math.max(lw, em(v)); });
-        mn.push(lw * sz + pad + 2); wa.push(Math.max(lt, lw) * sz + pad + 2); }); return { mn: mn, wa: wa, sz: sz, pad: pad, sum: mn.reduce(function (a, b) { return a + b; }, 0) }; };
+        var pw = k === 'type' ? OB9_PIC_ + 3 : 0; mn.push(lw * sz + pad + 2 + pw); wa.push(Math.max(lt, lw) * sz + pad + 2 + pw); }); return { mn: mn, wa: wa, sz: sz, pad: pad, sum: mn.reduce(function (a, b) { return a + b; }, 0) }; };
     var F = fit(8.5, 12); if (F.sum > 456) F = fit(7.5, 8); if (F.sum > 456) F = fit(7, 6);
     var mn = F.mn, wa = F.wa, sm = F.sum, ws;
     if (sm >= 456) ws = mn.map(function (m) { return 456 * m / sm; });
@@ -4754,7 +4774,9 @@ function specTrack_(db) {
       ws = mn.map(function (m, c) { return m + ex * (sg > 0 ? gw[c] / sg : m / sm); }); }
     var left = 456, cols = [{ h: 'No.', w: 26, al: 'C' }];
     C.forEach(function (k, c) { var w = c === C.length - 1 ? left : Math.floor(ws[c]); left -= w; var o2 = { h: hd[k], w: w }; if (k === 'amount') o2.al = 'R'; else if (k === 'period' || k === 'status') o2.al = 'C'; cols.push(o2); });
-    var g = { t: 'grid', cols: cols, rows: rows }; if (F.sz !== 8.5) { g.size = F.sz; g.pad = [3, 3, F.pad / 2, F.pad / 2]; } return g; };
+    var g = { t: 'grid', cols: cols, rows: rows }; if (F.sz !== 8.5) { g.size = F.sz; g.pad = [3, 3, F.pad / 2, F.pad / 2]; }
+    var tc = C.indexOf('type'), px = tc < 0 ? [] : list.map(function (x) { return x.sc ? 'b9:' + x.sc : ''; }); if (px.some(function (f) { return f; })) { g.pics = px; g.picCol = tc + 1; g.picW = OB9_PIC_; g.picH = OB9_PIC_; } // B9
+    return g; };
   var grid = C ? gridC : function (list, part) { // widths (pt) sum to 482: No, Client, Project, Sector, Scope, [Partner], Period, [Amount]
     var w = part ? (A ? [26, 68, 64, 70, 60, 58, 56, 80] : [26, 90, 84, 74, 64, 66, 78, 0]) : (A ? [26, 94, 92, 50, 92, 0, 56, 72] : [26, 108, 110, 62, 106, 0, 70, 0]); // live 29 Nov: Petrochemical / Subcontract / SGD 10,000,000 on one line
     var cols = [{ h: 'No.', w: w[0], al: 'C' }, { h: 'Client', w: w[1] }, { h: 'Project / site', w: w[2] }, { h: 'Sector', w: w[3] }, { h: 'Scope', w: w[4] }];

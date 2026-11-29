@@ -43,6 +43,14 @@ User: "our scaffold type for a project should be ringlock scaffold / tubular sca
   - Frame → `img/items/FR-H-17.webp` (frame catalog photo).
   - Aluminium → `img/eq-mobile-tower.webp` (aluminium mobile tower).
 - Thumbnails as small embedded images (no Drive call per row).
+
+### Batch 9 state (29 Nov, r46 on `b9-sctype`) — tick a box only when done and checked
+- [x] B9-a server: one cell **Quotes.ScaffType** (column made on first write; `OB9_SC_` Ringlock / Tubular / Frame / Aluminium scaffold; `oB9Arg_` blank = clear, bad = BADINPUT|scaffold type). Set in the quote editor (`officeQuoteSave` d.sc — the type alone = **no revision**, own Log line), contract make / edit (`officeContractMake / Save` d.sc → written on the job's quote, any contract editor). Read in quote list / view / form, contract list / free picker / view, challan picker (jobs + quotes `sc`), track record (own = the quote's, **TrackRecord.ScaffType** = typed override / partner row's type). Quote ev and TrackRecord ev unchanged for rows without a type.
+  Pictures: `OB9_IMG_` 72 px JPEG base64 (ringlock bay = ops/test/image29.png, img/eq-tubular.webp, img/items/FR-H-17.webp, img/eq-mobile-tower.webp), same set in Office.html `SC_IMG`. Track record PDF: tickable column **Type** (Ringlock / Tubular / Frame / Aluminium) with a 14 pt picture (grid `pics` 'b9:<type>' → `oB9Blob_`, `picW/picH`, PDF.gs one line).
+- [x] B9-b screens: Scaffold type dropdown with its picture (quote editor box 3, New contract, Edit order, track record dialog: Auto = the quote's); 22–28 px picture + type on quote cards / view, contract cards / view, track record column **Scaffold type** (on once in a browser with saved ticks, `cae.trty`), challan picker (option text + picture under the picker).
+- Tests r46: server **1640 / 0** (`tools9/b9_block.js` B9-1…4), **pg_b9 13** (new), pg_tr 29 (B7a / B7e expect the new column), pg_b8 18, pg_ar 38, pg_ac 29, pg_m2 30, pg_ch 33, pg_f 35, pg_w4g 79, pg_m3_r18 116.
+- [ ] B9-c TEST install + one live check
+- [ ] B9-d go-live (user order)
 Paste prompt: `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 9 only. Repo: Jamal4/coreaccess, make branch b9-sctype from main (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_tr|pg_ar|pg_ac|pg_m2|pg_ch|pg_f|pg_w4g|pg_m3_r18>.js .. (one at a time). TEST install via Claude in Chrome (open each file by a real click, check the open model index before executeEdits). Ask me for any permission straight away.`
 
 ## Batch history below.
