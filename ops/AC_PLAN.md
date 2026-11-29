@@ -5,7 +5,7 @@
 
 ## LOCKED — done and live (29 Nov 2026 ~15:00 SGT)
 - Main deployment `AKfycbzuf7yk…` = **Version 83** (description "MAIN Batch 4 go-live: cash receipts, VAT per quote/contract (V83 = 2dbe06f)"; rollback = Version 81). TEST deployment = V82 (same code). Editor 16 files = repo `2dbe06f` (sha256 checked 29 Nov 14:59).
-- `main` = merge of PR from `b4-cash` (Batch 4). Branches `ac2-invoices`, `b3-track`, `b4-cash` are finished — don't use them.
+- `main` = merge `c2ead89` (PR #21 from `b4-cash`). Branches `ac2-invoices`, `b3-track`, `b4-cash` are finished — don't use them.
 - Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed · **Batch 3 project track record** (SC tile, DB tab TrackRecord with 13 Edipro rows, one-page PDF; PR #20) · **Batch 4 cash + VAT modes** (cash customer receipts, no limit; VAT on top / included / none per quote / contract; Verbal order kind; Aziz CAE/J/2026/001 contract + MR/001).
 - Tests at lock: server 1624 / 0; pages pg_tr 11, pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
 
@@ -96,7 +96,7 @@ User answers (14:11): cash allowed for every customer, **no limit**; VAT optiona
 - [x] B4-d TEST install (29 Nov ~14:43 SGT): editor 16 files sha256 = repo `2dbe06f` after save + reload, TEST deployment **Version 82** (main still V81).
 - [x] B4-e Aziz (real data, user 14:50): quote CAE/Q/2026/001 lines set in the DB (user): QL-00001 = Ringlock scaffold — subcontract (lump sum) 1 lot × Tk 1,43,000 one-off; **QL-00033** = Frame scaffold — rental 1 lot × Tk 30,000 / month (Sequences QL → 33); total Tk 1,73,000, no VAT. Contract **CAE/J/2026/001** made on TEST: Verbal, no VAT, cash accepted, advance 0 % (old PI CAE/PI/2026/001 Tk 87,000 stays). Cash receipt **CAE/MR/2026/001** Tk 80,000 on PI/001 (Tk 7,000 left on the PI), money receipt PDF checked + opened. Not test data: nothing to clean up.
 - Finding (not fixed, existing): "Money receipt PDF" opened a blank tab on TEST while the PDF was made in Drive (PDF › Receipts); check the popup URL hand-off in the next batch.
-- [x] B4-f go-live (29 Nov ~15:00, user order): editor 16 files sha256 = repo `2dbe06f`; main deployment → **Version 83** (rollback = V81); main URL opens as Director ✔; PR `b4-cash` → main merged. See LOCKED.
+- [x] B4-f go-live (29 Nov ~15:00, user order): editor 16 files sha256 = repo `2dbe06f`; main deployment → **Version 83** (rollback = V81); main URL opens as Director ✔; PR #21 merged (`c2ead89`). See LOCKED.
 
 Paste prompt (go-live chat): `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 4 go-live only (B4-f). Repo: Jamal4/coreaccess branch b4-cash (add it with push access). Main deployment AKfycbzuf7yk… → new version of the editor (= 2dbe06f, check sha256 of all 16 first), then PR b4-cash → main and merge. Ask me for any permission straight away.`
 
