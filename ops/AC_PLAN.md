@@ -70,6 +70,14 @@ Then, same round — **document rules** (user 23:17):
 ## Batch 3 — project track record (one round)
 - Auto TrackRecord table when a project is secured (contract): client, project / site, scope, start / end **year** (first delivery / last return challan), status Ongoing / Completed (auto), amount optional (show / hide). Plus strategic-partner (Edipro group) projects. One PDF to share. **Ask the user for the partner's project list at the start of this batch.**
 
+### Batch 3 state (29 Nov, r40) — tick a box only when done and checked
+- [x] B3-a server: tab **TrackRecord** (auto, `oTrSetup_` on the first save: TRID, Src Own / Partner, JobNo, Partner, Client, Project, Scope, StartYear, EndYear, Status, Amount, Currency, Hide, Removed, Notes, MadeBy, UpdatedAt). Own rows = **live from contracts** (`oCtLive_` jobs, no sync code; contract / challan code untouched): start year = first posted delivery (else order date), end year = last posted return (else last delivery) once Completed; status auto = job Off-hire / Closed / Completed or a Sale with a posted delivery; scope = quote subject (else "<type> scaffolding"); amount = contract value. A TrackRecord Own row only holds typed overrides (blank = auto) + Hide; "Back to auto" = Removed. Partner rows (Edipro E&C / Edipro Services / Pro25 / Edipro group), any currency. `officeTrackList / officeTrackSave / officeTrackDel / officeTrackPdf` (see SC 1+, edit SC 2+, amounts = money logins). PDF `Track` (PDF › Track record, "CAE Track Record <date>", no doc-control code, our section + partner section, amounts / partners optional, hidden rows left out).
+- [x] B3-b screen: tile **SC › Track record** (chips All / Ours / Partner / Hidden, edit dialog with auto values as placeholders, "Partner project", "PDF to share" with Show amounts / Include partner).
+- Tests r40: server **1616 / 0** (`tools9/b3_block.js` B3-1…4b), new page test `h/pg/pg_tr.js` **11**, pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116.
+- [ ] B3-c partner list from the user → entered on the DB via the screen (the live check)
+- [ ] B3-d TEST install (editor 16 files sha256 = repo) + live check: Track record list + partner rows + one PDF (opened for the user)
+- [ ] B3-e go-live (user order)
+
 ## Rule
 Everything above (fixes and features) goes into the next chat(s), built cheaply as above.
 
