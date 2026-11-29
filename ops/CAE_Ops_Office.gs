@@ -4177,7 +4177,7 @@ function officeAcList(token) {
       st: String(p.ChequeStatus || ''), notes: oUncell_(p.Notes), by: oUncell_(p.MadeBy), reason: oUncell_(p.CancelReason), free: r2(payAvailable(db, p)),
       al: Object.keys(m).filter(function (k) { return Math.abs(m[k]) > 0.005; }).sort().map(function (k) { return { no: k, amt: m[k] }; }), dbill: dbl[String(p.PayID)] || '',
       was: payVoid_(String(p.ChequeStatus)) ? Object.keys(was[String(p.PayID)] || {}).sort().map(function (k) { return { no: k, amt: was[String(p.PayID)][k] }; }) : [] }; });
-  var sups = Object.keys(X.sups).map(function (s) { var r = X.sups[s], o = { id: s, name: oUncell_(r.Name || s), phone: oUncell_(r.Phone), owed: owed[s] || 0 }; if (String(r.Status) === 'Inactive') o.off = true; return o; });
+  var sups = Object.keys(X.sups).map(function (s) { var r = X.sups[s], o = { id: s, name: oUncell_(r.Name || s), phone: oUncell_(r.Phone), owed: owed[s] || 0, email: oUncell_(r.Email), addr: oUncell_(r.Address), bin: oUncell_(r.BIN), contact: oUncell_(r.ContactPerson), terms: oUncell_(r.Terms), ev: oB13SupEv_(r) }; if (String(r.Status) === 'Inactive') o.off = true; return o; }); // B13: + details, ev
   var jobs = Object.keys(X.jobs).sort().map(function (n) { var j = X.jobs[n]; return { no: n, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: X.cust(j), st: String(j.Status || '') }; });
   var qj = oStMap_(); Object.keys(X.jobs).forEach(function (n) { var q = X.jobs[n].QuoteNo; if (!blank(q)) qj[String(q)] = n; });
   var quotes = Object.keys(X.quotes).filter(function (n) { return oChQOk_(X.quotes[n]) && !qj[n]; }).sort().map(function (n) { return { no: n, cust: X.cust(X.quotes[n]) }; });
@@ -4283,6 +4283,55 @@ function officePayCancel(token, id, why) {
     db.update('Payments', p, { ChequeStatus: 'Cancelled', CancelReason: oCell_(r) });
     db.rows('Bills').forEach(function (b) { if (String(b.PayID) === id && String(b.Status) !== 'Cancelled') db.update('Bills', b, { Status: 'Cancelled', CancelReason: oCell_('Payment ' + id + ' cancelled') }); }); // its direct bill goes with it
     var w = oCtLog_(db, 'Payment cancelled', id, rev.length + ' allocations reversed · ' + r); return w ? { id: id, warn: w } : { id: id };
+  });
+}
+// ----------------------------------------------------------------- Batch 13 (29 Nov): supplier odds and ends (AC > Supplier bills & payments)
+// officePayCleared(token, id)           an outgoing cheque / pay order Pending -> Cleared (AC 2+ / Director) -> {id, st}
+// officeSupSave(token, x)               x = {id, ev, name, phone, email, addr, bin, contact, terms}: edit a vendor (AC / PR 2+) -> {id, ev}
+// officeSupActive(token, id, ev, on)    on false = deactivate (refused while we owe it money, a PO to it is open or its rented items are still on a site); on true = active again -> {id, ev, off}
+// Codes: NOACCESS, BUSY, SLOW, NOTFOUND, STALE, BADINPUT|field, PAYSTATE|status, DUPNAME|SupID, SUPOWED|amount, SUPPO|PONo or RFQNo, SUPOUT|JobNo (open job).
+var OB13_SUP_ = ['Name', 'Phone', 'Email', 'Address', 'BIN', 'ContactPerson', 'Terms', 'Status'], OB13_SID_ = /^SUP-\d{3,6}$/, OB13_EM_ = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+function oB13SupEv_(r) { return oQHash_(JSON.stringify(OB13_SUP_.map(function (k) { return String(r[k] == null ? '' : r[k]); }))); }
+function oB13Sup_(db, id) { var s = typeof id === 'string' && OB13_SID_.test(id) && db.hasTab('Suppliers') ? find(db.rows('Suppliers'), 'SupID', id) : null; if (!s || blank(s.SupID)) oFail_('NOTFOUND'); return s; }
+function oB13Put_(db, s, row) { var h = db.headers('Suppliers'), o = {}; Object.keys(row).forEach(function (k) { if (h.indexOf(k) >= 0) o[k] = row[k]; }); db.update('Suppliers', s, o); } // only columns the sheet has
+function officePayCleared(token, id) {
+  officeGate_(token, null);
+  return oStW_(token, oAcPayCan_, function (env, db, L) {
+    oAcDb_(db); oAcSetup_(env, db);
+    var p = typeof id === 'string' && OAC_PV_.test(id) ? find(db.rows('Payments'), 'PayID', id) : null;
+    if (!p || String(p.Direction) !== 'Out' || String(p.PartyType) !== 'Supplier') oFail_('NOTFOUND');
+    if (String(p.ChequeStatus) !== 'Pending') oFail_('PAYSTATE|' + String(p.ChequeStatus || 'NA')); oQeRate_(env, L);
+    chequeCleared(db, id); return { id: id, st: 'Cleared' };
+  });
+}
+function officeSupSave(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oAcBillCan_, function (env, db, L) {
+    x = oAcObj_(x); oAcDb_(db); var s = oB13Sup_(db, x.id); if (typeof x.ev !== 'number' || x.ev !== oB13SupEv_(s)) oFail_('STALE');
+    var name = oQeTxt_(x.name, 80, 'vendor name', true), phone = oQeTxt_(x.phone, 30, 'phone'), email = oQeTxt_(x.email, 80, 'email'), addr = oQeTxt_(x.addr, 200, 'address');
+    var bin = oQeTxt_(x.bin, 30, 'BIN'), contact = oQeTxt_(x.contact, 60, 'contact person'), terms = oQeTxt_(x.terms, 100, 'terms');
+    if (email && !OB13_EM_.test(email)) oFail_('BADINPUT|email');
+    var key = oAcVendorKey_(name); db.rows('Suppliers').forEach(function (o) { if (!blank(o.SupID) && String(o.SupID) !== String(s.SupID) && oAcVendorKey_(o.Name) === key) oFail_('DUPNAME|' + String(o.SupID)); }); // one name = one vendor (New vendor finds it by name)
+    oQeRate_(env, L);
+    oB13Put_(db, s, { Name: oCell_(name), Phone: oCell_(phone), Email: oCell_(email), Address: oCell_(addr), BIN: oCell_(bin), ContactPerson: oCell_(contact), Terms: oCell_(terms) });
+    var n = find(db.rows('Suppliers'), 'SupID', String(s.SupID)), w = oCtLog_(db, 'Vendor edited', String(s.SupID), name), o = { id: String(s.SupID), ev: oB13SupEv_(n) }; if (w) o.warn = w; return o;
+  });
+}
+function officeSupActive(token, id, ev, on) {
+  officeGate_(token, null);
+  if (on !== true && on !== false) oFail_('BADINPUT|status');
+  return oStW_(token, oAcBillCan_, function (env, db, L) {
+    oAcDb_(db); var s = oB13Sup_(db, id), sid = String(s.SupID); if (typeof ev !== 'number' || ev !== oB13SupEv_(s)) oFail_('STALE');
+    if (on === (String(s.Status) !== 'Inactive')) return { id: sid, ev: oB13SupEv_(s), off: !on }; // already so
+    if (!on) {
+      var owed = r2(oAcOpen_(db, sid, oAcPaid_(db)).reduce(function (t, b) { return t + b.bal; }, 0)); if (owed > 0.005) oFail_('SUPOWED|' + owed); // an inactive vendor can't be paid from here
+      var po = db.hasTab('POs') ? db.rows('POs').filter(function (p) { return String(p.SupID) === sid && ['Draft', 'Sent', 'Part received'].indexOf(String(p.Status || 'Draft')) >= 0 && !blank(p.PONo); })[0] : null; if (po) oFail_('SUPPO|' + String(po.PONo));
+      var rq = db.hasTab('RFQs') ? db.rows('RFQs').filter(function (r) { return ['Draft', 'Sent'].indexOf(String(r.Status || 'Draft')) >= 0 && !blank(r.RFQNo) && oUncell_(r.Sups).split(/\s+/).indexOf(sid) >= 0; })[0] : null; if (rq) oFail_('SUPPO|' + String(rq.RFQNo)); // its award would make a PO to it
+      var VA = chVendorAll_(db), JS = oStMap_(); db.rows('Jobs').forEach(function (j) { JS[String(j.JobNo)] = String(j.Status || ''); });
+      var out = Object.keys(VA).sort().filter(function (n) { if (JS[n] === 'Closed' || JS[n] === 'Cancelled') return false; var m = VA[n][sid] || {}; return Object.keys(m).some(function (k) { return m[k] > 1e-9; }); })[0]; if (out) oFail_('SUPOUT|' + out); // its rented items still on a site: the return needs the vendor
+    }
+    oQeRate_(env, L); oB13Put_(db, s, { Status: on ? 'Active' : 'Inactive' });
+    var n = find(db.rows('Suppliers'), 'SupID', sid), w = oCtLog_(db, on ? 'Vendor active again' : 'Vendor deactivated', sid, oUncell_(s.Name)), o = { id: sid, ev: oB13SupEv_(n), off: !on }; if (w) o.warn = w; return o;
   });
 }
 // ----------------------------------------------------------------- AC2 (28 Nov): AC > Invoices + customer receipts (money receipts, MR)
@@ -4812,7 +4861,7 @@ var OFFICE_WEB_API_ = ['doGet', 'officeLogin', 'officeMe', 'officeLogout', // la
   'officeContractList', 'officeContractGet', 'officeContractMake', 'officeContractSave', 'officeContractFab', 'officeContractAdvance', 'officeContractCancel',
   'officeStockList', 'officeStockItem', 'officeItemSave', 'officeStockOpening', 'officeLocList', 'officeLocSave',
   'officeChallanList', 'officeChallanGet', 'officeChallanSave', 'officeChallanPost', 'officeChallanCancel', 'officeChallanPdf',
-  'officeAcList', 'officeBillSave', 'officeBillCancel', 'officePaySave', 'officePayCancel',
+  'officeAcList', 'officeBillSave', 'officeBillCancel', 'officePaySave', 'officePayCancel', 'officePayCleared', 'officeSupSave', 'officeSupActive', // B13
   'officeArList', 'officeInvGet', 'officeInvMake', 'officeInvSend', 'officeInvCancel', 'officeInvPdf', 'officeRcSave', 'officeRcAlloc', 'officeRcM66', 'officeRcCheque', 'officeRcCancel', 'officeRcPdf', 'officePiPdf', 'officeDocEmail', 'officeQuoteCancel',
   'officeSigGet', 'officeSigSave', 'officeSigRemove', 'officeStampGet', 'officeStampSave',
   'officeTrackList', 'officeTrackSave', 'officeTrackDel', 'officeTrackPdf',
