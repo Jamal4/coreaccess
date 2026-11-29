@@ -4419,7 +4419,7 @@ function specTrack_(db) {
     if (part) cols.push({ h: 'Partner', w: w[5] }); cols.push({ h: 'Period', w: w[6], al: 'C' }); if (A) cols.push({ h: 'Amount', w: w[7], al: 'R' });
     return { t: 'grid', cols: cols, rows: list.map(function (x, i) { var r = [String(i + 1), x.client, x.project, x.sector || '', x.scope]; if (part) r.push(x.partner); r.push(oTrPer_(x)); if (A) r.push(oTrAmt_(x)); return r; }) }; };
   var cnt = function (l) { return l.length + ' project' + (l.length === 1 ? '' : 's'); }; // live 29 Nov: one-line headings (the Period column shows ongoing / upcoming)
-  b.push({ t: 'h', text: 'Our projects · ' + cnt(own) + (A ? ' · amounts in BDT unless shown otherwise' : '') }); // live 29 Nov: no separate note line (page-2 spill) b.push(own.length ? grid(own, false) : { t: 'p', text: 'No projects yet.', size: 9 });
+  b.push({ t: 'h', text: 'Our projects · ' + cnt(own) + (A ? ' · amounts in BDT unless shown otherwise' : '') }); b.push(own.length ? grid(own, false) : { t: 'p', text: 'No projects yet.', size: 9 }); // live 29 Nov: no separate note line (page-2 spill)
   if (par.length) { b.push({ t: 'h', text: 'Strategic partner (Edipro group, Singapore) · ' + cnt(par) }); b.push(grid(par, true)); }
   return { kind: 'Jobs', key: 'JobNo', id: '', folder: 'Track record', file: 'CAE Track Record ' + day, docTitle: 'Project Track Record', docNo: 'TR-' + day, blocks: b };
 }
