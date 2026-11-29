@@ -742,6 +742,7 @@ var TILES=[
   {d:'SC',k:'newquote',t:'New quote',x:'Customer, project, lines, terms',ic:'plus',l:2,r:1},
   {d:'SC',k:'customers',t:'Customers & projects',x:'Contacts, sites, history',ic:'building',l:1,r:1},
   {d:'SC',k:'contracts',t:'Contracts (PO / WO)',x:'Client orders, advance',ic:'contract',l:1,r:1},
+  {d:'SC',k:'track',t:'Track record',x:'Our projects + partner, PDF',ic:'chart',l:1,r:1}, /* Batch 3 */
   {d:'PS',k:'jobs',t:'Jobs',x:'Status, close + settlement',ic:'brief',l:1},
   {d:'PS',k:'dos',t:'Delivery orders',x:'Prepare, dispatch, confirm',ic:'truck',l:1,s:1,r:1},
   {d:'PS',k:'returns',t:'Returns',x:'Count good / damaged / lost',ic:'ret',l:1,s:1,r:1},
@@ -832,6 +833,7 @@ function viewHome(f){
     if(k==='newquote') return viewQuoteEdit();
     if(k==='customers') return viewCusts();
     if(k==='contracts') return viewContracts();
+    if(k==='track') return viewTrack();
     if(k==='stock') return viewStock();
     if(k==='dos'||k==='returns') return viewCh(k);
     if(k==='bills') return viewAc('bills');
@@ -1866,6 +1868,105 @@ function acCancelDlg(k,x){
       function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var c=code(m).split('|')[0];
         if(c==='STALE'||c==='NOTFOUND'||c==='BILLPAID'||c==='BILLDIRECT'||c==='BILLSTATE'||c==='PAYSTATE'){closeDlg();acFresh(function(){if(isB?acBill(x.id):acPayOf(x.id)){if(isB)acBillView(x.id);else acPayView(x.id);}else viewAc();toast(acErr(m).replace(/<[^>]+>/g,''));});return;}dlgErr(acErr(m));});};
 }
+/* ======================= SC › Project track record (Batch 3) ======================= */
+var TR={rows:[],can:false,money:false,partners:[],curs:[],now:0,loaded:false,f:'all',q:'',seq:0};
+function ntr(x){x=x||{};var y=function(v){return typeof v==='number'&&isFinite(v)?v:null;},a=x.auto||{};
+  return {id:cuS(x.id),src:x.src==='Partner'?'Partner':'Own',job:cuS(x.job),partner:cuS(x.partner),client:cuS(x.client),project:cuS(x.project),scope:cuS(x.scope),from:y(x.from),to:y(x.to),
+    sector:cuS(x.sector),status:x.status==='Completed'||x.status==='Upcoming'?x.status:'Ongoing',amount:y(x.amount),cur:cuS(x.cur)||'BDT',hide:x.hide===true,ev:typeof x.ev==='number'?x.ev:0,
+    auto:{client:cuS(a.client),project:cuS(a.project),scope:cuS(a.scope),from:y(a.from),to:y(a.to),status:cuS(a.status),amount:y(a.amount)}};}
+function trPer(x){return x.from==null?'—':x.from+(x.to!=null&&x.to!==x.from?' – '+x.to:x.status==='Ongoing'?' – ongoing':'')+(x.status==='Upcoming'?' (upcoming)':'');}
+function trAmt(x){return x.amount==null?'':(x.cur&&x.cur!=='BDT'?x.cur+' ':'Tk ')+Number(x.amount).toLocaleString(x.cur&&x.cur!=='BDT'?'en-US':'en-IN',{maximumFractionDigits:2});}
+function viewTrack(){
+  document.title='Core Access · Track record';
+  TR.rows=[];TR.can=false;TR.money=false;TR.loaded=false;TR.f='all';TR.q='';
+  shell('Sales · Project track record','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="back">'+ic('back')+' Home</button>'+
+    '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="rq" type="search" placeholder="Search client, project, scope or partner" autocomplete="off" aria-label="Search track record"></div>'+
+    '<span id="rbtn"></span></div>'+
+    '<div class="chips t-teal" id="rf" role="group" aria-label="Show">'+[['all','All'],['Own','Ours'],['Partner','Partner (Edipro)'],['hidden','Hidden']].map(function(x){
+      return '<button type="button" class="chip'+(x[0]==='all'?' on':'')+'" data-f="'+x[0]+'" aria-pressed="'+(x[0]==='all')+'">'+x[1]+'</button>';}).join('')+'</div>'+
+    '<p class="cnt" id="rcnt">&nbsp;</p><div id="rlist" class="qlist"><div class="empty">Loading track record…</div></div>');
+  document.getElementById('back').onclick=function(){viewHome();};
+  document.getElementById('rq').oninput=function(){TR.q=this.value.trim().toLowerCase();trDraw();};
+  document.getElementById('rf').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(!b)return;TR.f=b.getAttribute('data-f');
+    [].forEach.call(this.children,function(x){var on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on);});trDraw();};
+  document.getElementById('rlist').onclick=function(e){var b=e.target.closest?e.target.closest('.qcard'):null;if(!b||!TR.can)return;var i=+b.getAttribute('data-i');if(TR.rows[i])trEdit(TR.rows[i]);};
+  trLoad();
+}
+function trLoad(){
+  var my=++TR.seq;
+  call('officeTrackList',S.token).then(function(r){
+    if(my!==TR.seq||!document.getElementById('rlist'))return;
+    TR.loaded=true;TR.can=!!(r&&r.can===true);TR.money=!!(r&&r.money===true);TR.rows=cuArr(r&&r.rows).map(ntr);TR.partners=cuArr(r&&r.partners).map(cuS);TR.curs=cuArr(r&&r.curs).map(cuS);TR.now=+(r&&r.now)||new Date().getFullYear();
+    var nb=document.getElementById('rbtn');
+    if(nb){nb.innerHTML='<button type="button" class="btn btn-ghost btn-sm" id="rpdf">'+ic('doc')+' PDF to share</button>'+(TR.can?' <button type="button" class="btn btn-primary btn-sm" id="radd">'+ic('plus')+' Partner project</button>':'');
+      document.getElementById('rpdf').onclick=function(){trPdfDlg();};if(TR.can)document.getElementById('radd').onclick=function(){trEdit(null);};}
+    trDraw();
+  },function(m){if(my!==TR.seq||!document.getElementById('rlist'))return;if(srvGate(m))return;document.getElementById('rlist').innerHTML='<div class="msg err">'+ic('alert')+'<div>'+errText(m)+'</div></div>';});
+}
+function trDraw(){
+  var L=document.getElementById('rlist');if(!L||!TR.loaded)return;
+  var vis=TR.rows.filter(function(x){return !x.hide;}),own=vis.filter(function(x){return x.src==='Own';}).length,on=vis.filter(function(x){return x.status==='Ongoing';}).length,up=vis.filter(function(x){return x.status==='Upcoming';}).length;
+  document.getElementById('rcnt').textContent=own+' of ours · '+(vis.length-own)+' partner · '+(vis.length-on-up)+' completed · '+on+' ongoing'+(up?' · '+up+' upcoming':'')+(TR.rows.length>vis.length?' · '+(TR.rows.length-vis.length)+' hidden':'');
+  var show=[];TR.rows.forEach(function(x,i){
+    if(TR.f==='hidden'?!x.hide:(x.hide||TR.f!=='all'&&x.src!==TR.f))return;
+    if(TR.q&&(x.client+' '+x.project+' '+x.sector+' '+x.scope+' '+x.partner+' '+x.job).toLowerCase().indexOf(TR.q)<0)return;show.push(i);});
+  L.innerHTML=show.length?show.map(function(i){var x=TR.rows[i];
+    return '<button type="button" class="qcard" data-i="'+i+'"'+(TR.can?'':' tabindex="-1"')+'><div class="qrow"><span class="qno">'+esc(x.src==='Own'?x.job:x.partner||'Partner')+'</span><span class="sp"></span>'+(x.hide?'<span class="tag">Hidden</span>':'')+
+      '<span class="pill '+(x.status==='Completed'?'ok-k':'')+'">'+x.status+'</span></div><div class="qc">'+esc(x.client||'—')+'</div><div class="qp">'+esc([x.project,x.sector,x.scope].filter(Boolean).join(' · '))+'</div>'+
+      '<div class="qrow"><span class="tag">'+esc(trPer(x))+'</span><span class="sp"></span>'+(TR.money&&x.amount!=null?'<span class="qamt">'+esc(trAmt(x))+'</span>':'')+'</div></button>';}).join(''):
+    '<div class="empty">'+(TR.rows.length?'Nothing matches.':'No projects yet: a contract (PO / WO) shows here by itself.')+'</div>';
+}
+function trEdit(x){
+  var P=!x||x.src==='Partner',a=x&&x.src==='Own'?x.auto:{},ov=function(k){return x&&!P?(x[k]!==a[k]&&x.id?x[k]:''):(x?x[k]:'');};
+  var yr=function(id,l,v,ph){return '<label class="fld"><span>'+l+'</span><input class="inp np" id="'+id+'" type="number" min="1990" max="'+(TR.now+10)+'" step="1" inputmode="numeric" value="'+(v==null?'':v)+'" placeholder="'+esc(ph==null?'':ph)+'" autocomplete="off"></label>';};
+  var txt=function(id,l,v,ph,m){return '<label class="fld"><span>'+l+'</span><input class="inp np" id="'+id+'" maxlength="'+m+'" value="'+esc(v||'')+'" placeholder="'+esc(ph||'')+'" autocomplete="off"></label>';};
+  var st=x?(P||x.id&&x.status!==a.status?x.status:''):'Completed',sts=(P?[]:[['','Auto ('+(a.status||'—')+')']]).concat([['Upcoming','Upcoming'],['Ongoing','Ongoing'],['Completed','Completed']]);
+  var pts=TR.partners.slice();if(x&&x.partner&&pts.indexOf(x.partner)<0)pts.unshift(x.partner);
+  var my=openDlg('<h3 id="dlgt">'+(x?(P?'Partner project':esc(x.job)):'New partner project')+'</h3><p class="sub">'+(P?'A project done by our strategic partner (Edipro group).':'From the contract. Leave a box blank to keep the automatic value (shown in grey).')+'</p><div id="derr"></div>'+
+    (P?ctSel('rp','Partner company',pts.map(function(s){return [s,s];}),x?x.partner:pts[0]):'')+
+    txt('rc','Client',ov('client'),a.client,120)+txt('rj','Project / site',ov('project'),a.project,160)+txt('rse','Sector',x?x.sector:'','e.g. Petrochemical, Airport, Data centre',80)+txt('rs','Scope',ov('scope'),a.scope,200)+
+    '<div class="f2">'+yr('ry0','Start year',P?(x?x.from:''):ov('from'),P?'':a.from)+yr('ry1','End year',P?(x?x.to:''):ov('to'),P?'blank = ongoing':a.to)+'</div>'+
+    ctSel('rst','Status',sts,st)+
+    (TR.money?'<div class="f2">'+cuFld('ra','Amount (optional)',x&&(P||x.id&&x.amount!==a.amount)&&x.amount!=null?x.amount:'',{im:'decimal',m:16})+ctSel('rcu','Currency',TR.curs.map(function(c){return [c,c];}),x?x.cur:'BDT')+'</div>':'')+
+    '<label class="check"><input type="checkbox" id="rh"'+(x&&x.hide?' checked':'')+'> Hide from the track record PDF</label>'+
+    '<div class="dfoot">'+(x&&x.id?'<button type="button" class="btn btn-ghost" id="rdel">'+(P?'Remove':'Back to auto')+'</button>':'')+'<button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Save</button></div>');
+  var v=function(i){var e=document.getElementById(i);return e?e.value.trim():'';},yes=document.getElementById('dyes');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  var done=function(r,t){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();toast(t+(r&&r.warn==='LOG'?' (Log entry not written.)':''));trLoad();};
+  var bad=function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(srvGate(m))return;if(code(m).split('|')[0]==='STALE'){staleClose(trLoad);return;}dlgErr(errText(m));};
+  var dl=document.getElementById('rdel');if(dl)dl.onclick=function(){if(DLG.busy)return;DLG.busy=true;
+    call('officeTrackDel',S.token,x.id,x.ev).then(function(r){done(r,P?'Partner project removed.':x.job+' is back to the automatic values.');},bad);};
+  yes.onclick=function(){
+    if(DLG.busy)return;
+    var y0=v('ry0'),y1=v('ry1'),am=v('ra').replace(/,/g,''),ok=function(s){return s===''||/^\d{4}$/.test(s)&&+s>=1990&&+s<=TR.now+10;};
+    if(!ok(y0)||!ok(y1)){dlgErr('Years: 4 digits, 1990 to '+(TR.now+10)+'.');return;}
+    if(y0&&y1&&+y1<+y0){dlgErr('The end year is before the start year.');return;}
+    if(P&&(!v('rc')||!v('rj'))){dlgErr('Please fill the <b>client</b> and the <b>project</b>.');return;}
+    if(am!==''&&!/^\d+(\.\d{1,2})?$/.test(am)){dlgErr('Amount: a number (up to 2 decimals).');return;}
+    var d={id:x?x.id:'',src:P?'Partner':'Own',job:x?x.job:'',partner:P?v('rp'):'',client:v('rc'),project:v('rj'),sector:v('rse'),scope:v('rs'),from:y0===''?'':+y0,to:y1===''?'':+y1,status:document.getElementById('rst').value,hide:document.getElementById('rh').checked,ev:x?x.ev:0};
+    if(TR.money){d.amount=am===''?'':+am;d.cur=document.getElementById('rcu').value;}
+    DLG.busy=true;busyBtn(yes,true,'Saving…');
+    call('officeTrackSave',S.token,d).then(function(r){done(r,'Saved.');},bad);
+  };
+}
+function trPdfDlg(){
+  var n=TR.rows.filter(function(x){return !x.hide;}).length,np=TR.rows.filter(function(x){return !x.hide&&x.src==='Partner';}).length;
+  if(!n){toast('Nothing to print yet.');return;}
+  var my=openDlg('<h3 id="dlgt">Track record PDF</h3><p class="sub">'+n+' project'+(n===1?'':'s')+' (hidden ones left out). One PDF to share.</p><div id="derr"></div>'+
+    (np?'<label class="check"><input type="checkbox" id="rpp" checked> Include partner projects (Edipro group)</label>':'')+
+    (TR.money?'<label class="check"><input type="checkbox" id="rpa"> Show amounts</label>':'')+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Make PDF</button></div>');
+  var yes=document.getElementById('dyes'),c=function(i){var e=document.getElementById(i);return !!(e&&e.checked);};
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;DLG.busy=true;
+    var w=null;if(LIVE)try{w=window.open('','_blank');}catch(e){}busyBtn(yes,true,'Making PDF…');
+    call('officeTrackPdf',S.token,{amounts:c('rpa'),partners:np?c('rpp'):false}).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();var u=cuS(r&&r.url);
+      if(!/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would download.');return;}
+      if(w)w.location.href=docDl(u);else toast('PDF made — allow pop-ups to open it.');},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(w)try{w.close();}catch(e){}if(srvGate(m))return;dlgErr(code(m)==='NOTHING'?'Nothing to print yet.':errText(m));});
+  };
+}
+
 /* ======================= AC › Invoices & receipts (AC2) ======================= */
 var AR={d:null,seq:0,tab:'inv',q:'',st:'open',cur:null};
 var AR_DT={PI:'Proforma (advance)',INV:'Invoice',DN:'Debit note'},AR_KIND={Hire:'Hire',Final:'Final account',Milestone:'Stage',Sale:'Sale',Service:'Service'};

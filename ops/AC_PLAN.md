@@ -1,3 +1,18 @@
+# START HERE (every chat)
+1. **LOCKED** below = done, tested, live. Never rebuild, re-test, re-install, re-check or ask about it again. Only the user can unlock an item ("unlock X").
+2. Do **only** the batch named in the user's prompt (section NEXT). Everything else in this file is history / reference.
+3. Tick a box only when it is done and checked; when a batch goes live, move it into LOCKED in the same commit.
+
+## LOCKED — done and live (29 Nov 2026 ~12:40 SGT)
+- Main deployment `AKfycbzuf7yk…` = **Version 75** (description "MAIN AC2 + Batch 1 + Batch 2 go-live (V75 = 58e306a)"; rollback = Version 71). TEST deployment = V75 too. Editor 16 files = repo `58e306a`.
+- `main` = merge `89e506d` (PR #19 from `ac2-invoices`). Branch `ac2-invoices` is finished — don't use it.
+- Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed.
+- Tests at lock: server 1608 / 0; pages pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
+
+## NEXT — Batch 3 (track record) on TEST V80, waiting for go-live order; then Batch 4 (cash contract, see below). Branch `b3-track` (from main `89e506d`).
+Paste prompt:
+`Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 3 only. Ask me for the Edipro partner project list first. Repo: Jamal4/coreaccess branch b3-track (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ar|pg_ac|pg_m2|pg_ch|pg_f|pg_w4g|pg_m3_r18>.js .. (one at a time). TEST install via Claude in Chrome (open each file by a real click, check the open model index before executeEdits). Ask me for any permission straight away.`
+
 # NEXT: modular build plan (user 28 Nov 23:17) — read this first
 
 ## How to build (token-saving, strict)
@@ -37,7 +52,7 @@ Then, same round — **document rules** (user 23:17):
 - [x] B1-c office screens: **PDF** (download) · **Print** (opens the PDF) · **Email** · **Cancel** on quote (new `officeQuoteCancel`, reason; refused with a live contract / Accepted), advance PI (contract view: PDF / Print / Email, new `officePiPdf`; cancel = with the contract), invoice, money receipt, challan (cancel existed). `officeDocEmail(token, what, no, {to, cc, note})` (Invoice / Receipt / PI / Challan; to blank = customer email on file; Draft invoice → Sent; 30 a day per login shared with quote emails). No office screen yet for notes / PO (nothing to add there).
 - Tests r38: server **1604 / 0** (`tools9/doc_block.js` DOC-1…3 added), pg_ar **36**, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 76, pg_m3_r18 113 (pg_w4d P28 fails on r37c too — superseded by pg_w4g).
 - [x] B1-d TEST install (29 Nov ~12:05 SGT): editor 16 files sha256 = repo `8ffc199` after save + reload, TEST deployment **Version 74** (main still V71). Live check as Director: quote CAE/Q/2026/015 view shows PDF · Print · Email to client · Cancel quote ✔ (nothing saved → no cleanup).
-- [ ] B1-e go-live on the user's order
+- [x] B1-e go-live (29 Nov ~12:40, user order): with Batch 2, see LOCKED
 
 ## Batch 2 — items + quotes + panel (one round)
 - **Item photos in quotes only**: inline thumbnail of the item's catalog photo on each quote line (quote screen + quote PDF). Nowhere else.
@@ -50,10 +65,27 @@ Then, same round — **document rules** (user 23:17):
 - [x] B2-c panel trimmed (removed): Enquiries, Tenders, Site inspections / handover, Job look-up, Fabrication / cutting / repair, Equipment inspection, Suppliers (= Supplier bills › Suppliers), Hire-in, Feed, Staff & training, Safety, NCR, Complaints, Internal audit; **Invoices + Customer receipts → one tile "Invoices & receipts"** (Receipts = its tab). Kept SOON: Jobs, Purchase orders / RFQ, Receivables & job P/L, Settings.
 - Tests r39: server **1608 / 0** (`tools9/b2_block.js` B2-1…4; CH-84 now checks the inline photos), pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g **77** (P76 thumbnails), pg_m3_r18 **116** (B2P1–3 class dialog).
 - [x] B2-d TEST install (29 Nov ~12:33 SGT): editor 16 files sha256 = repo `58e306a` after reload, TEST deployment **Version 75** (main still V71). Live check as Director: Home shows the trimmed panel ✔ (nothing saved → no cleanup). Editor tip: open a file by a **real click** and check `monaco.editor.getModels().indexOf(getEditors()[0].getModel())` before `executeEdits` (a JS click on the file list may not switch the open file).
-- [ ] B2-e go-live on the user's order
+- [x] B2-e go-live (29 Nov ~12:40, user order): main = **Version 75**, PR #19 merged, see LOCKED
 
 ## Batch 3 — project track record (one round)
 - Auto TrackRecord table when a project is secured (contract): client, project / site, scope, start / end **year** (first delivery / last return challan), status Ongoing / Completed (auto), amount optional (show / hide). Plus strategic-partner (Edipro group) projects. One PDF to share. **Ask the user for the partner's project list at the start of this batch.**
+
+### Batch 3 state (29 Nov, r40) — tick a box only when done and checked
+- [x] B3-a server: tab **TrackRecord** (auto, `oTrSetup_` on the first save: TRID, Src Own / Partner, JobNo, Partner, Client, Project, Scope, StartYear, EndYear, Status, Amount, Currency, Hide, Removed, Notes, MadeBy, UpdatedAt). Own rows = **live from contracts** (`oCtLive_` jobs, no sync code; contract / challan code untouched): start year = first posted delivery (else order date), end year = last posted return (else last delivery) once Completed; status auto = job Off-hire / Closed / Completed or a Sale with a posted delivery; scope = quote subject (else "<type> scaffolding"); amount = contract value. A TrackRecord Own row only holds typed overrides (blank = auto) + Hide; "Back to auto" = Removed. Partner rows (Edipro E&C / Edipro Services / Pro25 / Edipro group), any currency. `officeTrackList / officeTrackSave / officeTrackDel / officeTrackPdf` (see SC 1+, edit SC 2+, amounts = money logins). PDF `Track` (PDF › Track record, "CAE Track Record <date>", no doc-control code, our section + partner section, amounts / partners optional, hidden rows left out).
+- [x] B3-b screen: tile **SC › Track record** (chips All / Ours / Partner / Hidden, edit dialog with auto values as placeholders, "Partner project", "PDF to share" with Show amounts / Include partner).
+- r40b–g (live check, 29 Nov): + **Sector** column, status **Upcoming**, years up to now + 10 (user list: 2027–2030), partner list Edipro E&C / Edipro Services / **Pro25 Services** / Edipro group; foreign currency grouped in thousands (SGD 7,000,000; Tk keeps lakh); PDF column widths + one-line headings + record no. `TR-<date>` → **one page** with 14 rows.
+- Tests r40g `0710908`: server **1618 / 0** (B3-1…4c), pg_tr **11**, pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116.
+- [x] B3-c partner list (user 13:12): 13 Edipro rows in DB tab TrackRecord (TR-0001 via the screen, TR-0002…13 appended to the sheet). Readings to confirm by the user: truncated names expanded (Cape East Singapore, Multi Scaff Engineering, Wahloon Engineering, SMCC Singapore, YKK AP Singapore, Takenaka Singapore, One Raffles Place, Google / Amazon / Facebook Data Centre, Commercial office); "Exxon Mobile" → ExxonMobil; all amounts SGD. SGA end = 2025 (user 13:44).
+- [x] B3-d TEST install: editor 16 files sha256 = repo `0710908` after reload, TEST deployment **Version 80** (main still V75). Live: Track record tile + list (AG MELCO J/003 auto + 13 partner) ✔, PDF with amounts `CAE Track Record 2026-11-29.pdf` (PDF › Track record) = 1 page ✔, opened for the user. Nothing to clean up (the partner rows are real data).
+- [ ] B3-e go-live (user order): deploy main = the TEST version, then merge `b3-track` → main.
+
+## Batch 4 — cash contract without VAT (user 29 Nov 13:44) — **unlocks AC2 receipts (user's words: "allow the system to accept cash")**
+User: "aziz pipe is our first contract in cash transaction without vat. allow the system to accept cash". Aziz = job CAE/J/2026/001 (CUST-0001, quote Q/001, Awaiting order, no WO, no challan; not a contract since ac1b, so not in the track record yet).
+- Payment terms per contract/quote: **Cash** allowed (receipts AC2: method Cash for customer receipts; engine `NO_CASH_` rule + money receipt line + quote terms 4.2 "We do not accept cash" must follow the contract's terms, not a global ban).
+- **No VAT** per quote / contract (VATPct 0 → quote, PI, invoice show no VAT / Mushak-6.3 lines; VDS not applicable).
+- Aziz J/001 recorded as a contract (order kind for a cash deal without paper) → shows in Contracts + Track record.
+- Ask the user at the start: cash for every customer or only per contract? Cash receipt limit (if any)? Does "without VAT" mean VAT-exempt or VAT included in the price?
+Paste prompt: `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 4 only (AC2 receipts unlocked for cash). Repo: Jamal4/coreaccess branch b4-cash (from main after Batch 3 go-live; add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_tr|pg_ar|pg_ac|pg_m2|pg_ch|pg_f|pg_w4g|pg_m3_r18>.js .. (one at a time). TEST install via Claude in Chrome (open each file by a real click, check the open model index before executeEdits). Ask me for any permission straight away.`
 
 ## Rule
 Everything above (fixes and features) goes into the next chat(s), built cheaply as above.
@@ -81,8 +113,8 @@ Rule: tick a box only when it's done and checked. A ticked item is **never redon
   Findings fixed in r37c: money receipt said "subject to realisation" after the cheque cleared → only while Pending; `oArPdf_` wrote a 2nd "PDF" log line as the script owner → removed (makePdf logs it).
   Findings NOT in AC2 code (existing invoice spec, report to user): bank details print "[to fill in Settings]" (Settings › BankName / BankBranch / BankAccountNo / BankRoutingNo empty); invoice signature block has no name / signature (specInvoice → `ourSig_(db, '')`); the "digitally generated" line spills onto a nearly empty page 2.
 - [x] C5 test-data cleanup (28 Nov ~22:55): DB rows deleted — Customers CUST-0010, Sites SITE-0013, Locations LOC-S0014, Suppliers SUP-0004, Quotes Q/016 + QL-00033, Challans DC/001 + CL-000001, Jobs J/004, Invoices INV/001 + IL-00001, Payments MR/001, Allocations AL-00001–2, 18 Log lines; Sequences reset (Q 15, J 3, DC 0, INV 0, MR 0, CUST 9, SITE 12, SUP 3, LOC 13, QL 32, CL 0, IL 0, AL 0). Drive: job folder CAE-J-2026-004 (+ DC PDF / Doc), INV + MR PDFs and Docs → bin (7 items). Kept: DocRegister CAE-AC-F05 + its history line, empty PDF › Receipts › 2026 folder.
-- [ ] C3 CodeRabbit review (local CLI, user asked) of `7b1d4cc..HEAD` → report findings to the user first, then fix → re-test → TEST re-install if code changed. **Blocked: the CLI needs a CodeRabbit API key from the user** (browser login can't call back to the cloud box). Fallback: user runs on Pop!_OS, in the local clone of Jamal4/coreaccess: `git fetch && git checkout ac2-invoices && cr review --base-commit 7b1d4cc --plain`, then pastes the output here.
-- [ ] C6 go-live on the user's order (deploy main, then merge)
+- [x] C3 (superseded) CodeRabbit ran 28 Nov 23:20 (`cr_ac2.txt`), its findings fixed in Batch 1 (F1–F13). Old note: CodeRabbit review (local CLI, user asked) of `7b1d4cc..HEAD` → report findings to the user first, then fix → re-test → TEST re-install if code changed. **Blocked: the CLI needs a CodeRabbit API key from the user** (browser login can't call back to the cloud box). Fallback: user runs on Pop!_OS, in the local clone of Jamal4/coreaccess: `git fetch && git checkout ac2-invoices && cr review --base-commit 7b1d4cc --plain`, then pastes the output here.
+- [x] C6 go-live (29 Nov ~12:40): with Batch 1 + 2, main V75, PR #19 merged
 - [ ] Later: credit notes from the office; damage → debit note button; Receivables & job P/L screen; invoice email to client.
 
 # AC1 Supplier bills & payments (plan + state, 28 Nov 2026)
