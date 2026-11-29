@@ -44,6 +44,14 @@ Then, same round — **document rules** (user 23:17):
 - **Item codes auto-generated** by class at registration (CON- consumable, STL- steel, ALU- aluminium, RL- ringlock …; dropdown class; prefix + next no.; existing codes kept).
 - **Trim the panel**: remove overkill tiles / tabs (SOON placeholders such as Enquiries, Tenders, Site inspections / handover, Job look-up, Feed, duplicate entry points). List removals in one line, then remove.
 
+### Batch 2 state (29 Nov, r39 `58e306a`) — tick a box only when done and checked
+- [x] B2-a item photos on quote lines only: quote PDF = the item's photo (Drive preview ~220 px, else the original) at the start of each line's Description cell (grid `pics` / `picCol`, every quote type; the old "Component pictures" gallery is gone); quote view + quote form = 36 px thumbnail per line (`officeItemThumbs(token, codes)`, quote access, max 60 codes, cached 6 h per PicID). A changed item photo still marks open quote PDFs old (OST_PRINT_).
+- [x] B2-b item codes by class: New item dialog = **Class** list (RL Ringlock · CL Cuplock · TC Tube & coupler · STL Steel · ALU Aluminium · BD Board / plank · CON Consumable · SV Service · OT Other) → code = prefix + next free 4-digit no. (RL-0001; RL-STD-20 etc. kept and not counted), made inside the stock lock; nonce → a retry returns the same item (cache 6 h). Server still takes a typed code (sheet / tests).
+- [x] B2-c panel trimmed (removed): Enquiries, Tenders, Site inspections / handover, Job look-up, Fabrication / cutting / repair, Equipment inspection, Suppliers (= Supplier bills › Suppliers), Hire-in, Feed, Staff & training, Safety, NCR, Complaints, Internal audit; **Invoices + Customer receipts → one tile "Invoices & receipts"** (Receipts = its tab). Kept SOON: Jobs, Purchase orders / RFQ, Receivables & job P/L, Settings.
+- Tests r39: server **1608 / 0** (`tools9/b2_block.js` B2-1…4; CH-84 now checks the inline photos), pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g **77** (P76 thumbnails), pg_m3_r18 **116** (B2P1–3 class dialog).
+- [x] B2-d TEST install (29 Nov ~12:33 SGT): editor 16 files sha256 = repo `58e306a` after reload, TEST deployment **Version 75** (main still V71). Live check as Director: Home shows the trimmed panel ✔ (nothing saved → no cleanup). Editor tip: open a file by a **real click** and check `monaco.editor.getModels().indexOf(getEditors()[0].getModel())` before `executeEdits` (a JS click on the file list may not switch the open file).
+- [ ] B2-e go-live on the user's order
+
 ## Batch 3 — project track record (one round)
 - Auto TrackRecord table when a project is secured (contract): client, project / site, scope, start / end **year** (first delivery / last return challan), status Ongoing / Completed (auto), amount optional (show / hide). Plus strategic-partner (Edipro group) projects. One PDF to share. **Ask the user for the partner's project list at the start of this batch.**
 
