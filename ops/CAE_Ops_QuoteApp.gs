@@ -485,8 +485,9 @@ var QF4_qt0_ = quoteTotals;
 quoteTotals = function (db, quoteNo) {
   var t = QF4_qt0_(db, quoteNo), q = must(db, 'Quotes', 'QuoteNo', quoteNo);
   t.vatPct = num(q.VATPct); t.atPct = qf4Pct_(db, q, 'ATPct'); t.aitPct = qf4Pct_(db, q, 'AITPct');
-  t.at = r2(t.subtotal * t.atPct); t.ait = r2(t.subtotal * t.aitPct);
-  t.total = r2(t.subtotal + t.vat + t.at + t.ait); t.advance = r2(t.total * t.advancePct);
+  var net = t.incl ? r2(t.subtotal - t.vat) : t.subtotal; // B4: VAT included in the prices -> AT / AIT on the price net of VAT
+  t.at = r2(net * t.atPct); t.ait = r2(net * t.aitPct);
+  t.total = r2((t.incl ? t.subtotal : t.subtotal + t.vat) + t.at + t.ait); t.advance = r2(t.total * t.advancePct);
   return t;
 };
 // sheet formula: Total = Subtotal + VAT + AT + AIT (old formula while the columns are not there yet)
@@ -545,7 +546,7 @@ var QF4_spec0_ = PDF_SPECS.Quote;
 PDF_SPECS.Quote = function (db, quoteNo) {
   var sp = QF4_spec0_(db, quoteNo), t = quoteTotals(db, quoteNo), b = sp.blocks;
   var s = b.filter(function (x) { return x.t === 'sums'; })[0];
-  if (s && s.rows.length >= 3) s.rows = [s.rows[0], s.rows[1], ['Total incl. VAT', tk(r2(t.subtotal + t.vat))], ['AT @ ' + pctTxt(t.atPct), tk(t.at)], ['AIT @ ' + pctTxt(t.aitPct), tk(t.ait)], ['Total payable (BDT)', tk(t.total), true]];
+  if (s && s.rows.length >= 3) s.rows = [s.rows[0], s.rows[1], [num(t.vatPct) || t.incl ? 'Total incl. VAT' : 'Total', tk(t.incl ? t.subtotal : r2(t.subtotal + t.vat))] /* B4: VAT included / none */, ['AT @ ' + pctTxt(t.atPct), tk(t.at)], ['AIT @ ' + pctTxt(t.aitPct), tk(t.ait)], ['Total payable (BDT)', tk(t.total), true]];
   var at = -1;
   b.forEach(function (x, i) {
     if (x.t !== 'p') return;
@@ -553,7 +554,9 @@ PDF_SPECS.Quote = function (db, quoteNo) {
     var h = Array.isArray(x.text) && x.text[0] ? x.text[0][0] : '';
     if (h === 'Amount in words:  ' || (h === 'Advance with order:  ' && at >= 0)) at = i;
   });
-  if (at >= 0) b.splice(at + 1, 0, { t: 'p', text: QF4_NOTE_, size: 8.5, italic: true, color: 'grey', after: 6 });
+  var nt = t.incl ? QF4_NOTE_.replace('VAT, AT (advance tax) and AIT (advance income tax) are each charged at the rate shown on the subtotal', 'VAT is included in the prices. AT (advance tax) and AIT (advance income tax) are each charged at the rate shown on the price net of VAT')
+    : num(t.vatPct) ? QF4_NOTE_ : QF4_NOTE_.replace('VAT, AT (advance tax) and AIT (advance income tax) are each', 'No VAT is charged. AT (advance tax) and AIT (advance income tax) are each');
+  if (at >= 0) b.splice(at + 1, 0, { t: 'p', text: nt, size: 8.5, italic: true, color: 'grey', after: 6 });
   return sp;
 };
 var QF4_pi0_ = PDF_SPECS.PI;
@@ -711,7 +714,7 @@ function qf3Draft_(db, no) {
   var ps = qf3Signers_(db), def = qf3DefSigner_(db, q, m), sigs = { CO: qf3Sig_(db) }, froms = { CO: qf3From_(m).label };
   ps.forEach(function (p) { sigs[p.id] = qf3Sig_(db, p); froms[p.id] = qf3From_(m, p).label; });
   if (url) { try { nm = m.name(url); } catch (e) { nm = ''; } }
-  var tax = 'VAT ' + pctTxt(t.vatPct) + (t.at ? ', AT ' + pctTxt(t.atPct) : '') + (t.ait ? ', AIT ' + pctTxt(t.aitPct) : '');
+  var tax = (t.incl ? 'VAT ' + pctTxt(t.vatPct) + ' included' : num(t.vatPct) ? 'VAT ' + pctTxt(t.vatPct) : 'no VAT') + (t.at ? ', AT ' + pctTxt(t.atPct) : '') + (t.ait ? ', AIT ' + pctTxt(t.aitPct) : '');
   return {
     quoteNo: no, status: q.Status, to: qf3List_(c.Email).join(', '), cc: '', subject: 'Quotation ' + ref + (proj ? ' — ' + proj : ''),
     body: 'Dear ' + (who || 'Sir / Madam') + ',\n\nPlease find attached our quotation ' + ref + (proj ? ' for ' + proj : '') + '.\nTotal payable: Tk ' + tk(t.total) + ' (including ' + tax + ').\n\n' +

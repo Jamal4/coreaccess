@@ -132,7 +132,7 @@ function assignIdsSafe_(db, dl) {
       if (!blank(r[idc])) return;
       if (!h.some(function (k) { return k !== idc && !calc[k] && !blank(r[k]); })) return;
       if (timeUp_(dl)) { left++; return; }
-      if (t === 'Payments' && payMethodsFor_(r.Direction).indexOf(r.Method) < 0) throw new Error('Payments row ' + r._r + ': method must be ' + payMethodsFor_(r.Direction).join(' / ') + (r.Direction === 'Out' ? '' : ' (no cash)'));
+      if (t === 'Payments' && payMethodsFor_(r.Direction).indexOf(r.Method) < 0) throw new Error('Payments row ' + r._r + ': method must be ' + payMethodsFor_(r.Direction).join(' / ') + (r.Direction === 'Out' ? '' : ''));
       var ser = typeof cfg[1] === 'function' ? cfg[1](r) : cfg[1], p = {};
       p[idc] = nextId(db, ser, cfg[2] && !blank(r[cfg[2]]) ? r[cfg[2]] : today());
       var d = defaults_(db, t, r); for (var k in d) p[k] = d[k];

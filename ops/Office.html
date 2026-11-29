@@ -1019,7 +1019,7 @@ function cuSiteDlg(c,s){
 /* ======================= SC › contracts PO / WO (M2) ======================= */
 /* a contract = the job made from a Sent quote; money (values, advance, deposit, rates) only for money logins */
 var CT={rows:[],free:[],staff:[],can:false,money:false,loaded:false,q:'',f:'open',seq:0,nseq:0,c:null};
-var CT_KINDS=['PO','WO','LOI'],CT_KN={PO:'Purchase order (PO)',WO:'Work order (WO)',LOI:'Letter of intent (LOI)'};
+var CT_KINDS=['PO','WO','LOI','Verbal'],CT_KN={PO:'Purchase order (PO)',WO:'Work order (WO)',LOI:'Letter of intent (LOI)',Verbal:'Verbal / cash deal (no paper)'};
 function ctNum(x){return typeof x==='number'&&isFinite(x)?x:null;}
 function ctKind(k){return CT_KINDS.indexOf(k)>=0?k:'WO';}
 function ctJs(s){return 'js-'+({'Awaiting order':'Awaiting','Mobilising':'Mobilising','On hire':'Onhire','Off-hire':'Offhire','Closed':'Closed','Cancelled':'Closed'}[s]||'Awaiting');}
@@ -1029,7 +1029,7 @@ function ctR2(n){return Math.round(n*100)/100;}
 function ctToday(){if(CT.today)return CT.today;var d=new Date();return d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
 function nct(r){r=r||{};return {job:cuS(r.job),quote:cuS(r.quote),custId:cuS(r.custId),cust:cuS(r.cust),project:cuS(r.project),type:cuS(r.type),kind:ctKind(r.kind),no:cuS(r.no),date:isDay(r.date)?r.date:'',
   pm:cuS(r.pm),status:cuS(r.status)||'Awaiting order',fab:+r.fab||0,value:ctNum(r.value),adv:ctNum(r.adv),paid:ctNum(r.paid)||0,pi:ctNum(r.pi)};}
-function nctFree(r){r=r||{};return {no:cuS(r.no),st:cuS(r.st)||'Draft',cust:cuS(r.cust),project:cuS(r.project),type:cuS(r.type),total:ctNum(r.total),advPct:ctNum(r.advPct),qv:typeof r.qv==='number'?r.qv:0};}
+function nctFree(r){r=r||{};return {no:cuS(r.no),st:cuS(r.st)||'Draft',cust:cuS(r.cust),project:cuS(r.project),type:cuS(r.type),total:ctNum(r.total),advPct:ctNum(r.advPct),qv:typeof r.qv==='number'?r.qv:0,vat:b4Vat(r.vat),cash:r.cash===true};}
 function nctStaff(s){s=s||{};return {id:cuS(s.id),name:cuS(s.name)};}
 function nctFull(r){
   r=r||{};var o=nct(r),L=r.lists||{},sd=r.sd||{};
@@ -1039,7 +1039,7 @@ function nctFull(r){
   o.lists={status:cuArr(L.status).map(cuS).filter(Boolean),sd:cuArr(L.sd).map(cuS).filter(Boolean)};o.staff=cuArr(r.staff).map(nctStaff).filter(function(s){return s.id;});
   o.advPct=ctNum(r.advPct);o.set=ctNum(r.set)||0;o.ch=Array.isArray(r.ch)?chNorm({rows:r.ch}).rows:null;
   o.pi=r.pi&&typeof r.pi==='object'&&r.pi.no?{no:cuS(r.pi.no),status:cuS(r.pi.status)||'Draft',amount:ctNum(r.pi.amount)}:null;
-  o.sd={amount:ctNum(sd.amount)||0,cheque:cuS(sd.cheque),status:cuS(sd.status)||'None'};
+  o.sd={amount:ctNum(sd.amount)||0,cheque:cuS(sd.cheque),status:cuS(sd.status)||'None'};o.vat=b4Vat(r.vat);o.cash=r.cash===true;
   return o;
 }
 function viewContracts(){
@@ -1124,7 +1124,7 @@ function ctDraw(){
   if(c.closed)h+='<div class="lockn">'+ic('lock')+'<div>'+(c.status==='Cancelled'?'Cancelled':'Closed')+' contract — read only.</div></div>';
   h+='<div class="qgrid"><div class="box"><h4>Client order</h4>'+cuKv([['Kind',CT_KN[c.kind]],['Number',c.no?esc(c.no):'<span class="tag chg">not given yet</span>'],['Date',fmtDay(c.date)],['Project manager',esc(c.pmName)||'—'],['From quote',c.quote?esc(c.quote)+(c.qStatus?' ('+esc(c.qStatus)+', locked)':' (locked)'):'—']])+'</div>';
   if(M){
-    h+='<div class="box"><h4>Value &amp; advance</h4>'+cuKv([['Contract value',ctTk(c.value)+' <small class="tag">incl. VAT, = quote total</small>'],['Advance',(pct==null?'—':pct+' %')+' = '+ctTk(adv)],['Advance PI',c.pi?esc(c.pi.no)+' · '+esc(c.pi.status):'not made yet'],
+    h+='<div class="box"><h4>Value &amp; advance</h4>'+cuKv([['Contract value',ctTk(c.value)+' <small class="tag">'+(c.vat==='none'?'no VAT':'incl. VAT')+', = quote total</small>'],['VAT · payment',esc(b4VatTxt(c.vat))+' · '+(c.cash?'cash accepted':'no cash in the terms')],['Advance',(pct==null?'—':pct+' %')+' = '+ctTk(adv)],['Advance PI',c.pi?esc(c.pi.no)+' · '+esc(c.pi.status):'not made yet'],
       ['Paid',ctTk(c.paid)],['Left to pay',left==null?'—':left>0?'<span style="color:var(--amber)">'+ctTk(left)+'</span>':'nothing'],['Set off on invoices',ctTk(c.set)]])+
       '<div class="bar2"><i style="width:'+(base?Math.min(100,c.paid/base*100):0)+'%"></i></div><small class="tag">advance paid '+(base?Math.round(Math.min(100,c.paid/base*100)):0)+' %</small></div>'+
       '<div class="box"><h4>Security deposit</h4>'+(c.sd.status==='None'?'<div class="tag">None</div>':cuKv([['Amount',ctTk(c.sd.amount)],['Cheque no.',esc(c.sd.cheque)],['Status',esc(c.sd.status)]]))+'</div>';
@@ -1162,6 +1162,11 @@ function ctDraw(){
 function ctSeg(id,opts,v){return '<span class="seg t-teal" id="'+id+'" role="radiogroup" aria-label="Order kind">'+opts.map(function(o){return '<button type="button" role="radio" data-v="'+o+'" aria-checked="'+(o===v)+'"'+(o===v?' class="on"':'')+'>'+o+'</button>';}).join('')+'</span>';}
 function ctSegOn(id,cb){document.getElementById(id).onclick=function(e){var b=e.target.closest?e.target.closest('button[data-v]'):null;if(!b||DLG.busy)return;
   [].forEach.call(this.children,function(x){var on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-checked',on);});cb(b.getAttribute('data-v'));};}
+/* B4 (29 Nov): VAT per quote / contract + cash accepted (printed terms) */
+var B4_VAT=[['add','+ VAT on top'],['incl','VAT included in prices'],['none','No VAT']];
+function b4Vat(v){return v==='incl'||v==='none'?v:'add';}
+function b4VatTxt(v){return {add:'+ VAT',incl:'VAT included',none:'No VAT'}[b4Vat(v)];}
+function b4Fields(pv,pc,vat,cash){return '<div class="f2">'+ctSel(pv,'VAT',B4_VAT,b4Vat(vat))+'<label class="fld"><span>Cash</span><label style="display:flex;gap:8px;align-items:center;padding:10px 0"><input type="checkbox" id="'+pc+'"'+(cash?' checked':'')+'> Cash accepted (printed terms)</label></label></div>';}
 function ctSel(id,lab,opts,v){return '<label class="fld"><span>'+lab+'</span><select class="inp np" id="'+id+'">'+opts.map(function(o){return '<option value="'+esc(o[0])+'"'+(o[0]===v?' selected':'')+'>'+esc(o[1])+'</option>';}).join('')+'</select></label>';}
 function ctPmOpts(staff,v){var o=[['','—']].concat(staff.map(function(s){return [s.id,s.name];}));if(v&&!staff.some(function(s){return s.id===v;}))o.push([v,v]);return o;}
 /* new contract: the list of Sent quotes is read fresh (another user may have made one meanwhile) */
@@ -1181,11 +1186,11 @@ function ctDlg(pre){
     (F.length?'<span class="lbl">Quote</span><div class="inwrap" style="margin-bottom:6px">'+ic('search')+'<input class="inp sm" id="tqs" type="search" placeholder="Search quote no., customer or project" autocomplete="off" aria-label="Search quotes"></div><div class="qpick" id="tqp" role="radiogroup" aria-label="Quote">'+F.map(function(q){return '<button type="button" role="radio" class="qpk'+(q.no===pick?' on':'')+'" aria-checked="'+(q.no===pick)+'" data-q="'+esc(q.no)+'" data-s="'+esc((q.no+' '+q.cust+' '+q.project+' '+q.type+' '+q.st).toLowerCase())+'"><b>'+esc(q.no)+'</b> · '+esc(q.type)+' · '+esc(q.st)+'<small>'+esc([q.cust,q.project].filter(Boolean).join(' · '))+(M?' · '+ctTk(q.total):'')+'</small></button>';}).join('')+'</div>':
       '<div class="empty">Every quote already has a contract.'+(pre?' ('+esc(pre)+' already has a contract or is cancelled.)':'')+'</div>')+
     '<span class="lbl">Client order</span><div style="margin-bottom:14px">'+ctSeg('tk',CT_KINDS,kind)+'</div><div class="f2">'+cuFld('tn','PO / WO no. (can be added later)','',{m:60})+cuFld('td','Order date',ctToday(),{t:'date'})+'</div>'+
-    '<div class="f2">'+(M?'<label class="fld"><span>Advance %</span><input class="inp np" id="ta" type="number" min="0" max="100" step="0.01" inputmode="decimal" autocomplete="off"><small id="tah"></small></label>':'')+ctSel('tp','Project manager',ctPmOpts(CT.staff,''),'')+'</div>'+
+    '<div class="f2">'+(M?'<label class="fld"><span>Advance %</span><input class="inp np" id="ta" type="number" min="0" max="100" step="0.01" inputmode="decimal" autocomplete="off"><small id="tah"></small></label>':'')+ctSel('tp','Project manager',ctPmOpts(CT.staff,''),'')+'</div>'+(M?b4Fields('tvt','tcs','add',false):'')+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes"'+(F.length?'':' disabled')+'>Make contract</button></div>');
   var yes=document.getElementById('dyes'),v=function(i){return document.getElementById(i).value.trim();},Q=function(){return F.filter(function(x){return x.no===pick;})[0]||null;};
   var hint=function(){var h=document.getElementById('tah'),q=Q();if(!h)return;var p=+v('ta');h.textContent=q&&q.total!=null&&v('ta')!==''&&p>=0&&p<=100?'= '+ctTk(ctR2(q.total*p/100))+' of '+ctTk(q.total)+(q.advPct!=null?' (quote: '+ctR2(q.advPct*100)+' %)':''):'';};
-  var setPct=function(){var a=document.getElementById('ta'),q=Q();if(a){a.value=q&&q.advPct!=null?ctR2(q.advPct*100):50;hint();}};
+  var setPct=function(){var a=document.getElementById('ta'),q=Q();if(a){a.value=q&&q.advPct!=null?ctR2(q.advPct*100):50;hint();}var tv=document.getElementById('tvt'),tc=document.getElementById('tcs');if(tv&&q){tv.value=q.vat;tc.checked=q.cash;}};
   ctSegOn('tk',function(x){kind=x;});
   var qs=document.getElementById('tqs');if(qs){qs.oninput=function(){var t=qs.value.trim().toLowerCase();[].forEach.call(document.getElementById('tqp').children,function(x){x.style.display=!t||x.getAttribute('data-s').indexOf(t)>=0?'':'none';});};setTimeout(function(){if(DLG.seq===my&&!pick)qs.focus();},30);}
   var qp=document.getElementById('tqp');if(qp)qp.onclick=function(e){var b=e.target.closest?e.target.closest('.qpk'):null;if(!b||DLG.busy)return;pick=b.getAttribute('data-q');
@@ -1197,7 +1202,7 @@ function ctDlg(pre){
     if(!pick){dlgErr('Please pick the quote.');return;}
     var dd=v('td');if(dd&&!isDay(dd)){dlgErr('Please check the order date.');return;}
     var d={quote:pick,qv:(F.filter(function(q){return q.no===pick;})[0]||{}).qv,kind:kind,no:v('tn'),date:dd,pm:document.getElementById('tp').value};
-    if(M){var p=v('ta');if(p===''||!(+p>=0&&+p<=100)){dlgErr('Advance %: a number from 0 to 100.');return;}d.adv=ctR2(+p);}
+    if(M){var p=v('ta');if(p===''||!(+p>=0&&+p<=100)){dlgErr('Advance %: a number from 0 to 100.');return;}d.adv=ctR2(+p);d.vat=document.getElementById('tvt').value;d.cash=document.getElementById('tcs').checked;}
     DLG.busy=true;busyBtn(yes,true,'Making…');dlgErr('');
     call('officeContractMake',S.token,d).then(function(r){
       if(my!==DLG.seq)return;DLG.busy=false;closeDlg();
@@ -1210,11 +1215,13 @@ function ctDlg(pre){
       if(k[0]==='STALE'){closeDlg();ctNew(pre);toast('Quote '+pick+' was changed meanwhile — reloaded. Please check it again.');return;}
       if(k[0]==='QSTATE'){dlgErr('Quote '+esc(pick)+' is <b>'+esc(k[1]||'Cancelled')+'</b> now — it can\'t take an order. Nothing saved.');return;}
       if(k[0]==='NOTOTAL'){dlgErr('Quote '+esc(pick)+' has no total yet (no selected lines?). Nothing saved.');return;}
+      if(k[0]==='VATLOCK'){dlgErr(b4LockTxt(k[1]));return;}
       if(k[0]==='NOTFOUND'){closeDlg();viewContracts();toast('That quote no longer exists.');return;}
       dlgErr(errText(m));
     });
   };
 }
+function b4LockTxt(w){return (w==='PI'?'An advance PI':'An invoice')+' is already made on this contract — the VAT choice can\'t change now. Nothing saved.';}
 function ctCancelDlg(c){
   var my=openDlg('<h3 id="dlgt">Cancel contract '+esc(c.job)+'?</h3><p class="sub">The contract becomes <b>Cancelled</b> (read only, kept in the list). Its unpaid advance PI is cancelled and quote '+esc(c.quote||'')+' goes back to <b>Sent</b>, so it can take an order again. Not possible while a challan of this job is posted, an invoice is open or advance money came in.</p><div id="derr"></div><label class="fld"><span>Reason</span><textarea class="inp np" id="tcr" placeholder="e.g. client cancelled the PO" style="height:auto;min-height:70px;padding-top:10px"></textarea></label>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel contract</button></div>');
@@ -1237,7 +1244,7 @@ function ctEditDlg(c){
     '<div class="f2">'+cuFld('tn','PO / WO no.',c.no,{m:60})+cuFld('td','Order date',c.date,{t:'date'})+'</div>'+
     '<div class="f2">'+ctSel('tp','Project manager',ctPmOpts(c.staff,c.pm),c.pm)+ctSel('ts','Status',st.map(function(s){return [s,s];}),c.status)+'</div>'+
     (M?'<div class="f2"><label class="fld"><span>Advance %</span><input class="inp np" id="ta" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="'+(c.advPct==null?'':ctR2(c.advPct*100))+'"'+(c.pi?' readonly':'')+' autocomplete="off">'+(c.pi?'<small>Advance PI '+esc(c.pi.no)+' is made — change the PI instead.</small>':'')+'</label>'+
-      cuFld('tsa','Security deposit (Tk)',c.sd.amount||'',{im:'decimal',m:14})+'</div><div class="f2">'+cuFld('tsc','Deposit cheque no.',c.sd.cheque,{m:40})+ctSel('tss','Deposit status',sd.map(function(s){return [s,s];}),c.sd.status)+'</div>':'')+
+      cuFld('tsa','Security deposit (Tk)',c.sd.amount||'',{im:'decimal',m:14})+'</div><div class="f2">'+cuFld('tsc','Deposit cheque no.',c.sd.cheque,{m:40})+ctSel('tss','Deposit status',sd.map(function(s){return [s,s];}),c.sd.status)+'</div>'+b4Fields('tvt','tcs',c.vat,c.cash):'')+
     '<label class="fld"><span>Notes</span><textarea class="inp np" id="to" maxlength="500">'+esc(c.notes)+'</textarea></label>'+
     '<div class="note">'+ic('alert')+'<span>Changing the PO / WO no. marks the PDFs of this job\'s open (Draft) invoices / challans / notes as old — they print that number.</span></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Save changes</button></div>');
@@ -1253,7 +1260,7 @@ function ctEditDlg(c){
       var sa=v('tsa').replace(/,/g,''),ss=document.getElementById('tss').value;
       if(sa!==''&&!(/^\d+(\.\d{1,2})?$/.test(sa))){dlgErr('Security deposit: an amount in Tk (up to 2 decimals).');return;}
       if(ss!=='None'&&!(+sa>0)){dlgErr('Deposit status "'+esc(ss)+'" needs an amount.');return;}
-      d.sdAmount=sa===''?'':+sa;d.sdCheque=v('tsc');d.sdStatus=ss;
+      d.sdAmount=sa===''?'':+sa;d.sdCheque=v('tsc');d.sdStatus=ss;d.vat=document.getElementById('tvt').value;d.cash=document.getElementById('tcs').checked;
     }
     DLG.busy=true;busyBtn(yes,true,'Saving…');dlgErr('');
     call('officeContractSave',S.token,d).then(function(r){
@@ -1265,6 +1272,7 @@ function ctEditDlg(c){
       if(k==='STALE'){staleClose(function(){viewContract(c.job);});return;}
       if(k==='CLOSED'){closeDlg();viewContract(c.job);toast('This contract is closed now — nothing saved.');return;}
       if(k==='PIMADE'){dlgErr('An advance PI is already made — the advance % can\'t change now. Nothing saved.');return;}
+      if(k==='VATLOCK'){dlgErr(b4LockTxt(code(m).split('|')[1]));return;}
       if(k==='NOTFOUND'){closeDlg();viewContracts();toast('This contract no longer exists.');return;}
       dlgErr(errText(m));
     });
@@ -1971,7 +1979,7 @@ function trPdfDlg(){
 var AR={d:null,seq:0,tab:'inv',q:'',st:'open',cur:null};
 var AR_DT={PI:'Proforma (advance)',INV:'Invoice',DN:'Debit note'},AR_KIND={Hire:'Hire',Final:'Final account',Milestone:'Stage',Sale:'Sale',Service:'Service'};
 function arNorm(r){r=chObj(r);var o={},c=chObj(r.can);o.can={make:c.make===true,head:c.head===true};o.today=isDay(r.today)?r.today:'';var dy=function(v){return isDay(v)?v:'';};
-  o.invs=cuArr(r.invs).map(function(i){i=chObj(i);return {no:cuS(i.no),kind:cuS(i.kind),d:dy(i.d),due:dy(i.due),cust:cuS(i.cust),job:cuS(i.job),quote:cuS(i.quote),from:dy(i.from),to:dy(i.to),sub:chN(i.sub),vat:chN(i.vat),tot:chN(i.tot),adv:chN(i.adv),amt:chN(i.amt),paid:chN(i.paid),bal:chN(i.bal),
+  o.invs=cuArr(r.invs).map(function(i){i=chObj(i);return {no:cuS(i.no),kind:cuS(i.kind),d:dy(i.d),due:dy(i.due),cust:cuS(i.cust),job:cuS(i.job),quote:cuS(i.quote),from:dy(i.from),to:dy(i.to),sub:chN(i.sub),vat:chN(i.vat),vatPct:chN(i.vatPct),incl:i.incl===true,tot:chN(i.tot),adv:chN(i.adv),amt:chN(i.amt),paid:chN(i.paid),bal:chN(i.bal),
     st:cuS(i.st)||'Draft',m63:cuS(i.m63),pdf:i.pdf===true,by:cuS(i.by),reason:cuS(i.reason),ev:typeof i.ev==='number'?i.ev:null};}).filter(function(i){return i.no;});
   var al=function(a){return cuArr(a).map(function(x){x=chObj(x);return {type:cuS(x.type),no:cuS(x.no),amt:chN(x.amt)};}).filter(function(x){return x.no;});};
   o.rcs=cuArr(r.rcs).map(function(p){p=chObj(p);return {id:cuS(p.id),d:dy(p.d),cust:cuS(p.cust),method:cuS(p.method),ref:cuS(p.ref),bank:cuS(p.bank),amt:chN(p.amt),vds:chN(p.vds),m66:p.m66===true,st:cuS(p.st),notes:cuS(p.notes),by:cuS(p.by),reason:cuS(p.reason),free:chN(p.free),pdf:p.pdf===true,al:al(p.al),was:al(p.was)};}).filter(function(p){return p.id;});
@@ -1980,7 +1988,7 @@ function arNorm(r){r=chObj(r);var o={},c=chObj(r.can);o.can={make:c.make===true,
   o.custs=cuArr(r.custs).map(function(c){c=chObj(c);return {id:cuS(c.id),name:cuS(c.name)||cuS(c.id),phone:cuS(c.phone),owed:chN(c.owed),adv:chN(c.adv),onacc:chN(c.onacc),off:c.off===true};}).filter(function(c){return c.id;});
   o.jobs=cuArr(r.jobs).map(function(j){j=chObj(j);return {no:cuS(j.no),quote:cuS(j.quote),cust:cuS(j.cust),name:cuS(j.name),type:cuS(j.type),basis:cuS(j.basis),st:cuS(j.st),hire:j.hire===true,quoteInv:j.quoteInv===true,
     stages:cuArr(j.stages).map(function(s){s=chObj(s);return {n:chN(s.n),name:cuS(s.name),pct:chN(s.pct),amt:chN(s.amt),st:cuS(s.st),inv:cuS(s.inv)};})};}).filter(function(j){return j.no;});
-  o.methods=cuArr(r.methods).map(cuS).filter(Boolean);if(!o.methods.length)o.methods=['Bank transfer','Cheque','Pay order'];
+  o.methods=cuArr(r.methods).map(cuS).filter(Boolean);if(!o.methods.length)o.methods=['Bank transfer','Cheque','Pay order','Cash'];
   return o;}
 function arCus(id){var a=AR.d?AR.d.custs:[];for(var i=0;i<a.length;i++)if(a[i].id===id)return a[i];return {id:id,name:id,owed:0,adv:0,onacc:0};}
 function arInv(no){var a=AR.d?AR.d.invs:[];for(var i=0;i<a.length;i++)if(a[i].no===no)return a[i];return null;}
@@ -2100,7 +2108,7 @@ function arInvView(no){
     if(D.can.make&&!cx&&i.bal>0.005)h+='<button type="button" class="btn btn-primary btn-sm" id="air">'+ic('cash')+'Record receipt</button>';
     if(D.can.head&&!cx&&i.paid<=0.005)h+='<button type="button" class="btn btn-danger btn-sm" id="aic">'+ic('ban')+'Cancel invoice</button>';
     h+='</div></div><div class="qgrid"><div class="box"><h4>Invoice</h4>'+chKv([['Date',fmtDay(i.d)],['Due',cx?'—':fmtDay(i.due)],['Job',esc(i.job||'—')],['Quotation',esc(i.quote||'—')],['Period',arPer(i)],['Mushak-6.3 no.',esc(i.m63||'—')],['Made by',esc(i.by)]])+'</div>'+
-      '<div class="box"><h4>Money</h4>'+chKv([['Subtotal','Tk '+tk(i.sub)],['VAT','Tk '+tk(i.vat)],['Total','<b>Tk '+tk(i.tot)+'</b>'],i.adv?['Advance set off','(Tk '+tk(i.adv)+')']:['',''],['Amount due','Tk '+tk(i.amt)],['Received','Tk '+tk(i.paid)],['Still owed',cx?'—':'<b style="color:var(--orange)">Tk '+tk(i.bal)+'</b>']])+'</div></div>';
+      '<div class="box"><h4>Money</h4>'+chKv([[i.incl?'Price incl. VAT':'Subtotal','Tk '+tk(i.sub)],[i.incl?'of which VAT':'VAT',i.vatPct||i.incl?'Tk '+tk(i.vat):'none (no VAT)'],['Total','<b>Tk '+tk(i.tot)+'</b>'],i.adv?['Advance set off','(Tk '+tk(i.adv)+')']:['',''],['Amount due','Tk '+tk(i.amt)],['Received','Tk '+tk(i.paid)],['Still owed',cx?'—':'<b style="color:var(--orange)">Tk '+tk(i.bal)+'</b>']])+'</div></div>';
     if(cx)h+='<div class="msg warn">'+ic('alert')+'<div>Cancelled'+(i.reason?' — '+esc(i.reason):'')+'. Not owed; the number is kept'+(i.kind==='Milestone'?'; its stages can be invoiced again':i.kind==='Hire'||i.kind==='Final'?'; its period is billed again by the next hire invoice':'')+'.</div></div>';
     h+='<div class="box" style="margin-bottom:12px"><h4>Lines</h4><div class="tblw"><table class="ltab"><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>'+ls.map(function(l){return '<tr><td>'+esc(l.desc)+'</td><td class="r">'+stQ(l.qty)+' '+esc(l.unit)+(l.months!==''?' × '+stQ(l.months)+' mo':'')+'</td><td class="r">'+tk(l.rate)+'</td><td class="r">'+tk(l.amt)+'</td></tr>';}).join('')+'</tbody></table></div></div>';
     if(al.length)h+='<div class="box"><h4>Receipts on it</h4><div class="tblw"><table class="ltab"><tbody>'+al.map(function(a){return '<tr class="go" data-r="'+esc(a.pay)+'"><td><span class="qno">'+esc(a.pay)+'</span><small>'+fmtDay(a.d)+(a.st==='Pending'?' · cheque pending':'')+'</small></td><td class="r">'+tk(a.amt)+'</td></tr>';}).join('')+'</tbody></table></div></div>';
@@ -2178,7 +2186,7 @@ function arMake(job0){
 function arRc(cust0,doc0){
   var D=AR.d;if(!D){arLoad(function(){arRc(cust0,doc0);});return;}var nonce=acNonce();AR.seq++;
   var co=[{v:'',t:'— pick the customer —'}].concat(D.custs.filter(function(c){return !c.off||c.id===cust0;}).map(function(c){return {v:c.id,t:c.name+' · '+c.id+(c.owed>0.005?' · owes '+tk(c.owed):'')};}));
-  var h='<div class="qhead"><div><h2>Record a receipt</h2><div class="sub">Bank transfer, cheque or pay order (no cash). A money receipt no. is given on save; the PDF is made from the receipt.</div></div></div><div id="arm"></div><div class="box" style="margin-bottom:12px">'+
+  var h='<div class="qhead"><div><h2>Record a receipt</h2><div class="sub">Cash, bank transfer, cheque or pay order. A money receipt no. is given on save; the PDF is made from the receipt.</div></div></div><div id="arm"></div><div class="box" style="margin-bottom:12px">'+
     '<div class="f2">'+chFld('arcf','Find customer','','name or ID','search')+chSel('arcu','Customer',co,cust0)+'</div>'+
     '<div class="ch-f3">'+chFld('ard','Date received',D.today,'','date')+chSel('arme','Method',D.methods.map(function(m){return {v:m,t:m};}),'Bank transfer')+chFld('ara2','Amount received','','Tk','text')+'</div>'+
     '<div class="f2">'+chFld('arr2','Ref / cheque no.','','e.g. TT-2211 or CHQ-102345','text','optional')+chFld('arbk','Bank','','e.g. City Bank, Gulshan','text','optional')+'</div>'+
@@ -2197,14 +2205,14 @@ function arRc(cust0,doc0){
       return '<tr><td><input type="checkbox" class="arck" data-k="'+esc(k)+'"'+(on?' checked':'')+' aria-label="Apply to '+esc(o.no)+'"></td><td><span class="qno">'+esc(o.no)+'</span><small>'+esc(AR_DT[o.type])+(o.txt?' · '+esc(o.txt):'')+'</small></td><td>'+fmtDay(o.d)+'</td><td class="r">'+tk(o.bal)+'</td><td class="r"><input class="inp np arba" data-k="'+esc(k)+'" data-b="'+o.bal+'" style="width:120px;text-align:right" value="'+(on?num(o.bal):'')+'"'+(on?'':' disabled')+' aria-label="Amount for '+esc(o.no)+'"></td></tr>';}).join('')+'</tbody></table></div>';
     [].forEach.call(w.querySelectorAll('.arck'),function(c){c.onchange=function(){var i=w.querySelector('.arba[data-k="'+c.getAttribute('data-k')+'"]');i.disabled=!c.checked;i.value=c.checked?num(+i.getAttribute('data-b')):'';tot();};});
     [].forEach.call(w.querySelectorAll('.arba'),function(i){i.oninput=tot;});tot();};
-  var meth=function(){var m=g('arme');document.getElementById('arr2').parentNode.querySelector('small').textContent=m==='Bank transfer'?'optional':'needed';};
+  var meth=function(){var m=g('arme');document.getElementById('arr2').parentNode.querySelector('small').textContent=m==='Cheque'||m==='Pay order'?'needed':'optional';};
   document.getElementById('arcu').onchange=function(){sel=null;docs();};acFind('arcf','arcu',co);document.getElementById('arme').onchange=meth;
   document.getElementById('ara2').oninput=function(){typed=this.value.trim()!=='';tot();};document.getElementById('arv').oninput=tot;document.getElementById('ar66').onchange=tot;meth();docs();
   document.getElementById('arx2').onclick=function(){if(doc0&&doc0.indexOf('INV|')===0)arInvView(doc0.slice(4));else if(cust0)arCusView(cust0);else viewAr('rc',true);};
   var btn=document.getElementById('arsv');btn.onclick=function(){chMsg('arm','');var cu=g('arcu'),me=g('arme'),a=acNum(g('ara2')),v=g('arv')===''?0:acNum(g('arv'));
     [].forEach.call(document.querySelectorAll('.arba'),function(i){i.classList.remove('bad');});
     if(!cu)return chMsg('arm','Pick the customer.');if(!isDay(g('ard'))||g('ard')>D.today)return chMsg('arm','Date: today or earlier.');
-    if(me!=='Bank transfer'&&!g('arr2'))return chMsg('arm','Enter the '+(me==='Cheque'?'cheque':'pay order')+' no.');
+    if((me==='Cheque'||me==='Pay order')&&!g('arr2'))return chMsg('arm','Enter the '+(me==='Cheque'?'cheque':'pay order')+' no.');
     if(!acMoneyOk(a))return chMsg('arm','Amount: a number above 0 (2 decimals at most).');if(!acMoneyOk(v,true))return chMsg('arm','VDS: 0 or more (2 decimals at most).');
     var ps=picks(),c=cap(),t=0;for(var i=0;i<ps.length;i++){var b=+ps[i].el.getAttribute('data-b');if(!acMoneyOk(ps[i].amt)||ps[i].amt>b+0.005){ps[i].el.classList.add('bad');return chMsg('arm',esc(ps[i].no)+': apply above 0 and at most Tk '+tk(b)+'.');}t+=ps[i].amt;}
     if(t>c+0.005)return chMsg('arm','Applied Tk '+tk(t)+' is more than received'+(v&&!document.getElementById('ar66').checked?' (VDS counts only with Mushak-6.6)':'')+' — Tk '+tk(c)+'.');
@@ -3189,7 +3197,7 @@ function nqfull(r){
   b.lines=(Array.isArray(r.lines)?r.lines:[]).map(function(l,i){l=l||{};return {n:+l.n||i+1,desc:String(l.desc||''),size:String(l.size||''),unit:String(l.unit||''),qty:num0(l.qty),
     months:(l.months===''||l.months==null)?'':num0(l.months),billing:String(l.billing||''),rate:has(l.rate)?l.rate:null,amount:has(l.amount)?l.amount:null,optional:l.optional===true,selected:l.selected!==false,code:l.pic===true?String(l.code||''):''};});
   var t=r.tot&&typeof r.tot==='object'?r.tot:null;
-  b.tot=t?{sub:num0(t.sub),vatPct:num0(t.vatPct),vat:num0(t.vat),atPct:num0(t.atPct),at:num0(t.at),aitPct:num0(t.aitPct),ait:num0(t.ait),total:num0(t.total),advPct:num0(t.advPct),advance:num0(t.advance),words:String(t.words||'')}:null;
+  b.tot=t?{sub:num0(t.sub),vatPct:num0(t.vatPct),vat:num0(t.vat),incl:t.incl===true,cash:t.cash===true,atPct:num0(t.atPct),at:num0(t.at),aitPct:num0(t.aitPct),ait:num0(t.ait),total:num0(t.total),advPct:num0(t.advPct),advance:num0(t.advance),words:String(t.words||'')}:null;
   if(!b.tot)b.money=false;
   b.terms=nterms(r.terms);b.fill=(+r.fill>0)?Math.floor(+r.fill):0;b.changed=(+r.changed>0)?Math.floor(+r.changed):0;return b;
 }
@@ -3268,7 +3276,7 @@ function quoteDraw(){
         return '<tr'+(off?' class="opt"':'')+'><td class="ln">'+l.n+'</td><td class="d">'+(l.code?qthImg(l.code):'')+(l.optional?'<b>Optional:</b> ':'')+esc(l.desc)+(off?'<small>Not included in the total</small>':'')+'</td>'+
           '<td class="sz">'+(l.size?esc(l.size):'—')+'</td><td class="r q">'+esc(num(l.qty))+'</td><td class="un">'+esc(l.unit)+esc(mo)+'</td>'+
           (M?'<td class="r ra">'+(l.rate===null?'—':tk(l.rate))+'</td><td class="r">'+(l.amount===null?'—':off?'('+tk(l.amount)+')':tk(l.amount))+'</td>':'')+'</tr>';}).join('')+'</tbody></table>';
-    if(M)h+='<div class="tots"><span>Subtotal</span><b>Tk '+tk(q.tot.sub)+'</b><span>VAT '+esc(num(q.tot.vatPct))+' %</span><b>Tk '+tk(q.tot.vat)+'</b>'+
+    if(M)h+='<div class="tots"><span>'+(q.tot.incl?'Price incl. VAT':'Subtotal')+'</span><b>Tk '+tk(q.tot.sub)+'</b><span>'+(q.tot.vatPct?(q.tot.incl?'of which VAT ':'VAT ')+esc(num(q.tot.vatPct))+' %':'VAT')+'</span><b>'+(q.tot.vatPct?'Tk '+tk(q.tot.vat):'none')+'</b>'+(q.tot.cash?'<span>Payment</span><b>cash accepted</b>':'')+
       (q.tot.at?'<span>AT '+esc(num(q.tot.atPct))+' %</span><b>Tk '+tk(q.tot.at)+'</b>':'')+(q.tot.ait?'<span>AIT '+esc(num(q.tot.aitPct))+' %</span><b>Tk '+tk(q.tot.ait)+'</b>':'')+
       '<span class="gt">Total</span><b class="gt">Tk '+tk(q.tot.total)+'</b><span>Advance '+esc(num(q.tot.advPct))+' %</span><b>Tk '+tk(q.tot.advance)+'</b></div>'+
       (q.tot.words?'<div class="words">'+esc(q.tot.words)+'</div>':'');
@@ -3498,14 +3506,15 @@ function qeOff(l){return l.opt&&!l.chosen;} /* in brackets, not in the total */
 function qeUsed(l){return !!(l.desc||l.code||l.qty!==''||l.rate!=='');}
 function qeTot(){
   var q=QE.q,s=QE.d.set,sub=0;q.lines.forEach(function(l){var a=qeAmt(l);if(a!==null&&(!l.opt||l.chosen))sub+=a;});sub=qeR2(sub);
-  var vat=qeR2(sub*s.vat/100),at=qeR2(sub*s.at/100),ait=qeR2(sub*s.ait/100),t=qeR2(sub+vat+at+ait),adv=qeNum(q.adv);
-  return {sub:sub,vat:vat,at:at,ait:ait,total:t,advance:adv===null||isNaN(adv)?0:qeR2(t*adv/100)};
+  var m=b4Vat(q.vat),vp=m==='none'?0:(s.vat>0?s.vat:s.vatStd),inc=m==='incl'&&vp>0; /* B4: VAT on top / included / none */
+  var vat=inc?qeR2(sub*vp/(100+vp)):qeR2(sub*vp/100),net=inc?qeR2(sub-vat):sub,at=qeR2(net*s.at/100),ait=qeR2(net*s.ait/100),t=qeR2((inc?sub:sub+vat)+at+ait),adv=qeNum(q.adv);
+  return {sub:sub,vat:vat,vp:vp,inc:inc,at:at,ait:ait,total:t,advance:adv===null||isNaN(adv)?0:qeR2(t*adv/100)};
 }
 /* the server's answer, tidied (a missing field never breaks the screen) */
 function qeForm(r){
   r=r||{};var arr=function(x){return Array.isArray(x)?x:[];},s=r.set||{},n=function(v,d){v=+v;return isFinite(v)?v:d;};
   var o={picOk:r.picOk===true,money:r.money===true,today:isDay(r.today)?r.today:'',myStaff:String(r.myStaff||''),units:arr(r.units).map(String),kits:r.kits&&typeof r.kits==='object'?r.kits:{},
-    set:{vat:n(s.vat,15),at:n(s.at,0),ait:n(s.ait,0),adv:n(s.adv,50),validDays:n(s.validDays,30)},
+    set:{vat:n(s.vat,15),vatStd:n(s.vatStd,15),at:n(s.at,0),ait:n(s.ait,0),adv:n(s.adv,50),validDays:n(s.validDays,30)},
     items:arr(r.items).map(function(i){i=i||{};return {code:String(i.code||''),name:String(i.name||i.code||''),cat:String(i.cat||'Other'),size:String(i.size||''),unit:String(i.unit||'pc'),
       forSale:i.forSale===true,forHire:i.forHire===true,isSet:i.isSet===true,pic:i.pic===true,sale:typeof i.sale==='number'?i.sale:null,hire:typeof i.hire==='number'?i.hire:null};}).filter(function(i){return i.code;}),
     customers:arr(r.customers).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||''),contact:String(c.contact||''),phone:String(c.phone||''),email:String(c.email||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
@@ -3514,7 +3523,7 @@ function qeForm(r){
   if(!o.today){var d=new Date();o.today=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
   var x=r.quote;
   if(x&&typeof x==='object'){o.quote={no:String(x.no||''),rev:+x.rev||0,status:String(x.status||'Draft'),ev:typeof x.ev==='number'?x.ev:0,type:['Rental','Sale','Project'].indexOf(x.type)>=0?x.type:'',
-    cust:String(x.cust||''),site:String(x.site||''),attention:String(x.attention||''),subject:String(x.subject||''),date:isDay(x.date)?x.date:o.today,valid:isDay(x.valid)?x.valid:'',prep:String(x.prep||''),adv:n(x.adv,o.set.adv),
+    cust:String(x.cust||''),site:String(x.site||''),attention:String(x.attention||''),subject:String(x.subject||''),date:isDay(x.date)?x.date:o.today,valid:isDay(x.valid)?x.valid:'',prep:String(x.prep||''),adv:n(x.adv,o.set.adv),vat:b4Vat(x.vat),cash:x.cash===true,
     svc:x.svc===true,pic:x.pic&&typeof x.pic==='object'&&typeof x.pic.id==='string'?{id:x.pic.id,img:String(x.pic.img||'')}:null,lines:arr(x.lines).map(qeLine)};}
   return o;
 }
@@ -3536,8 +3545,8 @@ function viewQuoteEdit(no,cu){ /* M1: cu = customer to pick on a new quote */
     if(my!==QE.seq||!document.getElementById('qe'))return;
     var D=qeForm(r),x=D.quote,today=D.today;QE.d=D;
     if(no&&!x){viewQuotes();toast(no+' could not be opened.');return;}
-    QE.q=x?{no:x.no,rev:x.rev,status:x.status,ev:x.ev,svc:x.svc,type:x.type,cust:x.cust,site:x.site,attention:x.attention,subject:x.subject,date:x.date,valid:x.valid,prep:x.prep,adv:x.adv,pic:x.pic?x.pic.id:'',lines:x.lines.length?x.lines:[qeLine()]}
-      :{no:'',rev:0,status:'Draft',ev:0,type:'',cust:'',site:'',attention:'',subject:'',date:today,valid:qeAddDays(today,D.set.validDays),prep:D.myStaff,adv:D.set.adv,pic:'',lines:[qeLine(),qeLine(),qeLine()]};
+    QE.q=x?{no:x.no,rev:x.rev,status:x.status,ev:x.ev,svc:x.svc,type:x.type,cust:x.cust,site:x.site,attention:x.attention,subject:x.subject,date:x.date,valid:x.valid,prep:x.prep,adv:x.adv,vat:x.vat,cash:x.cash,pic:x.pic?x.pic.id:'',lines:x.lines.length?x.lines:[qeLine()]}
+      :{no:'',rev:0,status:'Draft',ev:0,type:'',cust:'',site:'',attention:'',subject:'',date:today,valid:qeAddDays(today,D.set.validDays),prep:D.myStaff,adv:D.set.adv,vat:'add',cash:false,pic:'',lines:[qeLine(),qeLine(),qeLine()]};
     QE.picImg=x&&x.pic?x.pic.img:'';
     if(!D.staff.some(function(s){return s.id===QE.q.prep;}))QE.q.prep='';
     if(!x&&cu&&D.customers.some(function(c){return c.id===cu;}))QE.q.cust=cu;
@@ -3589,7 +3598,7 @@ function qeDraw(){
     '<label class="fld"><span>Valid until</span><input class="inp np" type="date" id="qevu" value="'+esc(q.valid)+'"></label>'+
     '<label class="fld"><span>Prepared by</span><select class="inp np" id="qepb"'+(isDirector(S.user.depts)?'':' disabled title="You sign the quotes you save"')+'>'+staff+'</select></label>'+
     '<label class="fld"><span>Advance %</span><input class="inp np" id="qead" inputmode="decimal" value="'+esc(q.adv)+'"></label>'+
-  '</div></div>';
+  '</div>'+(M?b4Fields('qevt','qecs',q.vat,q.cash):'')+'</div>';
   /* 4 lines */
   h+='<div class="box"><div class="qrow" style="margin-bottom:8px"><h4 style="margin:0">4 · Lines</h4><span class="sp"></span><span class="tag">'+esc(q.type==='Project'?'Pick a scope or type your own; 📐 works out m² / m³':q.type==='Rental'?'Pick an item: unit becomes "… / month", rate = per month':'Pick an item: rate = sale price')+'</span></div>'+
     '<table class="qe-tab"><thead><tr><th>#</th><th>Description</th><th>Size</th><th class="r">Qty</th><th>Unit</th>'+(M?'<th class="r">Rate</th><th class="r">Amount</th>':'')+'<th></th></tr></thead><tbody id="qerows">'+qeRowsHtml()+'</tbody></table>'+
@@ -3642,6 +3651,7 @@ function qeBindHead(){
   document.getElementById('qevu').onchange=function(){q.valid=this.value;mark();};
   document.getElementById('qepb').onchange=function(){q.prep=this.value;mark();};
   document.getElementById('qead').oninput=function(){q.adv=this.value.trim();mark();qeSums();};
+  var qvt=document.getElementById('qevt'),qcs=document.getElementById('qecs');if(qvt){qvt.onchange=function(){q.vat=b4Vat(this.value);mark();qeSums();};qcs.onchange=function(){q.cash=this.checked;mark();};}
 }
 function qeCombo(inp,kind){
   var t=inp.value.trim().toLowerCase(),D=QE.d,q=QE.q,ops=[],w=t.split(/\s+/).filter(Boolean);
@@ -3979,7 +3989,7 @@ function qeSums(){
   var sm=document.getElementById('qesum');
   if(sm)sm.innerHTML=n+' line'+(n===1?'':'s')+(M?' · Total <b>Tk '+tk(t.total)+'</b>':'');
   var T=document.getElementById('qetot');if(!T)return;
-  T.innerHTML='<span>Subtotal</span><b>Tk '+tk(t.sub)+'</b><span>VAT '+esc(num(s.vat))+' %</span><b>Tk '+tk(t.vat)+'</b>'+(s.at?'<span>AT '+esc(num(s.at))+' %</span><b>Tk '+tk(t.at)+'</b>':'')+(s.ait?'<span>AIT '+esc(num(s.ait))+' %</span><b>Tk '+tk(t.ait)+'</b>':'')+
+  T.innerHTML='<span>'+(t.inc?'Price incl. VAT':'Subtotal')+'</span><b>Tk '+tk(t.sub)+'</b><span>'+(t.vp?(t.inc?'of which VAT ':'VAT ')+esc(num(t.vp))+' %':'VAT')+'</span><b>'+(t.vp?'Tk '+tk(t.vat):'none')+'</b>'+(s.at?'<span>AT '+esc(num(s.at))+' %</span><b>Tk '+tk(t.at)+'</b>':'')+(s.ait?'<span>AIT '+esc(num(s.ait))+' %</span><b>Tk '+tk(t.ait)+'</b>':'')+
     '<span class="gt">Total</span><b class="gt">Tk '+tk(t.total)+'</b><span>Advance '+esc(num(qeNum(q.adv)||0))+' %</span><b>Tk '+tk(t.advance)+'</b>';
   document.getElementById('qewords').textContent=t.total>0?qeWords(t.total):'';
 }
@@ -4013,7 +4023,7 @@ function qeSave(pdf){
   if(c.e.length){box.innerHTML='<div class="msg warn">'+ic('alert')+'<div>Please check: '+c.e.slice(0,6).join(' · ')+(c.e.length>6?' · …':'')+'</div></div>';return;}
   box.innerHTML='';
   var b1=document.getElementById('qesave');if(b1&&b1.disabled)return;
-  var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim(),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
+  var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim(),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
     lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};o.rate=qeNum(l.rate)||0;return o;})};
   var cu=qeCust(),si=qeSite(),s={d:d,q:JSON.parse(JSON.stringify(q)),qd:QE.d,cust:cu?cu.name:'',project:si?si.project:'',type:q.type};
   if(!J)J=QE.job={id:++QB.n,busy:false,next:null,pdf:false,no:q.no||'',ev:q.ev};
