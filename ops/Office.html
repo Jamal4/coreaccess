@@ -1474,7 +1474,7 @@ function chPdf(c,b,pr){
   busyBtn(b,true,c.pdfOk?'Opening…':'Making PDF…');
   call('officeChallanPdf',S.token,c.no).then(function(r){busyBtn(b,false);var u=cuS(r&&r.url);
     if(!ok(u)){if(w)try{w.close();}catch(x){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would open in a new tab.');return;}
-    if(w)w.location.href=pr?u:docDl(u);else toast('Allow pop-ups to open the PDF.');if(CH.cur===c&&!c.pdfOk)chView(c.no);},
+    if(w)docTab(w,u,pr);else toast('Allow pop-ups to open the PDF.');if(CH.cur===c&&!c.pdfOk)chView(c.no);},
     function(m){busyBtn(b,false);if(w)try{w.close();}catch(x){}if(srvGate(m))return;toast(chErr(m).replace(/<[^>]+>/g,''));});
 }
 function chFld(id,lab,v,ph,type,hint,ro){return '<label class="fld"><span>'+lab+'</span><input class="inp np" id="'+id+'" type="'+(type||'text')+'" value="'+esc(v==null?'':v)+'" placeholder="'+esc(ph||'')+'" autocomplete="off"'+(ro?' readonly':'')+'>'+(hint?'<small>'+hint+'</small>':'')+'</label>';}
@@ -1970,7 +1970,7 @@ function trPdfDlg(){
     var w=null;if(LIVE)try{w=window.open('','_blank');}catch(e){}busyBtn(yes,true,'Making PDF…');
     call('officeTrackPdf',S.token,{amounts:c('rpa'),partners:np?c('rpp'):false}).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();var u=cuS(r&&r.url);
       if(!/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would download.');return;}
-      if(w)w.location.href=docDl(u);else toast('PDF made — allow pop-ups to open it.');},
+      if(w)docTab(w,u,false);else toast('PDF made — allow pop-ups to open it.');},
       function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(w)try{w.close();}catch(e){}if(srvGate(m))return;dlgErr(code(m)==='NOTHING'?'Nothing to print yet.':errText(m));});
   };
 }
@@ -3424,7 +3424,7 @@ function quotePdf(pr){
   call('officeQuotePdf',S.token,q.no).then(function(r){
     busyBtn(b,false);var u=String(r&&r.url||'');
     if(!ok(u)){if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong — open it from the sheet.':'Preview: the PDF of '+q.no+' would open in a new tab.');}
-    else if(w)w.location.href=pr?u:docDl(u);else toast('Allow pop-ups to open the PDF.');
+    else if(w)docTab(w,u,pr);else toast('Allow pop-ups to open the PDF.');
     if(ok(u)&&QS.cur===q)q.pdf=u;
   },function(m){busyBtn(b,false);if(w)try{w.close();}catch(e){}if(srvGate(m))return;toast(errText(m).replace(/<[^>]+>/g,''));});
 }

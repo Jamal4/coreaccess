@@ -77,6 +77,14 @@ V(`oSaveLogin_(PE, { email: 'ps2@p.com', name: 'ps2 user', depts: { PS: 2 }, pas
   ok('CHP6 post without a vehicle no. is stopped on the page', /Vehicle no. is needed/.test(($('#derr') || {}).textContent || ''));
   type($('#cpv'), 'DM-TA 11-0001'); click($('#dyes')); await wait(200);
   ok('CHP7 posted: Posted pill, Taken from own 10, PDF button, no Post', /Posted/.test($('#cv .qhead').textContent) && /Taken from/.test($('#cv').textContent) && !$('#cvo') && !!$('#cvp'), $('#cv') && $('#cv').textContent.slice(0, 400));
+  { // B6: challan PDF = download, the extra tab closes itself; Print = the PDF, tab kept
+    const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
+    V("QF5_STUB_.mk0 = QF5_STUB_.make; QF5_STUB_.make = function () { return { url: 'https://drive.google.com/file/d/CH1abcdefghijklmnopqrstuv/view', file: 'x.pdf', placeholders: 0 }; }");
+    let P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#cvp')); await wait(150);
+    ok('B6c challan PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
+    P = pop(); click($('#cvpr')); await wait(150);
+    ok('B6d challan Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
+    w.open = () => null; V('QF5_STUB_.make = QF5_STUB_.mk0'); }
   ok('CHP8 stock moved on the server', V(`stockAt(PD, 'RL-STD-20', 'LOC-YARD')`) === 30);
   click($('#cvb')); await wait(150);
   click(tile('returns') || $('#chb')); await wait(10);

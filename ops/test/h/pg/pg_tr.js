@@ -59,6 +59,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('TRP7 PDF dialog: partner + amounts boxes (money login)', !!$('#rpp') && !!$('#rpa') && /1 project/.test($('#dlg').textContent));
   click($('#rpa')); click($('#dyes')); await wait(120);
   ok('TRP8 PDF made with amounts + partners', V("PAMT.join(',')") === 'Track:true:true' && !$('#dlg'), V("PAMT.join(',')"));
+  { // B6: track record PDF = download, the extra tab closes itself
+    const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
+    const P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#rpdf')); await wait(40); click($('#dyes')); await wait(150);
+    ok('B6e track record PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
+    w.open = () => null; V('PAMT.length = 1'); }
   click($('.chip[data-f="hidden"]')); await wait(20); click($$('#rlist .qcard')[0]); await wait(40); click($('#rdel')); await wait(120);
   ok('TRP9 back to auto', /automatic values/.test(toast()) && /0 hidden|· 0 completed|1 of ours/.test($('#rcnt').textContent) && !/hidden$/.test($('#rcnt').textContent), [toast(), $('#rcnt').textContent]);
   dom = makeDom(); w = dom.window; d = w.document;
