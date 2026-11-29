@@ -89,6 +89,17 @@ function bank_(db) {
     .map(function (r) { return [r[0], blank(r[1]) ? '[to fill in Settings]' : String(r[1])]; }) };
 }
 var NO_CASH_ = 'Payment by account payee cheque, pay order or bank transfer in the name of Core Access Engineering Ltd. only. We do not accept cash.';
+var CASH_OK_ = 'Payment in cash against our official money receipt, or by account payee cheque, pay order or bank transfer in the name of Core Access Engineering Ltd.'; // B4
+function payTxt_(db, quoteNo) { return cashOk_(blank(quoteNo) ? null : find(db.rows('Quotes'), 'QuoteNo', quoteNo)) ? CASH_OK_ : NO_CASH_; }
+function vatWord_(pct, incl) { return incl ? 'Prices include VAT @ ' + pctTxt(pct) + '.' : num(pct) ? 'Prices exclude VAT.' : 'No VAT is charged.'; }
+function b4Term_(q, text) { // B4: the printed terms follow this quote's cash / VAT choice
+  var t = String(text == null ? '' : text);
+  if (cashOk_(q)) t = t.replace(/ only\. We do not accept cash\./, '. Cash is accepted against our official money receipt.').replace(/We do not accept cash\./, 'Cash is accepted against our official money receipt.');
+  if (vatIncl_(q)) t = t.replace('VAT is charged on our Mushak-6.3 tax invoice.', 'Our prices include VAT at ' + pctTxt(q.VATPct) + ', shown on our Mushak-6.3 tax invoice.');
+  else if (!num(q.VATPct)) t = t.replace(/^VAT is charged on our Mushak-6\.3 tax invoice\. Where the client deducts VAT at source[^.]*\.$/, 'No VAT is charged under this quotation.')
+    .replace(/^VAT is charged on our Mushak-6\.3 tax invoice\. Where the client deducts VAT or income tax at source, (.*)Mushak-6\.6 or tax deduction certificate/, 'No VAT is charged under this quotation. Where the client deducts income tax at source, $1tax deduction certificate');
+  return t;
+}
 function ourSig_(db, who) {
   var st = who ? (find(db.rows('Staff'), 'StaffID', who) || find(db.rows('Staff'), 'Name', who)) : null;
   return { t: 'sig', cols: [{ head: 'For and on behalf of Core Access Engineering Ltd.', rows: [['Signature', ''], ['Name', st ? st.Name : (who || '')], ['Designation', st ? st.Role : ''], ['Date', '']] }] };
@@ -100,8 +111,9 @@ function priceCols_(withDur) {
     : [{ h: 'No.', w: 28, al: 'C' }, { h: 'Description', w: 224 }, { h: 'Unit', w: 38 }, { h: 'Qty', w: 45, al: 'R' }, { h: 'Rate (BDT)', w: 62, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
 }
 function durTxt_(l) { if (isMilestone(l)) return 'Stages'; var m = num(l.Months); return m > 0 ? qtyTxt(m) + ' month' + (m === 1 ? '' : 's') : '—'; }
-function sums_(sub, vatPct, extra) {
-  var vat = r2(sub * num(vatPct)), tot = r2(sub + vat), rows = [['Subtotal', tk(sub)], ['VAT @ ' + pctTxt(vatPct), tk(vat)]];
+function sums_(sub, vatPct, extra, incl) { // B4: incl = prices include VAT; VATPct 0 = no VAT
+  var vat = vatOf_(sub, vatPct, incl), tot = grossOf_(sub, vatPct, incl);
+  var rows = incl ? [['Price incl. VAT', tk(sub)], ['of which VAT @ ' + pctTxt(vatPct), tk(vat)]] : num(vatPct) ? [['Subtotal', tk(sub)], ['VAT @ ' + pctTxt(vatPct), tk(vat)]] : [['Subtotal', tk(sub)], ['VAT', 'Not applicable']];
   (extra || []).forEach(function (x) { rows.push(x); });
   return { vat: vat, total: tot, rows: rows };
 }
@@ -141,9 +153,9 @@ function specQuote(db, quoteNo) {
     ? 'Thank you for your enquiry. We are pleased to submit our offer for the supply of the goods below. This quotation, once accepted, forms a binding contract on the terms set out in it.'
     : 'Thank you for your enquiry. Our first advice is always whether work at height can be avoided or done by a safer method; scaffolding is engineered only where it cannot. We are pleased to submit our offer below. This quotation, once accepted, forms a binding contract on the terms set out in it.', after: 2 });
   // commercial block
-  var com = [{ t: 'p', text: 'Amount = Quantity × ' + (withDur ? 'Duration × ' : '') + 'Rate. Prices exclude VAT.' + (unsel ? ' Optional items in brackets are not included in the total.' : ''), size: 8.5, italic: true, color: 'grey', after: 6 },
+  var com = [{ t: 'p', text: 'Amount = Quantity × ' + (withDur ? 'Duration × ' : '') + 'Rate. ' + vatWord_(q.VATPct, t.incl) + (unsel ? ' Optional items in brackets are not included in the total.' : ''), size: 8.5, italic: true, color: 'grey', after: 6 },
     (function (g, p) { if (p.length) { g.pics = p; g.picCol = 1; } return g; })({ t: 'grid', cols: cols, rows: rows }, quoteLinePics_(db, lines)), // B2: item photo inline on each line (keys only when there is one: an empty [] would count as a placeholder)
-    { t: 'sums', width: cols[cols.length - 1].w, rows: sums_(t.subtotal, q.VATPct).rows.concat([['Total payable (BDT)', tk(t.total), true]]) },
+    { t: 'sums', width: cols[cols.length - 1].w, rows: sums_(t.subtotal, q.VATPct, null, t.incl).rows.concat([['Total payable (BDT)', tk(t.total), true]]) },
     { t: 'p', text: [['Amount in words:  ', { bold: true }], [takaWords(t.total) + '.', {}]], size: 9, before: 8, after: 4 }];
   if (t.advance > 0) com.push({ t: 'p', text: [['Advance with order:  ', { bold: true }], [pctTxt(t.advancePct) + ' of the total = Tk ' + tk(t.advance), {}]], size: 9, after: 6 });
   if (lines.some(function (l) { return isMilestone(l) && l.Selected === 'Yes'; })) {
@@ -153,11 +165,11 @@ function specQuote(db, quoteNo) {
       list = st.map(function (s, i) { var a = i === st.length - 1 ? r2(base - done) : r2(base * s[1]); done = r2(done + a); return [i + 1, s[0], s[1], a]; }); }
     com.push({ t: 'p', text: 'Payment schedule for lump-sum items (Duration "Stages"):', bold: true, size: 9, before: 6, after: 4 });
     com.push({ t: 'grid', cols: [{ h: 'Stage', w: 40, al: 'C' }, { h: 'Payable on', w: 272 }, { h: 'Share', w: 70, al: 'R' }, { h: 'Amount (BDT)', w: 100, al: 'R' }],
-      rows: list.map(function (x) { return [String(x[0]), x[1], pctTxt(x[2]), tk(x[3])]; }).concat([['', 'Total lump sum (VAT is added to each stage invoice)', '100%', tk(base)]]), boldLast: true });
+      rows: list.map(function (x) { return [String(x[0]), x[1], pctTxt(x[2]), tk(x[3])]; }).concat([['', 'Total lump sum (' + (t.incl ? 'VAT included' : num(q.VATPct) ? 'VAT is added to each stage invoice' : 'no VAT') + ')', '100%', tk(base)]]), boldLast: true });
   }
   // sections from the Terms tab
   var terms = termsFor(db, type), secs = [], by = {};
-  terms.forEach(function (r) { var k = String(r.Section); if (!by[k]) { by[k] = { no: k, title: r.SectionTitle, items: [] }; secs.push(by[k]); } by[k].items.push([String(r.ClauseNo), r.Title, fillTokens(r.Text, tok)]); });
+  terms.forEach(function (r) { var k = String(r.Section); if (!by[k]) { by[k] = { no: k, title: r.SectionTitle, items: [] }; secs.push(by[k]); } by[k].items.push([String(r.ClauseNo), r.Title, b4Term_(q, fillTokens(r.Text, tok))]); });
   var comIdx = -1; secs.forEach(function (s, i) { if (comIdx < 0 && /commercial|price|fee/i.test(s.title)) comIdx = i; });
   if (comIdx < 0) { secs.splice(Math.min(1, secs.length), 0, { no: '', title: 'Commercial Offer', items: [] }); comIdx = Math.min(1, secs.length - 1); }
   secs.forEach(function (s, i) {
@@ -193,10 +205,10 @@ function specPI(db, piNo) {
   b.push({ t: 'grid', cols: [{ h: 'No.', w: 28, al: 'C' }, { h: 'Description', w: 369 }, { h: 'Amount (BDT)', w: 85, al: 'R' }], rows: rows });
   b.push({ t: 'sums', width: 85, rows: [['Amount payable (BDT)', tk(p.Amount), true]] });
   b.push({ t: 'p', text: [['Amount in words:  ', { bold: true }], [takaWords(p.Amount) + '.', {}]], size: 9, before: 8, after: 6 });
-  if (t) b.push({ t: 'p', text: 'Quotation total Tk ' + tk(t.total) + ' including VAT. This advance is set off against our first invoice(s) for the job.', size: 9, after: 8 });
+  if (t) b.push({ t: 'p', text: 'Quotation total Tk ' + tk(t.total) + (t.incl || num(q.VATPct) ? ' including VAT' : ' (no VAT)') + '. This advance is set off against our first invoice(s) for the job.', size: 9, after: 8 });
   b.push(bank_(db));
-  b.push({ t: 'p', text: NO_CASH_ + ' Please quote the PI number with your payment.', size: 8.5, before: 8, after: 2 });
-  b.push({ t: 'p', text: 'This proforma invoice is a request for advance payment and is not a tax invoice. VAT is accounted for on our Mushak-6.3 invoice.', size: 8.5, italic: true, color: 'grey', after: 10 });
+  b.push({ t: 'p', text: payTxt_(db, q.QuoteNo) + ' Please quote the PI number with your payment.', size: 8.5, before: 8, after: 2 });
+  b.push({ t: 'p', text: 'This proforma invoice is a request for advance payment and is not a tax invoice.' + (q.QuoteNo && !t.incl && !num(q.VATPct) ? '' : ' VAT is accounted for on our Mushak-6.3 invoice.'), size: 8.5, italic: true, color: 'grey', after: 10 });
   b.push(ourSig_(db, q.PreparedBy));
   return { kind: 'Proformas', key: 'PINo', id: piNo, folder: 'Proformas', file: fileName_(p.PINo, cu.Name), docTitle: 'Proforma Invoice', docNo: p.PINo, blocks: b };
 }
@@ -211,7 +223,7 @@ function specInvoice(db, invNo) {
     if (withDur) r.push(num(l.Months) > 0 ? qtyTxt(l.Months) + ' month' + (num(l.Months) === 1 ? '' : 's') : '—');
     r.push(tk(l.Rate), tk(lineAmt(l))); return r;
   });
-  var sub = r2(sum(lines, lineAmt)), adv = num(inv.AdvanceAdjusted), s = sums_(sub, inv.VATPct, [['Total (BDT)', '']]);
+  var sub = r2(sum(lines, lineAmt)), adv = num(inv.AdvanceAdjusted), inc = vatIncl_(inv), nv = !inc && !num(inv.VATPct), s = sums_(sub, inv.VATPct, [['Total (BDT)', '']], inc);
   s.rows[2][1] = tk(s.total);
   if (adv) s.rows.push(['Less: advance adjusted', '(' + tk(adv) + ')']);
   var due = r2(s.total - adv); s.rows.push(['Amount due (BDT)', tk(due), true]);
@@ -221,12 +233,12 @@ function specInvoice(db, invNo) {
   var period = !blank(inv.PeriodFrom) ? longDate(inv.PeriodFrom) + ' to ' + longDate(inv.PeriodTo) : '';
   var b = [{ t: 'title', text: 'INVOICE', sub: sub2 },
     { t: 'pairs', rows: [['To', cu.Name, 'Invoice No.', inv.InvNo], ['Address', cu.Address, 'Date', longDate(inv.InvDate)], ['Client BIN', cu.BIN, 'Due date', longDate(dueDate)],
-      ['Job / work order', [inv.JobNo, job.ClientWONo].filter(function (x) { return !blank(x); }).join('  /  '), period ? 'Period' : 'Mushak-6.3 No.', period || inv.Mushak63No],
-      ['Project / Site', siteTxt_(db, job.SiteID), period ? 'Mushak-6.3 No.' : 'Quotation ref.', period ? inv.Mushak63No : job.QuoteNo]] },
+      ['Job / work order', [inv.JobNo, job.ClientWONo].filter(function (x) { return !blank(x); }).join('  /  '), period ? 'Period' : nv ? 'Quotation ref.' : 'Mushak-6.3 No.', period || (nv ? job.QuoteNo : inv.Mushak63No)],
+      ['Project / Site', siteTxt_(db, job.SiteID), period ? (nv ? 'Quotation ref.' : 'Mushak-6.3 No.') : nv ? '' : 'Quotation ref.', period ? (nv ? job.QuoteNo : inv.Mushak63No) : nv ? '' : job.QuoteNo]] },
     { t: 'p', text: '', after: 6 }, { t: 'grid', cols: cols, rows: rows }, { t: 'sums', width: cols[cols.length - 1].w, rows: s.rows },
     { t: 'p', text: [['Amount due in words:  ', { bold: true }], [takaWords(due) + '.', {}]], size: 9, before: 8, after: 8 }, bank_(db),
-    { t: 'p', text: NO_CASH_ + ' Please quote the invoice number with your payment. Payable within ' + pd + ' days of the invoice date; late payment carries interest at ' + pctTxt(S(db, 'LateInterestPctMonth', 0.02)) + ' per month.', size: 8.5, before: 8, after: 2 },
-    { t: 'p', text: 'Where VAT is deducted at source, it counts as paid only when we receive the Mushak-6.6 certificate.', size: 8.5, italic: true, color: 'grey', after: 10 },
+    { t: 'p', text: payTxt_(db, job.QuoteNo) + ' Please quote the invoice number with your payment. Payable within ' + pd + ' days of the invoice date; late payment carries interest at ' + pctTxt(S(db, 'LateInterestPctMonth', 0.02)) + ' per month.', size: 8.5, before: 8, after: 2 },
+    nv ? { t: 'p', text: '', after: 10 } : { t: 'p', text: 'Where VAT is deducted at source, it counts as paid only when we receive the Mushak-6.6 certificate.', size: 8.5, italic: true, color: 'grey', after: 10 },
     ourSig_(db, '')];
   return { kind: 'Invoices', key: 'InvNo', id: invNo, folder: 'Invoices', file: fileName_(inv.InvNo, cu.Name), docTitle: 'Invoice', docNo: inv.InvNo, blocks: b };
 }
@@ -252,7 +264,7 @@ function specReceipt(db, payId) {
     { t: 'p', text: [['Amount received in words:  ', { bold: true }], [takaWords(num(p.Amount)) + '.', {}]], size: 9, before: 8, after: 6 }];
   if (vds && p.Mushak66Received !== 'Yes') b.push({ t: 'p', text: '* VAT deducted at source counts as paid only when we receive the Mushak-6.6 certificate.', size: 8.5, italic: true, color: 'grey', after: 4 });
   if (cheque && String(p.ChequeStatus) === 'Pending') b.push({ t: 'p', text: 'Received by ' + String(p.Method).toLowerCase() + ', subject to realisation.', size: 8.5, after: 4 }); // live check r37b: not once cleared
-  b.push({ t: 'p', text: NO_CASH_, size: 8.5, before: 4, after: 10 });
+  b.push({ t: 'p', text: p.Method === 'Cash' ? 'Received in cash. Cash is valid only against this official money receipt.' : '', size: 8.5, before: 4, after: 10 }); // B4: cash accepted (no "we do not accept cash" line)
   b.push(ourSig_(db, ''));
   return { kind: 'Payments', key: 'PayID', id: payId, folder: 'Receipts', file: fileName_(p.PayID, cu.Name), docTitle: 'Money Receipt', docNo: p.PayID, blocks: b };
 }
@@ -365,7 +377,7 @@ function specNote(db, noteNo) {
     { t: 'sums', width: 85, rows: s.rows.concat([[cn ? 'Total credit (BDT)' : 'Total payable (BDT)', tk(s.total), true]]) },
     { t: 'p', text: [['Amount in words:  ', { bold: true }], [takaWords(s.total) + '.', {}]], size: 9, before: 8, after: 6 },
     { t: 'p', text: 'VAT adjustment by Mushak-' + (cn ? '6.7 (credit note)' : '6.8 (debit note)') + ' against the original Mushak-6.3 invoice, where applicable [verify with accountant].', size: 8.5, italic: true, color: 'grey', after: 6 }];
-  if (!cn) { b.push(bank_(db)); b.push({ t: 'p', text: NO_CASH_, size: 8.5, before: 8, after: 10 }); }
+  if (!cn) { b.push(bank_(db)); b.push({ t: 'p', text: payTxt_(db, job.QuoteNo), size: 8.5, before: 8, after: 10 }); }
   b.push(ourSig_(db, ''));
   return { kind: 'Notes', key: 'NoteNo', id: noteNo, folder: 'Notes', file: fileName_(n.NoteNo, cu.Name), docTitle: cn ? 'Credit Note' : 'Debit Note', docNo: n.NoteNo, blocks: b };
 }

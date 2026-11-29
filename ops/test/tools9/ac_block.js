@@ -99,7 +99,7 @@
             EQ('AC-9 bills to job', db.rows('Bills').filter(function (b) { return b.QuoteNo === QA; }).map(function (b) { return b.JobNo === j; }).join(), 'true,true'); });
           // AC-10 cash: out to suppliers only; customer receipts keep no-cash
           T(function () {
-            EQ('AC-10a receipt in cash refused', E(function () { recordPayment(db, { Direction: 'In', PartyType: 'Customer', PartyID: 'CUST-0001', Method: 'Cash', Amount: 5 }); }).indexOf('(no cash)') > 0, true);
+            EQ('AC-10a receipt by an unknown method refused (B4: cash accepted)', E(function () { recordPayment(db, { Direction: 'In', PartyType: 'Customer', PartyID: 'CUST-0001', Method: 'Barter', Amount: 5 }); }).indexOf('Payment method must be') >= 0, true);
             EQ('AC-10b bad method', E(function () { PS(tA, { nonce: nn(), mode: 'bills', sup: S0, date: D, method: 'Bitcoin', amt: 1 }); }), 'BADINPUT|method');
           });
           // AC-11 step R: the first try stopped after the cache record (no rows) -> the retry writes each row once; after a payment row with no allocations -> allocated once

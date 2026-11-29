@@ -1244,7 +1244,7 @@ function oQView_(db, env, q, L) {
     project: site && !blank(site.Project) ? String(site.Project) : String(q.Subject || ''), site: site ? String(site.Address || '') : '', subject: String(q.Subject || ''),
     job: job ? String(job.JobNo) : '', ct: !!(job && oCtLive_(job)), preparedBy: stf ? String(stf.Name || '') : String(q.PreparedBy || ''), valid: d0 == null ? '' : oQDay_(d0 + vd),
     pdf: oQPdfFresh_(env, q, pv.v, true) || (oQLocked_(db, q) ? String(q.PDF || '') : ''), myEmail: String(L.email), tv: tv, money: M, can: oQCan_(a), locked: oQLocked_(db, q), lines: lines,
-    tot: t ? { sub: t.subtotal, vatPct: r2(num(t.vatPct) * 100), vat: t.vat, atPct: r2(num(t.atPct) * 100), at: t.at || 0, aitPct: r2(num(t.aitPct) * 100), ait: t.ait || 0,
+    tot: t ? { sub: t.subtotal, vatPct: r2(num(t.vatPct) * 100), vat: t.vat, incl: !!t.incl, cash: cashOk_(q), atPct: r2(num(t.atPct) * 100), at: t.at || 0, aitPct: r2(num(t.aitPct) * 100), ait: t.ait || 0,
       total: t.total, advPct: r2(num(t.advancePct) * 100), advance: t.advance, words: typeof qf4Words_ === 'function' ? qf4Words_(t.total) : takaWords(t.total) } : null,
     terms: T.view, fill: T.fill, changed: T.changed
   };
@@ -1532,13 +1532,13 @@ function oQeOld_(db, no) { // lines the 7 columns can't show without changing th
 }
 function oQeEv_(db, q) {
   var L = oQLines_(db, q.QuoteNo).map(function (l) { return [l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected, l.DimL, l.DimW, l.DimH, l.DimN, l.RateBasis].map(function (x) { return x instanceof Date ? x.getTime() : String(x == null ? '' : x); }); });
-  var h = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'AdvancePct', 'VATPct', 'Attention', 'Subject', 'PreparedBy', 'ValidityDays', 'YourRef', 'Notes', 'PicID'].map(function (k) { var x = q[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); });
+  var h = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'AdvancePct', 'VATPct', 'Attention', 'Subject', 'PreparedBy', 'ValidityDays', 'YourRef', 'Notes', 'PicID', 'VATIncl', 'CashOK'].map(function (k) { var x = q[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); });
   return oQHash_(JSON.stringify([h, L]));
 }
 function oQeSizeOf_(l, items) { var d = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '', it = items[String(l.ItemCode)]; return d || (it && !blank(it.Size) ? String(it.Size) : ''); }
 function oQeSet_(db, q) { // company rates (a new quote) or the quote's own (an edit), in %
   var p = function (k, d) { return r2(num(q && !blank(q[k]) ? q[k] : S(db, k, d)) * 100); };
-  return { vat: p('VATPct', 0.15), at: p('ATPct', 0), ait: p('AITPct', 0), adv: r2(num(S(db, 'AdvancePct', 0.5)) * 100), validDays: num(S(db, 'QuoteValidityDays', 30)) };
+  return { vat: p('VATPct', 0.15), vatStd: r2(num(S(db, 'VATPct', 0.15)) * 100), at: p('ATPct', 0), ait: p('AITPct', 0), adv: r2(num(S(db, 'AdvancePct', 0.5)) * 100), validDays: num(S(db, 'QuoteValidityDays', 30)) };
 }
 function officeQuoteForm(token, no) {
   var L = officeGate_(token, OQ_NEED_), a = oAcc_(L);
@@ -1564,7 +1564,7 @@ function officeQuoteForm(token, no) {
   if (q) {
     var d0 = oQDn_(q.QuoteDate), vd = qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : out.set.validDays;
     out.quote = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), type: oQType_(q) === 'Service' ? 'Project' : oQType_(q), cust: String(q.CustID || ''), site: String(q.SiteID || ''),
-      attention: oUncell_(q.Attention), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q),
+      attention: oUncell_(q.Attention), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q), vat: oB4Mode_(q), cash: cashOk_(q),
       lines: oQLines_(db, q.QuoteNo).map(function (l) {
         var mo = num(l.Months) > 0, lump = String(l.RateBasis) === 'Lump sum', dim = !blank(l.DimL) || !blank(l.DimH);
         var o = { code: String(l.ItemCode || ''), desc: oUncell_(l.Description), size: oQeSizeOf_(l, items), qty: num(l.Qty), unit: String(l.Unit || '') + (mo ? ' / month' : ''),
@@ -1729,7 +1729,7 @@ function officeSiteSave(token, s) {
 // officeContractFab(token, d)        d = {job, line, fab: true | false} -> sets QuoteLines.NeedsFab (planning only, no PDF change)
 // officeContractAdvance(token, d)    d = {job, amount, date} -> {pi} Draft advance PI (one per contract, else PIMADE)
 // Codes: NOTFOUND, EXISTS|job, QSTATE|status, CLOSED, PIMADE, NOTOTAL, STALE, BADINPUT|field, NOACCESS, BUSY.
-var OCT_KINDS_ = ['PO', 'WO', 'LOI'];
+var OCT_KINDS_ = ['PO', 'WO', 'LOI', 'Verbal']; // B4: Verbal = a cash deal with no paper order
 var OCT_EV_ = ['ClientWONo', 'ClientWODate', 'OrderKind', 'AdvancePct', 'PM', 'Status', 'Notes', 'SecDepAmount', 'SecDepChequeNo', 'SecDepStatus', 'ContractValue'];
 function oCtUp_(db) { // idempotent; columns at the end (formulas / panels find columns by name)
   var done = [];
@@ -1763,6 +1763,27 @@ function oCtValue_(db, j, q) { // contract value = ContractValue, else the quote
 function oCtPct_(db, j, q) { // advance share 0-1: the contract's, else the quote's, else Settings 50 %
   if (!blank(j.AdvancePct) && isFinite(num(j.AdvancePct))) return num(j.AdvancePct);
   return q && !blank(q.AdvancePct) ? num(q.AdvancePct) : num(S(db, 'AdvancePct', 0.5));
+}
+// B4 (29 Nov, user): VAT per quote / contract — vat = add (on top) / incl (in the prices) / none; cash = the printed terms accept cash
+var OB4_VAT_ = ['add', 'incl', 'none'];
+function oB4Mode_(q) { return !q ? 'add' : vatIncl_(q) ? 'incl' : blank(q.VATPct) || num(q.VATPct) ? 'add' : 'none'; }
+function oB4Args_(d) { // null = keep as it is
+  var v = d.vat == null || d.vat === '' ? null : OB4_VAT_.indexOf(d.vat) >= 0 ? d.vat : oFail_('BADINPUT|VAT');
+  return { vat: v, cash: d.cash == null ? null : typeof d.cash === 'boolean' ? d.cash : oFail_('BADINPUT|cash') };
+}
+function oB4Patch_(db, q, a) { // the Quotes cells this choice changes ({} = nothing)
+  var p = {};
+  if (a.vat && a.vat !== oB4Mode_(q)) { var cur = num(q.VATPct); p.VATPct = a.vat === 'none' ? 0 : cur > 0 ? cur : num(S(db, 'VATPct', 0.15)); if (a.vat === 'incl' || vatIncl_(q)) p.VATIncl = a.vat === 'incl' ? 'Yes' : ''; }
+  if (a.cash != null && a.cash !== cashOk_(q)) p.CashOK = a.cash ? 'Yes' : '';
+  return p;
+}
+function oB4Col_(db, t, c) { if (db.headers(t).indexOf(c) >= 0) return; if (db.ensureColumn(t, c) && db.ss) { var s = db.sheet(t), j = db.headers(t).indexOf(c) + 1; s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).clearDataValidations(); } }
+function oB4Cols_(db, p) { if ('VATIncl' in p) { oB4Col_(db, 'Quotes', 'VATIncl'); oB4Col_(db, 'Invoices', 'VATIncl'); } if ('CashOK' in p) oB4Col_(db, 'Quotes', 'CashOK'); }
+function oB4Out_(q) { return { vat: oB4Mode_(q), cash: cashOk_(q) }; }
+function oB4VatLock_(db, q, jn, p) { // a VAT change once an advance PI / an invoice is made would put the documents out of step
+  if (!('VATPct' in p) && !('VATIncl' in p)) return;
+  if (oCtPis_(db, String(q.QuoteNo)).length) oFail_('VATLOCK|PI');
+  if (jn && db.rows('Invoices').some(function (i) { return String(i.JobNo) === jn && String(i.Status) !== 'Cancelled'; })) oFail_('VATLOCK|INV');
 }
 function oCtPis_(db, qno) { return db.rows('Proformas').filter(function (p) { return !blank(p.PINo) && String(p.QuoteNo) === qno && p.Status !== 'Cancelled'; }); }
 function oCtMoney_(db, j, q, pis) { // value, advance, PI, paid, set off (all numbers or null)
@@ -1811,7 +1832,7 @@ function officeContractList(token) {
     out.free = Object.keys(qs).filter(function (n) { return !has[n] && String(qs[n].Status) !== 'Cancelled'; }).map(function (n) { // ac1b: any quote without a live contract (Draft too: it may have gone out as a PDF)
       var q = qs[n], s = sites[String(q.SiteID)] || null, x = { no: n, st: String(q.Status || 'Draft'), cust: oUncell_((cus[String(q.CustID)] || {}).Name || q.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : oUncell_(q.Subject), type: oQType_(q),
         advPct: !blank(q.AdvancePct) ? num(q.AdvancePct) : num(S(db, 'AdvancePct', 0.5)), qv: oCtQv_(db, q) };
-      if (M) x.total = oCuQTot_(db, q, n);
+      if (M) { x.total = oCuQTot_(db, q, n); x.vat = oB4Mode_(q); x.cash = cashOk_(q); }
       return x;
     });
     out.staff = oCtStaff_(db);
@@ -1829,7 +1850,7 @@ function officeContractGet(token, no) {
     status: String(j.Status || 'Awaiting order'), notes: oUncell_(j.Notes), closed: cl, ev: oCtEvX_(db, j), money: M, can: oQCan_(a) && !cl, lines: lines, qStatus: q ? String(q.Status || '') : '', today: oDayOf_(env.now()),
     fab: lines.filter(function (l) { return l.fab; }).length, lists: { status: uiList_(db, 'JobStatus'), sd: uiList_(db, 'SecDepStatus') }, staff: oCtStaff_(db) };
   if (oStSee_(a)) o.ch = oChOfJob_(db, o.job); // C5: this job's challans (no prices), for logins that see Stock
-  if (M) {
+  if (M) { var b4 = oB4Out_(q); o.vat = b4.vat; o.cash = b4.cash;
     var m = oCtMoney_(db, j, q, qn ? oCtPis_(db, qn) : []);
     o.value = m.value; o.advPct = m.advPct; o.adv = m.adv; o.paid = m.paid; o.set = m.set; o.pi = m.pi;
     o.sd = { amount: blank(j.SecDepAmount) ? 0 : num(j.SecDepAmount), cheque: oUncell_(j.SecDepChequeNo), status: String(j.SecDepStatus || 'None') };
@@ -1850,9 +1871,11 @@ function officeContractMake(token, d) {
     var pm = d.pm == null || d.pm === '' ? '' : (typeof d.pm === 'string' && find(db.rows('Staff'), 'StaffID', d.pm) ? d.pm : oFail_('BADINPUT|project manager'));
     var qp = !blank(q.AdvancePct) ? num(q.AdvancePct) : num(S(db, 'AdvancePct', 0.5)), pct = '';
     if (oCanSeeMoney_(oAcc_(L)) && d.adv != null && d.adv !== '') { var p = Math.round(oQeNum_(d.adv, 0, 100, 2, 'advance') * 100) / 1e4; if (oCt4_(p) !== oCt4_(qp)) pct = p; }
+    var bp = oCanSeeMoney_(oAcc_(L)) ? oB4Patch_(db, q, oB4Args_(d)) : {}; oB4VatLock_(db, q, ex ? String(ex.JobNo) : '', bp); // B4
     var tot = oCuQTot_(db, q, qn); if (typeof tot !== 'number' || !isFinite(tot) || tot <= 0) oFail_('NOTOTAL');
     oQeRate_(env, L);
     oCtUp_(db);
+    if (Object.keys(bp).length) { oPeBump_(env, [qn]); oB4Cols_(db, bp); uiPutRow_(db, 'Quotes', q, bp); oQPdfStale_(env, db, qn, true); tot = quoteTotals(db, qn).total; }
     var jn;
     if (ex) { // ac1b: the quote already has a job (made by a challan, or a cancelled contract): the order goes on that row, no second job
       jn = String(ex.JobNo);
@@ -1862,7 +1885,7 @@ function officeContractMake(token, d) {
       uiPutRow_(db, 'Jobs', ex, pt);
       if (String(q.Status) !== 'Accepted') db.update('Quotes', q, { Status: 'Accepted' });
     } else jn = quoteToJob(db, qn, { woNo: oCell_(wo), woDate: wd || '', pm: pm, extra: { ContractValue: tot, OrderKind: d.kind, AdvancePct: pct } }); // one row write (ContractValue stays the sheet formula live)
-    var w = oCtLog_(db, 'Contract made', jn, qn + ' · ' + d.kind + (wo ? ' ' + wo : '') + (pct !== '' ? ' · advance ' + r2(pct * 100) + ' %' : ''));
+    var w = oCtLog_(db, 'Contract made', jn, qn + ' · ' + d.kind + (wo ? ' ' + wo : '') + (pct !== '' ? ' · advance ' + r2(pct * 100) + ' %' : '') + (Object.keys(bp).length ? ' · VAT ' + oB4Mode_(q) + (cashOk_(q) ? ' · cash' : '') : ''));
     return w ? { job: jn, warn: w } : { job: jn };
   });
 }
@@ -1915,12 +1938,15 @@ function officeContractSave(token, d) {
     var nv = function (k, x) { return k === 'ClientWODate' ? oDay_(x) : String(x == null ? '' : x).replace(/^'/, ''); };
     var cur = function (k) { return String(j[k] == null ? '' : j[k]); }; // text fields: compared as text, a literal leading apostrophe counts
     var ch = Object.keys(p).filter(function (k) { return k in lg ? !(cur(k) === String(lg[k]) || cur(k) === p[k]) : nv(k, p[k]) !== nv(k, j[k]); });
-    if (!ch.length) return { ok: true, same: true, old: 0 };
+    var q4 = M && !blank(j.QuoteNo) ? find(db.rows('Quotes'), 'QuoteNo', String(j.QuoteNo)) : null, bp = q4 ? oB4Patch_(db, q4, oB4Args_(d)) : {}; // B4: VAT / cash on the contract = on its quote
+    if (q4) oB4VatLock_(db, q4, jn, bp);
+    if (!ch.length && !Object.keys(bp).length) return { ok: true, same: true, old: 0 };
     oQeRate_(env, L);
     oCtUp_(db); j = must(db, 'Jobs', 'JobNo', jn);
     var patch = {}; ch.forEach(function (k) { patch[k] = p[k]; });
     var cu = [], wo0 = j.ClientWONo, old = ch.indexOf('ClientWONo') >= 0 ? oCtPdfOld_(db, jn, cu) : 0; // CR7 rule: before the write
-    try { uiPutRow_(db, 'Jobs', j, patch); } catch (e) { oCtPdfBack_(env, db, cu, jn, wo0); throw e; } // CR run 11
+    try { if (ch.length) uiPutRow_(db, 'Jobs', j, patch); } catch (e) { oCtPdfBack_(env, db, cu, jn, wo0); throw e; } // CR run 11
+    if (Object.keys(bp).length) { var qn4 = String(q4.QuoteNo); oPeBump_(env, [qn4]); oB4Cols_(db, bp); q4 = must(db, 'Quotes', 'QuoteNo', qn4); uiPutRow_(db, 'Quotes', q4, bp); oQPdfStale_(env, db, qn4, true); ch = ch.concat(Object.keys(bp)); }
     var w = oCtLog_(db, 'Contract updated', jn, ch.join(', '));
     return w ? { ok: true, old: old, warn: w } : { ok: true, old: old };
   });
@@ -3074,8 +3100,8 @@ function officeQuoteSave(token, d) {
     if (q) { if (oQLocked_(db, q)) oFail_('QLOCKED'); if (typeof d.ev !== 'number' || d.ev !== oQeEv_(db, q)) oFail_('STALE'); oQeOld_(db, q.QuoteNo); }
     oQeRate_(env, L);
     if (!oIsDir_(oAcc_(L)) && !(d.prep == null || d.prep === '' || (typeof d.prep === 'string' && !!L.staff && d.prep === String(L.staff)))) oFail_('BADINPUT|prepared by'); // D2: own name only
-    var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '';
-    if (q && x.pic === oQPicOf_(db, q) && oW4gSame_(db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
+    var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '', b4 = oB4Args_(d);
+    if (q && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oW4gSame_(db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
       var o5 = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), was: was, changed: false, ev: d.ev };
       if (d.pdf !== true) try { var db5 = env.db() || db; o5.view = oQView_(db5, env, oQRow_(db5, q.QuoteNo), L); } catch (e) { delete o5.view; }
       return o5;
@@ -3092,14 +3118,15 @@ function officeQuoteSave(token, d) {
     var d2 = env.db() || db, q2 = must(d2, 'Quotes', 'QuoteNo', ref), p = {};
     if (d2.headers('Quotes').indexOf('ValidityDays') >= 0) { var std = num(S(d2, 'QuoteValidityDays', 30)), v = x.days === std ? '' : x.days; if (String(q2.ValidityDays == null ? '' : q2.ValidityDays) !== String(v)) p.ValidityDays = v; }
     if (d2.headers('Quotes').indexOf('PicID') >= 0 && oQPicOf_(d2, q2) !== x.pic) p.PicID = x.pic; /* QP: the quote's picture */
-    var changed = !q || oQeEv_(d2, q2) !== d.ev || ('ValidityDays' in p) || ('PicID' in p); // a save that changed nothing makes no new Rev
+    var bp = oB4Patch_(d2, q2, b4); Object.keys(bp).forEach(function (k) { p[k] = bp[k]; }); // B4: VAT / cash choice
+    var changed = !q || oQeEv_(d2, q2) !== d.ev || ('ValidityDays' in p) || ('PicID' in p) || Object.keys(bp).length > 0; // a save that changed nothing makes no new Rev
     if (q && changed) oQPdfStale_(env, d2, ref, true); else if (rk) env.del(rk); // CR7 first, before any other write; CR10 record kept only for a change
     if (q && ty0 !== String(x.a.header.QuoteType)) { // CR11: another type = its standard terms (this quote's changes dropped)
       uiDelRows_(d2, 'QuoteTerms', qtRows_(d2, ref));
       ['PaymentDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule'].forEach(function (k) { if (d2.headers('Quotes').indexOf(k) >= 0 && !blank(q2[k])) p[k] = ''; });
     }
     if (was === 'Sent' && changed) { p.Rev = num(q2.Rev) + 1; p.Status = 'Draft'; } // CR10: the OQRV record above is kept until this is written
-    if (Object.keys(p).length) uiPutRow_(d2, 'Quotes', q2, p);
+    if (Object.keys(p).length) { oB4Cols_(d2, p); uiPutRow_(d2, 'Quotes', q2, p); }
     if (p.Rev != null) { try { log_(d2, 'Quote revised', ref, 'Rev ' + p.Rev + ' (edited in the web app)'); } catch (e) { /* log only */ } env.del('OQRV:' + ref); }
     var d3 = env.db() || d2, q3 = must(d3, 'Quotes', 'QuoteNo', ref), out = { no: ref, rev: num(q3.Rev), status: String(q3.Status || 'Draft'), was: was, changed: changed };
     try { out.ev = oQeEv_(d3, q3); } catch (e) { /* W4g: the page then opens the form again for the next save */ }
@@ -3969,7 +3996,7 @@ function officePayCancel(token, id, why) {
 // officeInvPdf(token, no) · officeRcPdf(token, id) -> {url, doc}
 // Codes: NOACCESS, BUSY, SLOW, BADINPUT|field, NOTFOUND, STALE, NOTHING, BILLERR|text, INVSTATE|status, INVPAID|amount, INVLATER|invoice, OVERPAY|open, RCSTATE|status, NOPDF.
 var OAR_TABS_ = ['Invoices', 'InvoiceLines', 'Payments', 'Allocations', 'Proformas', 'Notes', 'Variations', 'Challans', 'ChallanLines', 'StockMoves', 'OffHire', 'Damage'];
-var OAR_INV_ = /^CAE\/INV\/20\d\d\/\d{3,6}$/, OAR_MR_ = /^CAE\/MR\/20\d\d\/\d{3,6}$/, OAR_METHODS_ = ['Bank transfer', 'Cheque', 'Pay order'], OAR_INV_COLS_ = ['MadeBy', 'CancelReason'];
+var OAR_INV_ = /^CAE\/INV\/20\d\d\/\d{3,6}$/, OAR_MR_ = /^CAE\/MR\/20\d\d\/\d{3,6}$/, OAR_METHODS_ = ['Bank transfer', 'Cheque', 'Pay order', 'Cash'] /* B4 (29 Nov, user): cash accepted, no limit */, OAR_INV_COLS_ = ['MadeBy', 'CancelReason'];
 var OAR_DOC_ = { PI: 1, INV: 1, DN: 1 }, OAR_KINDS_ = ['hire', 'stage', 'quote'], OAR_NONCE_ = 'Nonce'; // CR AC2 F3: the nonce kept in the row (durable; the cache only speeds it up)
 var OAR_F05_ = ['CAE-AC-F05', 'Money receipt (payment received from a customer)', 'AC', 'Form', 'Accounts Head', 'Active', 'Receipt', '']; // in the register by oArSetup_ (the D1 seed list stays as it was)
 ODOC_SRC_['CAE-AC-F05'] = ['Payments', 'PayID', function (r) { return String(r.Direction) === 'In'; }];
@@ -3994,10 +4021,10 @@ function oArSubs_(db) { var m = oStMap_(); db.rows('InvoiceLines').forEach(funct
 function oArInvEv_(i) { return oQHash_(JSON.stringify(['InvNo', 'Kind', 'InvDate', 'CustID', 'JobNo', 'AdvanceAdjusted', 'VATPct', 'Mushak63No', 'Status', 'CancelReason'].map(function (k) { var v = i[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }))); }
 function oArInv_(db, no) { var i = typeof no === 'string' && OAR_INV_.test(no) ? find(db.rows('Invoices'), 'InvNo', no) : null; if (!i) oFail_('NOTFOUND'); return i; }
 function oArInvOut_(db, i, SU, NET, X) {
-  var no = String(i.InvNo), sub = r2(SU[no] || 0), vat = r2(sub * num(i.VATPct)), tot = r2(sub + vat), adv = r2(num(i.AdvanceAdjusted)), paid = r2(NET['INV|' + no] || 0), cx = String(i.Status) === 'Cancelled';
+  var no = String(i.InvNo), inc = vatIncl_(i), sub = r2(SU[no] || 0), vat = vatOf_(sub, i.VATPct, inc), tot = grossOf_(sub, i.VATPct, inc), adv = r2(num(i.AdvanceAdjusted)), paid = r2(NET['INV|' + no] || 0), cx = String(i.Status) === 'Cancelled';
   var j = X.jobs[String(i.JobNo)], cu = X.cus[String(i.CustID)], pd = cu && !blank(cu.PaymentDays) ? num(cu.PaymentDays) : num(S(db, 'PaymentDaysDefault', 7)), dn = oQDn_(i.InvDate);
   return { no: no, kind: String(i.Kind || ''), d: oDay_(i.InvDate), due: oDay_(i.DueDate) || (dn == null ? '' : oQDay_(dn + pd)), cust: String(i.CustID || ''), job: oUncell_(i.JobNo), quote: j && !blank(j.QuoteNo) ? String(j.QuoteNo) : '',
-    from: oDay_(i.PeriodFrom), to: oDay_(i.PeriodTo), sub: sub, vat: vat, tot: tot, adv: adv, amt: r2(tot - adv), paid: paid, bal: cx ? 0 : r2(tot - adv - paid), st: String(i.Status || 'Draft'),
+    from: oDay_(i.PeriodFrom), to: oDay_(i.PeriodTo), sub: sub, vat: vat, vatPct: r2(num(i.VATPct) * 100), incl: inc, tot: tot, adv: adv, amt: r2(tot - adv), paid: paid, bal: cx ? 0 : r2(tot - adv - paid), st: String(i.Status || 'Draft'),
     m63: oUncell_(i.Mushak63No), pdf: !blank(i.PDF), by: oUncell_(i.MadeBy), reason: oUncell_(i.CancelReason), ev: oArInvEv_(i) };
 }
 function oArRcOut_(db, p, AL) {
@@ -4154,7 +4181,7 @@ function officeRcSave(token, x) {
     var P0 = db.rows('Payments').filter(function (p) { return String(p[OAR_NONCE_]) === x.nonce; })[0]; if (P0) return { id: String(P0.PayID), again: true }; // CR AC2 F3: a lost cache -> the row says it (no second MR)
     oQeRate_(env, L);
     var c = oArCust_(db, x.cust), date = oCtDay_(x.date, env, 'date'); if (!date || oQDn_(date) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|date');
-    var method = OAR_METHODS_.indexOf(x.method) >= 0 ? x.method : oFail_('BADINPUT|method'), chq = method !== 'Bank transfer';
+    var method = OAR_METHODS_.indexOf(x.method) >= 0 ? x.method : oFail_('BADINPUT|method'), chq = method === 'Cheque' || method === 'Pay order';
     var ref = oQeTxt_(x.ref, 40, 'reference no.', chq), bank = oQeTxt_(x.bank, 60, 'bank'), notes = oQeTxt_(x.notes, 200, 'note');
     var amt = oQeNum_(x.amt, 0.01, OAC_MAX_, 2, 'amount'), vds = x.vds == null || x.vds === '' || x.vds === 0 ? 0 : oQeNum_(x.vds, 0.01, OAC_MAX_, 2, 'VAT deducted');
     if (x.m66 != null && typeof x.m66 !== 'boolean') oFail_('BADINPUT|Mushak-6.6'); var m66 = vds > 0 && x.m66 === true;

@@ -49,9 +49,16 @@ function withLock(fn) {
   var l = LockService.getDocumentLock(); l.waitLock(30000);
   try { return fn(); } finally { l.releaseLock(); }
 }
-var PAY_METHODS = ['Bank transfer', 'Cheque', 'Pay order'];
-var PAY_OUT_METHODS = PAY_METHODS.concat(['Cash']); // AC1 (28 Nov): cash only for payments out to suppliers; receipts stay no-cash
-function payMethodsFor_(dir) { return dir === 'Out' ? PAY_OUT_METHODS : PAY_METHODS; }
+var PAY_METHODS = ['Bank transfer', 'Cheque', 'Pay order']; // expenses / claims / the sheet panel: no cash
+var PAY_OUT_METHODS = PAY_METHODS.concat(['Cash']); // AC1 (28 Nov): cash for payments out to suppliers
+var PAY_IN_METHODS = PAY_OUT_METHODS; // B4 (29 Nov, user): customer receipts accept cash too, no limit
+function payMethodsFor_(dir) { return dir === 'Out' ? PAY_OUT_METHODS : PAY_IN_METHODS; }
+// B4 (29 Nov): VAT per quote / contract = added on top (default) · included in the prices (Quotes / Invoices.VATIncl = Yes) · none (VATPct 0)
+function vatIncl_(r) { return !!r && String(r.VATIncl == null ? '' : r.VATIncl) === 'Yes'; }
+function vatOf_(sub, pct, incl) { pct = num(pct); return incl ? r2(sub * pct / (1 + pct)) : r2(sub * pct); }
+function grossOf_(sub, pct, incl) { return incl ? r2(sub) : r2(sub + vatOf_(sub, pct, false)); }
+function cashOk_(q) { return !!q && String(q.CashOK == null ? '' : q.CashOK) === 'Yes'; } // B4: the quote / contract says cash is accepted (printed terms)
+var OPT_COLS_ = { VATIncl: 1 }; // B4: a formula may name these before the column is there (-> blank)
 function payVoid_(st) { return st === 'Dishonoured' || st === 'Cancelled'; } // AC1: a cancelled payment counts as nothing, like a dishonoured cheque
 var LOC = { YARD: 'LOC-YARD', REPAIR: 'LOC-REPAIR', LOST: 'LOC-LOST', SOLD: 'LOC-SOLD', SUPPLIER: 'LOC-SUPPLIER' };
 
@@ -63,7 +70,7 @@ var CALC = {
   Quotes: {
     ValidUntil: '=IF({QuoteDate}="","",{QuoteDate}+INDEX([Settings.Value],MATCH("QuoteValidityDays",[Settings.Key],0)))',
     Subtotal: '=SUMIFS([QuoteLines.Amount],[QuoteLines.QuoteNo],{QuoteNo},[QuoteLines.Selected],"Yes")',
-    VAT: '=ROUND({Subtotal}*{VATPct},2)', Total: '={Subtotal}+{VAT}', Advance: '=ROUND({Total}*{AdvancePct},2)',
+    VAT: '=IF({VATIncl}="Yes",ROUND({Subtotal}*{VATPct}/(1+{VATPct}),2),ROUND({Subtotal}*{VATPct},2))', Total: '=IF({VATIncl}="Yes",{Subtotal},{Subtotal}+{VAT})', Advance: '=ROUND({Total}*{AdvancePct},2)',
   },
   QuoteLines: { Amount: '=ROUND({Qty}*IF({Months}="",1,{Months})*{Rate},2)' },
   Milestones: { Amount: '=ROUND({Pct}*SUMIFS([QuoteLines.Amount],[QuoteLines.QuoteNo],{QuoteNo},[QuoteLines.Billing],"Milestone",[QuoteLines.Selected],"Yes"),2)' },
@@ -79,7 +86,7 @@ var CALC = {
   Invoices: {
     DueDate: '=IF({InvDate}="","",{InvDate}+IFERROR(1*INDEX([Customers.PaymentDays],MATCH({CustID},[Customers.CustID],0)),INDEX([Settings.Value],MATCH("PaymentDaysDefault",[Settings.Key],0))*1))',
     Subtotal: '=SUMIFS([InvoiceLines.Amount],[InvoiceLines.InvNo],{InvNo})',
-    VAT: '=ROUND({Subtotal}*{VATPct},2)', Total: '={Subtotal}+{VAT}', AmountDue: '={Total}-N({AdvanceAdjusted})',
+    VAT: '=IF({VATIncl}="Yes",ROUND({Subtotal}*{VATPct}/(1+{VATPct}),2),ROUND({Subtotal}*{VATPct},2))', Total: '=IF({VATIncl}="Yes",{Subtotal},{Subtotal}+{VAT})', AmountDue: '={Total}-N({AdvanceAdjusted})',
     Paid: '=SUMIFS([Allocations.Amount],[Allocations.DocType],"INV",[Allocations.DocNo],{InvNo})',
     Balance: '={AmountDue}-{Paid}',
   },
@@ -109,7 +116,7 @@ function colL(db, t, c) {
 }
 function resolveF(db, t, tpl, r) {
   return tpl.replace(/\[(\w+)\.(\w+)\]/g, function (_, T, C) { var L = colL(db, T, C); return T + '!$' + L + ':$' + L; })
-    .replace(/\{(\w+)\}/g, function (_, C) { return colL(db, t, C) + r; });
+    .replace(/\{(\w+)\}/g, function (_, C) { if (OPT_COLS_[C] && db.headers(t).indexOf(C) < 0) return '""'; return colL(db, t, C) + r; });
 }
 
 // ======================================================================= data layer
@@ -253,9 +260,9 @@ function quoteLines(db, quoteNo) {
 }
 function quoteTotals(db, quoteNo) {
   var q = must(db, 'Quotes', 'QuoteNo', quoteNo);
-  var sub = r2(sum(quoteLines(db, quoteNo), lineAmt)), vat = r2(sub * num(q.VATPct)), total = r2(sub + vat);
+  var inc = vatIncl_(q), sub = r2(sum(quoteLines(db, quoteNo), lineAmt)), vat = vatOf_(sub, q.VATPct, inc), total = grossOf_(sub, q.VATPct, inc);
   var adv = blank(q.AdvancePct) ? num(S(db, 'AdvancePct', 0.5)) : num(q.AdvancePct);
-  return { subtotal: sub, vat: vat, total: total, advance: r2(total * adv), advancePct: adv };
+  return { subtotal: sub, vat: vat, total: total, advance: r2(total * adv), advancePct: adv, incl: inc };
 }
 function quoteToPI(db, quoteNo, o) {
   o = o || {};
@@ -523,6 +530,7 @@ function voLines_(db, job) {
     return v.JobNo === job.JobNo && v.Status === 'Approved' && !done.some(function (d) { return d.indexOf('Variation ' + v.VONo + ':') === 0; });
   }).map(function (v) { return { ItemCode: '', Description: 'Variation ' + v.VONo + ': ' + v.Description, Unit: 'lot', Qty: 1, Months: '', Rate: num(v.Amount) }; });
 }
+function jobVATIncl_(db, job) { return vatIncl_(find(db.rows('Quotes'), 'QuoteNo', job.QuoteNo)); }
 function jobVAT_(db, job) { var q = find(db.rows('Quotes'), 'QuoteNo', job.QuoteNo); return q && !blank(q.VATPct) ? num(q.VATPct) : num(S(db, 'VATPct', 0.15)); }
 function unadjustedAdvance(db, job) {
   var pis = db.rows('Proformas').filter(function (p) { return p.QuoteNo === job.QuoteNo && p.Status !== 'Cancelled'; }).map(function (p) { return p.PINo; });
@@ -531,12 +539,13 @@ function unadjustedAdvance(db, job) {
   return Math.max(0, r2(paid - used));
 }
 function makeInvoice_(db, job, kind, date, a, b, lines) {
-  var vatPct = jobVAT_(db, job), sub = r2(sum(lines, lineAmt)), tot = r2(sub + r2(sub * vatPct));
+  var vatPct = jobVAT_(db, job), inc = jobVATIncl_(db, job), sub = r2(sum(lines, lineAmt)), tot = grossOf_(sub, vatPct, inc);
   var adv = Math.min(Math.max(tot, 0), unadjustedAdvance(db, job));
   var inv = {
     InvNo: nextId(db, 'INV', date), Kind: kind, InvDate: toDate(date), CustID: job.CustID, JobNo: job.JobNo,
     PeriodFrom: a != null ? fromDay(a) : '', PeriodTo: b != null ? fromDay(b) : '', VATPct: vatPct, AdvanceAdjusted: adv, Status: 'Draft',
   };
+  if (inc) { if (db.headers('Invoices').indexOf('VATIncl') < 0) db.ensureColumn('Invoices', 'VATIncl'); inv.VATIncl = 'Yes'; }
   db.insert('Invoices', inv);
   var ids = nextIds(db, 'IL', lines.length);
   lines.forEach(function (l, i) { l.LineID = ids[i]; l.InvNo = inv.InvNo; });
@@ -672,13 +681,13 @@ function invoiceFromQuote(db, jobNo, o) {
   return makeInvoice_(db, job, job.JobType === 'Sale' ? 'Sale' : 'Service', o.date ? toDate(o.date) : today(), null, null, lines);
 }
 
-// ======================================================================= payments + allocations (no cash)
+// ======================================================================= payments + allocations
 function allocSum_(db, type, no, payId) {
   return sum(db.rows('Allocations').filter(function (a) { return a.DocType === type && a.DocNo === no && (!payId || a.PayID === payId); }), function (a) { return num(a.Amount); });
 }
 function invTotal(db, invNo) {
   var i = must(db, 'Invoices', 'InvNo', invNo), sub = r2(sum(db.rows('InvoiceLines').filter(function (l) { return l.InvNo === invNo; }), lineAmt));
-  return r2(sub + r2(sub * num(i.VATPct)));
+  return grossOf_(sub, i.VATPct, vatIncl_(i));
 }
 function docInfo(db, type, no) {
   var r, total, date, party;
@@ -728,7 +737,7 @@ function payAvailable(db, p) {
 // p = { Direction, PayDate, PartyType, PartyID, Method, RefNo, Bank, Amount, VDSDeducted, Mushak66Received, Notes }
 function recordPayment(db, p, o) {
   o = o || {};
-  if (payMethodsFor_(p.Direction).indexOf(p.Method) < 0) throw new Error('Payment method must be: ' + payMethodsFor_(p.Direction).join(', ') + (p.Direction === 'Out' ? '' : ' (no cash)'));
+  if (payMethodsFor_(p.Direction).indexOf(p.Method) < 0) throw new Error('Payment method must be: ' + payMethodsFor_(p.Direction).join(', ') + (p.Direction === 'Out' ? '' : ''));
   if (!(num(p.Amount) > 0)) throw new Error('Amount must be > 0');
   var party = p.PartyType === 'Supplier' ? ['Suppliers', 'SupID'] : ['Customers', 'CustID'];
   must(db, party[0], party[1], p.PartyID);
@@ -866,7 +875,7 @@ function assignIds(db) {
     db.rows(t).forEach(function (r) {
       if (!blank(r[idc])) return;
       if (!h.some(function (k) { return k !== idc && !calc[k] && !blank(r[k]); })) return;
-      if (t === 'Payments' && payMethodsFor_(r.Direction).indexOf(r.Method) < 0) throw new Error('Payments row ' + r._r + ': method must be ' + payMethodsFor_(r.Direction).join(' / ') + (r.Direction === 'Out' ? '' : ' (no cash)'));
+      if (t === 'Payments' && payMethodsFor_(r.Direction).indexOf(r.Method) < 0) throw new Error('Payments row ' + r._r + ': method must be ' + payMethodsFor_(r.Direction).join(' / ') + (r.Direction === 'Out' ? '' : ''));
       var ser = typeof cfg[1] === 'function' ? cfg[1](r) : cfg[1], p = {};
       p[idc] = nextId(db, ser, cfg[2] && !blank(r[cfg[2]]) ? r[cfg[2]] : today());
       var d = defaults_(db, t, r); for (var k in d) p[k] = d[k];
@@ -1086,7 +1095,7 @@ function selfTest(o) {
     A.job = quoteToJob(db, 'CAE/Q/2026/001', { date: '22-Nov-2026' });
     var j = must(db, 'Jobs', 'JobNo', A.job);
     eq('A8 job basis', j.HireBasis, 'Item'); eq('A9 min months from quote', j.MinMonths, 2); eq('A10 quote accepted', must(db, 'Quotes', 'QuoteNo', 'CAE/Q/2026/001').Status, 'Accepted');
-    throws('A11 cash refused', function () { recordPayment(db, { Direction: 'In', PartyType: 'Customer', PartyID: 'CUST-0001', Method: 'Cash', Amount: 100 }); }, /no cash/);
+    throws('A11 unknown method refused (B4: cash is accepted)', function () { recordPayment(db, { Direction: 'In', PartyType: 'Customer', PartyID: 'CUST-0001', Method: 'Barter', Amount: 100 }); }, /Payment method must be/);
     A.p1 = recordPayment(db, { Direction: 'In', PayDate: '25-Nov-2026', PartyType: 'Customer', PartyID: 'CUST-0001', Method: 'Cheque', RefNo: '004512', Amount: 9775 });
     eq('A12 advance PI paid', must(db, 'Proformas', 'PINo', A.pi).Status, 'Paid'); eq('A13 receipt number', A.p1, 'CAE/MR/2026/001');
   });

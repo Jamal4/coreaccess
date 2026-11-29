@@ -100,7 +100,7 @@
           // AR-9 receipt inputs (nothing written when refused); auto oldest first; on account; picked over balance
           T(function () {
             var n0 = db.rows('Payments').length, x = function (o) { return E(function () { RS(tA, Object.assign({ cust: C, date: D, method: 'Bank transfer', amt: 100 }, o)); }); };
-            EQ('AR-9a bad inputs', [x({ method: 'Cash' }), x({ method: 'Cheque' }), x({ date: '2026-11-21' }), x({ cust: 'CUST-9999' }), x({ amt: 0 }), x({ vds: -1 }), x({ m66: 'Yes', vds: 5 }), x({ alloc: [{ type: 'INV', no: S1, amt: 101 }] }), x({ alloc: [{ type: 'INV', no: S1, amt: 6000 }], amt: 7000 }), x({ alloc: [{ type: 'BILL', no: 'x', amt: 1 }] }), x({ nonce: 'bad' })].join(),
+            EQ('AR-9a bad inputs', [x({ method: 'Barter' }), x({ method: 'Cheque' }), x({ date: '2026-11-21' }), x({ cust: 'CUST-9999' }), x({ amt: 0 }), x({ vds: -1 }), x({ m66: 'Yes', vds: 5 }), x({ alloc: [{ type: 'INV', no: S1, amt: 101 }] }), x({ alloc: [{ type: 'INV', no: S1, amt: 6000 }], amt: 7000 }), x({ alloc: [{ type: 'BILL', no: 'x', amt: 1 }] }), x({ nonce: 'bad' })].join(),
               'BADINPUT|method,BADINPUT|reference no.,BADINPUT|date,BADINPUT|customer,BADINPUT|amount,BADINPUT|VAT deducted,BADINPUT|Mushak-6.6,OVERPAY|100,OVERPAY|5750,BADINPUT|document 1,BADINPUT|nonce');
             EQ('AR-9b nothing written', db.rows('Payments').length - n0, 0);
             var acc = RS(tA, { cust: C2, date: D, method: 'Bank transfer', amt: 300 }).id;
@@ -163,7 +163,7 @@
           T(function () {
             var l = LI(), cu = l.custs.filter(function (c) { return c.id === C; })[0], g = officeInvGet(tV, H1);
             EQ('AR-16a owed = open invoice balances', cu.owed, l.invs.filter(function (i) { return i.cust === C; }).reduce(function (s, i) { return Math.round((s + i.bal) * 100) / 100; }, 0));
-            EQ('AR-16b invoice view', [g.lines.length, g.lines[1].qty, g.al.length, g.inv.due, l.methods.join('/')].join(), '2,10,1,2026-10-11,Bank transfer/Cheque/Pay order');
+            EQ('AR-16b invoice view', [g.lines.length, g.lines[1].qty, g.al.length, g.inv.due, l.methods.join('/')].join(), '2,10,1,2026-10-11,Bank transfer/Cheque/Pay order/Cash');
             EQ('AR-16c register row for the receipt form', !!find(db.rows(ODOC_REG_), 'Code', 'CAE-AC-F05') || !db.hasTab(ODOC_REG_), true);
           });
         } catch (e) { eq('AR block crash after ' + (LAST || 'start').slice(0, 8), String(e && e.message || e).slice(0, 200), 'no crash'); } })();
