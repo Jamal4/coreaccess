@@ -448,7 +448,7 @@ var BLOCKS_ = {
     });
     var tb = table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }), b.pad ? { pad: b.pad } : undefined);
     if (b.pics && b.pics.length && typeof oSgImgAt_ === 'function') b.pics.forEach(function (f, i) { /* B2: the item's photo at the start of its line's cell; a file that can't be read = no photo (the PDF is still made) */
-      if (f && i < b.rows.length) { try { oSgImgAt_(tb.getCell(i + 1, b.picCol || 1).getChild(0).asParagraph(), f, 40, 30); } catch (e) { /* no photo */ } }
+      if (f && i < b.rows.length) { try { oSgImgAt_(tb.getCell(i + 1, b.picCol || 1).getChild(0).asParagraph(), f, b.picW || 40, b.picH || 30); } catch (e) { /* no photo */ } }
     });
   },
   sums: function (body, b) {
