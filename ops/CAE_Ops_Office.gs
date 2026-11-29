@@ -5227,14 +5227,14 @@ function oB11N_(x) { return tk(Math.round(num(x)), 0); }
 function specRecv_(db) {
   var o = OB11_OPT_ || {}, day = o.day || oDayOf_(Date.now()), R = oB11Recv_(db, day), T = R.tot, n = function (x) { return Math.abs(x) < 0.5 ? '—' : oB11N_(x); };
   var b = [{ t: 'title', text: 'RECEIVABLES — WHO OWES US', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as of ' + longDate(oDayCell_(day)) + ' · Taka, incl. VAT' }];
-  var cols = [{ h: 'No.', w: 22, al: 'C' }, { h: 'Customer', w: 120 }, { h: 'Not due', w: 42, al: 'R' }, { h: '1–30 days', w: 42, al: 'R' }, { h: '31–60', w: 42, al: 'R' }, { h: '61–90', w: 42, al: 'R' }, { h: '90+', w: 42, al: 'R' },
-    { h: 'Open', w: 44, al: 'R' }, { h: 'Held (on acc. + advance)', w: 42, al: 'R' }, { h: 'Net owed', w: 44, al: 'R' }];
+  var cols = [{ h: 'No.', w: 26, al: 'C' }, { h: 'Customer', w: 112 }, { h: 'Not due', w: 42, al: 'R' }, { h: '1–30 days', w: 42, al: 'R' }, { h: '31–60', w: 42, al: 'R' }, { h: '61–90', w: 42, al: 'R' }, { h: '90+', w: 42, al: 'R' },
+    { h: 'Open', w: 44, al: 'R' }, { h: 'Held', w: 46, al: 'R' }, { h: 'Net owed', w: 44, al: 'R' }]; // live 29 Nov: one-line headings
   var rows = R.custs.map(function (c, i) { return [String(i + 1), c.name].concat(OB11_BK_.map(function (k) { return n(c[k]); })).concat([n(c.open), n(r2(c.onacc + c.adv)), n(c.net)]); });
   if (rows.length) rows.push(['', 'Total'].concat(OB11_BK_.map(function (k) { return n(T[k]); })).concat([n(T.open), n(r2(T.onacc + T.adv)), n(T.net)]));
   b.push({ t: 'h', text: 'By customer · days past the due date' }); b.push(rows.length ? { t: 'grid', cols: cols, rows: rows, size: 7.5 } : { t: 'p', text: 'Nobody owes us anything as of this date.', size: 9 });
   var det = []; R.custs.forEach(function (c) { c.docs.forEach(function (d) { det.push([String(det.length + 1), c.name, d.type + ' ' + d.no, d.job || '—', d.d ? oQDayTxt_(d.d) : '—', d.due ? oQDayTxt_(d.due) : '—', d.days > 0 ? String(d.days) : 'not due', oB11N_(d.bal)]); }); });
   if (det.length) { b.push({ t: 'h', text: 'Open documents · ' + det.length });
-    b.push({ t: 'grid', size: 7.5, cols: [{ h: 'No.', w: 22, al: 'C' }, { h: 'Customer', w: 106 }, { h: 'Document', w: 112 }, { h: 'Job', w: 66 }, { h: 'Date', w: 46, al: 'C' }, { h: 'Due', w: 46, al: 'C' }, { h: 'Days late', w: 38, al: 'C' }, { h: 'Balance', w: 46, al: 'R' }], rows: det }); }
+    b.push({ t: 'grid', size: 7.5, cols: [{ h: 'No.', w: 26, al: 'C' }, { h: 'Customer', w: 102 }, { h: 'Document', w: 112 }, { h: 'Job', w: 66 }, { h: 'Date', w: 46, al: 'C' }, { h: 'Due', w: 46, al: 'C' }, { h: 'Days late', w: 38, al: 'C' }, { h: 'Balance', w: 46, al: 'R' }], rows: det }); }
   b.push({ t: 'p', text: 'Open = invoices and debit notes not paid yet (after receipts allocated). Held = receipts not allocated yet + advance paid on proforma invoices not invoiced yet; net owed = open − held.', size: 7.5, after: 4 });
   return { kind: 'Jobs', key: 'JobNo', id: '', folder: 'Receivables', file: 'CAE Receivables ' + day, docTitle: 'Receivables', docNo: 'AR-' + day, blocks: b };
 }
