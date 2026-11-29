@@ -3,14 +3,39 @@
 2. Do **only** the batch named in the user's prompt (section NEXT). Everything else in this file is history / reference.
 3. Tick a box only when it is done and checked; when a batch goes live, move it into LOCKED in the same commit.
 
-## LOCKED — done and live (29 Nov 2026 ~15:30 SGT)
-- Main deployment `AKfycbzuf7yk…` = **Version 86** (description "MAIN Batch 5 go-live: money receipt / invoice / PI PDF download, no blank tab (V86 = e62dfb2)"; rollback = Version 83). TEST deployment = V85 (same code). Editor 16 files = repo `e62dfb2` (sha256 checked 29 Nov 15:27).
-- `main` = merge of PR #22 from `b5-mrpdf`. Branches `ac2-invoices`, `b3-track`, `b4-cash`, `b5-mrpdf` are finished — don't use them.
-- Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed · **Batch 3 project track record** (SC tile, DB tab TrackRecord with 13 Edipro rows, one-page PDF; PR #20) · **Batch 4 cash + VAT modes** (cash customer receipts, no limit; VAT on top / included / none per quote / contract; Verbal order kind; Aziz CAE/J/2026/001 contract + MR/001; PR #21) · **Batch 5 money receipt / invoice / PI PDF** = download + toast, extra tab closes itself (`docTab`).
-- Tests at lock: server 1624 / 0; pages pg_tr 11, pg_ar 38, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
-- Open (not built, user asks): quote / challan / track record PDF still leave a blank tab after downloading — one-line change each to `docTab`.
+## LOCKED — done and live (29 Nov 2026 ~16:31 SGT)
+- Main deployment `AKfycbzuf7yk…` = **Version 91** (description "MAIN Batch 6+7 go-live: quote/challan/track record PDF no blank tab + track record tables, ticks, status (d4a6617)"; rollback = Version 86). TEST deployment = V90 (same code). Editor 16 files = repo `d4a6617` (sha256 checked 29 Nov 16:30). Main URL opens as Director, Track record = two tables with column / row ticks ✔.
+- `main` = merge of PR `b7-trtable` (carries B6). Branches `ac2-invoices`, `b3-track`, `b4-cash`, `b5-mrpdf`, `b6-pdftab`, `b7-trtable` are finished — don't use them.
+- Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed · Batch 3 project track record (PR #20) · Batch 4 cash + VAT modes (PR #21) · Batch 5 money receipt / invoice / PI PDF = download + toast, extra tab closes itself (`docTab`, PR #22) · **Batch 6** quote / challan / track record PDF → `docTab` (no blank tab) · **Batch 7** track record = two tables (ours / partner), column ticks (`cae.trcols`), PDF tick per row (`cae.trskip`), partner switch (`cae.trpar`), PDF widths from text, status by itself (first posted delivery / last posted return; nothing delivered = Upcoming; partner Auto by years).
+- Tests at lock: server 1624 / 0; pages pg_tr 29, pg_ar 38, pg_ac 29, pg_m2 30, pg_ch 33, pg_f 35, pg_w4g 79, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
 
-## NEXT — nothing queued (Batch 5 live). Batch history below.
+## NEXT — Batch 8 and Batch 9 (user 29 Nov 16:21; separate chats, not combined)
+Rules for both: build + test in the harness, one TEST install + one short live check, go-live only on the user's order. Change only what the batch names.
+
+### Batch 8 — stock: raw materials, own production, repair (branch `b8-stock` from main)
+User: "for stock we might buy raw materials to make ringlock / frame / formwork materials and use those raw materials for our own production which goes into inventory. We may also buy raw materials for an existing / upcoming order which we might supply. If supplied, it need not go into the inventory, since it is sent to the buyer as a sold item. Our own items might be damaged or lost on site, and we may repair them to newer sizes with some parts scrapped."
+- **Raw material** item class (RM, e.g. MS pipe, plate, sheet) — bought on a supplier bill / PO, received into the yard as raw stock (qty + unit: m, kg, nos).
+- **Production order** (fabrication, own stock): consume raw materials → make finished items (ringlock standard / ledger, frame, formwork…) that go into inventory; leftover / offcut back to raw, waste to scrap. Raw cost carried onto the made items.
+- **Buy for an order** (supply / sale): raw or bought items linked to a quote / contract go straight out on the delivery as sold items — **no inventory in / out** (same idea as vendor rental: cost to the job, not to stock).
+- **Damaged / lost on site**: returns already split good + damaged (existing rule); add **lost** (write-off, chargeable on rental jobs as before).
+- **Repair to new sizes**: a damaged item → repair order → new item(s) of other sizes (e.g. damaged 3 m tube → 2 m tube) + scrap part written off; stock moves out of Damaged / In repair into the new codes. Reuse the existing damage → repair state, don't rebuild it.
+- Ask the user at the start only what the tools can't decide: raw-material units they buy in (kg / m / nos) and whether scrap is sold (scrap sale income) or just written off.
+
+Paste prompt: `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 8 only. Repo: Jamal4/coreaccess, make branch b8-stock from main (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_tr|pg_ar|pg_ac|pg_m2|pg_ch|pg_f|pg_w4g|pg_m3_r18>.js .. (one at a time). TEST install via Claude in Chrome (open each file by a real click, check the open model index before executeEdits). Ask me for any permission straight away.`
+
+### Batch 9 — scaffold type per project + type thumbnails (branch `b9-sctype` from main)
+User: "our scaffold type for a project should be ringlock scaffold / tubular scaffold / frame scaffold / aluminium scaffold. Use the catalog photos as thumbnails in line to identify them."
+- New field **Scaffold type** (dropdown: Ringlock scaffold · Tubular scaffold · Frame scaffold · Aluminium scaffold) on the project (site / quote / contract — one place, shown where the project is listed: contracts, track record, challans picker).
+- Inline thumbnail next to the type (small, ~24–36 px) wherever the type shows. Pictures (in the repo, don't ask):
+  - Ringlock → `ops/test/image29.png` (ringlock bay, = Drive Quote pictures file `1Q69KL8FzC3Buq64WlATvW4GUOKwL9Otj`); `img/eq-ringlock.webp` is a node close-up, use only if the bay picture can't be used.
+  - Tubular → **`img/eq-tubular.webp`** (user photo 29 Nov 16:21, saved in this commit).
+  - Frame → `img/items/FR-H-17.webp` (frame catalog photo).
+  - Aluminium → `img/eq-mobile-tower.webp` (aluminium mobile tower).
+- Thumbnails as small embedded images (no Drive call per row).
+Paste prompt: `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 9 only. Repo: Jamal4/coreaccess, make branch b9-sctype from main (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_tr|pg_ar|pg_ac|pg_m2|pg_ch|pg_f|pg_w4g|pg_m3_r18>.js .. (one at a time). TEST install via Claude in Chrome (open each file by a real click, check the open model index before executeEdits). Ask me for any permission straight away.`
+
+## Batch history below.
+- Batch 6 (r43 `e92f2a1`, TEST V87) + Batch 7 (r44c `d4a6617`, TEST V90): see LOCKED; full tick lists in git history of this file (commit 39e046d).
 ### Batch 5 state (29 Nov, r42b `e62dfb2`) — money receipt PDF blank tab
 - Cause (live TEST, 29 Nov 15:05): **PDF** = the tab opened in the click goes to Drive `uc?export=download`; the file **does** download (3 copies in ~/Downloads), but a download never loads a page, so the tab stays `about:blank`. Print (= the Drive view) was fine. The app may not write into that tab (Apps Script sandbox: r42 tried, the write is refused on live).
 - [x] B5-a fix (Office.html only, `arPdf` → `docTab`): money receipt / invoice / PI **PDF** = download, toast "The PDF is downloading — find it in your Downloads.", the extra tab is closed 10 s later (`DOC_DL_CLOSE`); Print unchanged. Tests: pg_ar **38** (B5a–b fail on main), server 1624 / 0, pg_tr 11, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116.

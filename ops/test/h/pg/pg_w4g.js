@@ -103,6 +103,13 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('P19 Save & make PDF (W4d): save toast first (Rev 1, making the PDF), then the PDF call: PDF made, Draft, buttons PDF + Print (Batch 1)',
     /Rev 1/.test(TT[0]) && /making the PDF/.test(TT[0]) && /^PDF of CAE\/Q\/2026\/002 made/.test(TT[TT.length - 1]) && db("must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').Status") === 'Draft'
     && /drive\.google\.com/.test(db("String(must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').PDF)")) && /^PDF$/.test($('#qpdf').textContent.trim()) && !!$('#qprt') && !$('#qpdf').disabled, JSON.stringify(TT) + ' ' + busy0);
+  { // B6: quote PDF = download, the extra tab closes itself; Print = the PDF, tab kept
+    const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
+    let P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#qpdf')); await wait(120);
+    ok('B6a quote PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
+    P = pop(); click($('#qprt')); await wait(120);
+    ok('B6b quote Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
+    w.open = () => null; TT.length = 0; }
   V("QF5_STUB_.mk0 = QF5_STUB_.make; PD.update('QuoteLines', PD.rows('QuoteLines').filter(function (l) { return l.QuoteNo === 'CAE/Q/2026/002'; })[0], { Qty: 27 }); QF5_STUB_.make = function () { throw new Error('PG no PDF'); };"); TT.length = 0;
   w.qPdfBg('CAE/Q/2026/002'); const busy1 = $('#qpdf').disabled + ':' + $('#qpdf').textContent + ':mail ' + ($('#qmail') ? $('#qmail').disabled : 'none'); console.log('B1', busy1); await wait(120);
   V("QF5_STUB_.make = QF5_STUB_.mk0;");

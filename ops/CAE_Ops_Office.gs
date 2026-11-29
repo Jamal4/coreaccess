@@ -4351,6 +4351,7 @@ function officeQuoteCancel(token, no, why) {
 // See: SC 1+ / Director. Edit: SC 2+ / Director. Codes: NOACCESS, BUSY, BADINPUT|field, NOTFOUND, STALE, NOTHING.
 var OTR_T_ = 'TrackRecord', OTR_H_ = ['TRID', 'Src', 'JobNo', 'Partner', 'Client', 'Project', 'Sector', 'Scope', 'StartYear', 'EndYear', 'Status', 'Amount', 'Currency', 'Hide', 'Removed', 'Notes', 'MadeBy', 'UpdatedAt'];
 var OTR_ST_ = ['Ongoing', 'Completed', 'Upcoming'], OTR_DONE_ = ['Off-hire', 'Closed', 'Completed'], OTR_CUR_ = ['BDT', 'SGD', 'USD', 'CNY', 'EUR'], OTR_PARTNERS_ = ['Edipro E&C', 'Edipro Services', 'Pro25 Services', 'Edipro group']; // user list 29 Nov
+var OTR_COLS_ = ['ref', 'client', 'project', 'sector', 'scope', 'period', 'status', 'amount']; // B7: columns the user can tick (screen + PDF)
 var OTR_OPT_ = null; // officeTrackPdf -> specTrack_ options for one render
 function oTrSetup_(db) { if (!db.hasTab(OTR_T_)) db.ensureTab(OTR_T_, OTR_H_); else OTR_H_.forEach(function (c) { db.ensureColumn(OTR_T_, c); }); }
 function oTrRows_(db) { return db.hasTab(OTR_T_) ? db.rows(OTR_T_).filter(function (r) { return !blank(r.TRID) && String(r.Removed) !== 'Yes'; }) : []; }
@@ -4366,32 +4367,41 @@ function oTrAuto_(db) { // job -> auto entry (contracts only; a cancelled contra
   db.rows('Jobs').forEach(function (j) {
     if (blank(j.JobNo) || !oCtLive_(j)) return;
     var n = String(j.JobNo), q = qs[String(j.QuoteNo == null ? '' : j.QuoteNo)] || null, s = sites[String(j.SiteID)] || null, c = ch[n] || {}, ty = String(j.JobType || (q ? oQType_(q) : ''));
-    var done = OTR_DONE_.indexOf(String(j.Status)) >= 0 || (ty === 'Sale' && c.d0 != null), from = c.d0 != null ? c.d0 : oTrYear_(j.ClientWODate);
+    var done = OTR_DONE_.indexOf(String(j.Status)) >= 0 || (ty === 'Sale' && c.d0 != null), from = c.d0 != null ? c.d0 : null; // B7 (user 29 Nov 16:02): start = first posted delivery, end = last posted return; nothing delivered yet = Upcoming
     var to = done ? (c.r1 != null ? c.r1 : c.d1 != null ? c.d1 : from) : null, v = null; try { v = oCtValue_(db, j, q); } catch (e) { v = null; }
     var pj = s ? oUncell_(s.Project).trim() : '', code = oTrCode_(pj), loc = s ? oUncell_(s.Address).trim() : '', sub = q ? oUncell_(q.Subject).trim() : ''; // user 29 Nov 14:01: project name, never the client's ref / quote no.
     if (code && sub) sub = sub.split(pj).join('').replace(/[\s\u2014\u2013\-:,·|]+$/, '').replace(/^[\s\u2014\u2013\-:,·|]+/, '').trim();
     var prj = pj && !code ? pj : loc || (sub && !oTrCode_(sub) ? sub : '');
     out[n] = { job: n, client: oUncell_((cus[String(j.CustID)] || {}).Name || j.CustID), project: prj,
-      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : 'Ongoing', amount: v, cur: 'BDT' };
+      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : from == null ? 'Upcoming' : 'Ongoing', amount: v, cur: 'BDT' };
   });
   return out;
 }
 function oTrCode_(t) { t = String(t || '').trim(); return !!t && /\d/.test(t) && /^[A-Za-z0-9\/\-_.&#]+$/.test(t) && /[\/\-_#]|^[A-Za-z]{1,6}\d{3,}/.test(t); } // a reference / quote no. (EMH000921/1, CAE/Q/2026/007), not a project name
 function oTrNum_(v) { return blank(v) || !isFinite(num(v)) ? null : num(v); }
+function oTrKey_(x) { return x.src === 'Own' ? 'J:' + x.job : 'P:' + x.id; } // B7: row key for include / exclude (PDF)
+function oTrStNow_(typed, auto, from, to, now) { // B7: status moves on by itself; a typed Completed stays, a typed Ongoing / Upcoming follows its years
+  if (typed === 'Completed' || auto === 'Completed') return 'Completed';
+  if (to != null && to < now) return 'Completed';
+  if (from != null && from > now) return 'Upcoming';
+  if (typed === 'Upcoming' && from == null) return 'Upcoming';
+  if (typed) return 'Ongoing';
+  return auto || 'Ongoing';
+}
 function oTrList_(db, M, all) { // merged list, own first (newest start first), then partner; all = hidden rows too
-  var au = oTrAuto_(db), ov = {}, rows = [];
+  var au = oTrAuto_(db), ov = {}, rows = [], now = oTrYear_(new Date(oEnv_().now()));
   oTrRows_(db).forEach(function (r) { if (r.Src === 'Own' && !blank(r.JobNo)) ov[String(r.JobNo)] = r; });
   var pick = function (r, k, a) { return r && !blank(r[k]) ? (typeof a === 'number' || a == null && /Year$/.test(k) ? oTrYear_(r[k]) : oUncell_(r[k])) : a; };
   Object.keys(au).forEach(function (n) { var a = au[n], r = ov[n] || null;
     var o = { id: r ? String(r.TRID) : '', src: 'Own', job: n, partner: '', client: pick(r, 'Client', a.client), project: pick(r, 'Project', a.project), sector: pick(r, 'Sector', ''), scope: pick(r, 'Scope', a.scope),
-      from: r && !blank(r.StartYear) ? oTrYear_(r.StartYear) : a.from, to: r && !blank(r.EndYear) ? oTrYear_(r.EndYear) : a.to, status: r && OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : a.status,
+      from: r && !blank(r.StartYear) ? oTrYear_(r.StartYear) : a.from, to: r && !blank(r.EndYear) ? oTrYear_(r.EndYear) : a.to, status: r && OTR_ST_.indexOf(String(r.Status)) >= 0 ? oTrStNow_(String(r.Status), a.status, blank(r.StartYear) ? null : oTrYear_(r.StartYear), blank(r.EndYear) ? null : oTrYear_(r.EndYear), now) : a.status,
       hide: !!r && String(r.Hide) === 'Yes', ev: oTrEv_(r), auto: { client: a.client, project: a.project, scope: a.scope, from: a.from, to: a.to, status: a.status } };
     if (o.status === 'Ongoing' && !(r && !blank(r.EndYear))) o.to = null;
     if (M) { o.amount = r && oTrNum_(r.Amount) != null ? oTrNum_(r.Amount) : a.amount; o.cur = r && !blank(r.Currency) ? String(r.Currency) : 'BDT'; o.auto.amount = a.amount; }
     if (all || !o.hide) rows.push(o); });
   oTrRows_(db).forEach(function (r) { if (r.Src !== 'Partner') return;
     var o = { id: String(r.TRID), src: 'Partner', job: '', partner: oUncell_(r.Partner), client: oUncell_(r.Client), project: oUncell_(r.Project), sector: oUncell_(r.Sector), scope: oUncell_(r.Scope), from: oTrYear_(r.StartYear), to: oTrYear_(r.EndYear),
-      status: OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : (blank(r.EndYear) ? 'Ongoing' : 'Completed'), hide: String(r.Hide) === 'Yes', ev: oTrEv_(r) };
+      status: oTrStNow_(OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '', '', oTrYear_(r.StartYear), oTrYear_(r.EndYear), now), hide: String(r.Hide) === 'Yes', ev: oTrEv_(r), st0: OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '' };
     if (M) { o.amount = oTrNum_(r.Amount); o.cur = blank(r.Currency) ? 'BDT' : String(r.Currency); }
     if (all || !o.hide) rows.push(o); });
   var yr = function (x) { return x.from == null ? 0 : x.from; };
@@ -4445,9 +4455,27 @@ function officeTrackDel(token, id, ev) {
 function oTrPer_(x) { return x.from == null ? '—' : x.from + (x.to != null && x.to !== x.from ? ' – ' + x.to : x.status === 'Ongoing' ? ' – ongoing' : '') + (x.status === 'Upcoming' ? ' (upcoming)' : ''); }
 function oTrAmt_(x) { if (x.amount == null) return '—'; if (!x.cur || x.cur === 'BDT') return tk(x.amount); var v = r2(x.amount), p = (v % 1 ? v.toFixed(2) : String(v)).split('.'); return x.cur + ' ' + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p[1] ? '.' + p[1] : ''); } // live 29 Nov: SGD in thousands (lakh grouping only for Tk)
 function specTrack_(db) {
-  var o = OTR_OPT_ || {}, A = !!o.amounts, rows = oTrList_(db, A, false), own = rows.filter(function (x) { return x.src === 'Own'; }), par = o.partners === false ? [] : rows.filter(function (x) { return x.src === 'Partner'; });
+  var o = OTR_OPT_ || {}, A = !!o.amounts, rows = oTrList_(db, A, false).filter(function (x) { return !(o.skip || {})[oTrKey_(x)]; }), own = rows.filter(function (x) { return x.src === 'Own'; }), par = o.partners === false ? [] : rows.filter(function (x) { return x.src === 'Partner'; });
   var day = o.day || oDayOf_(Date.now()), b = [{ t: 'title', text: 'PROJECT TRACK RECORD', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as of ' + longDate(oDayCell_(day)) }];
-  var grid = function (list, part) { // widths (pt) sum to 482: No, Client, Project, Sector, Scope, [Partner], Period, [Amount]
+  var C = Array.isArray(o.cols) ? OTR_COLS_.filter(function (k) { return o.cols.indexOf(k) >= 0 && (k !== 'amount' || A); }) : null;
+  if (C && !C.length) C = ['client'];
+  var gridC = function (list, part) { // B7: the columns ticked on the screen; No. fixed 26 pt, the rest share 456 pt sized to their text (live 29 Nov: fixed weights broke words, 2 pages)
+    var hd = { ref: part ? 'Partner' : 'Job no.', client: 'Client', project: 'Project / site', sector: 'Sector', scope: 'Scope', period: 'Period', status: 'Status', amount: 'Amount' };
+    var val = function (x, k) { return k === 'ref' ? (part ? x.partner : x.job) : k === 'period' ? (C.indexOf('status') >= 0 ? oTrPer_(x).replace(/ \(upcoming\)$/, '') : oTrPer_(x)) : k === 'amount' ? oTrAmt_(x) : String(x[k] == null ? '' : x[k]); };
+    var rows = list.map(function (x, i) { return [String(i + 1)].concat(C.map(function (k) { return val(x, k); })); });
+    var em = function (t, b) { var w = 0; String(t).split('').forEach(function (ch) { w += /[il.,:;'|!]/.test(ch) ? 0.24 : /[jtfr\/\-\s()\[\]]/.test(ch) ? 0.31 : /[mwMW]/.test(ch) ? 0.85 : /[A-Z&]/.test(ch) ? 0.7 : 0.56; }); return w * (b ? 1.08 : 1); }; // Helvetica-like widths (em)
+    var fit = function (sz, pad) { var mn = [], wa = []; C.forEach(function (k, c) { var lw = Math.max.apply(null, hd[k].split(' ').map(function (wd) { return em(wd, true); })), lt = 0;
+        rows.forEach(function (r) { var v = String(r[c + 1]); lt = Math.max(lt, Math.min(em(v), 16)); v.split(/\s+/).forEach(function (wd) { lw = Math.max(lw, em(wd)); }); if (k === 'amount' || k === 'ref' && !part || k === 'period') lw = Math.max(lw, em(v)); });
+        mn.push(lw * sz + pad + 2); wa.push(Math.max(lt, lw) * sz + pad + 2); }); return { mn: mn, wa: wa, sz: sz, pad: pad, sum: mn.reduce(function (a, b) { return a + b; }, 0) }; };
+    var F = fit(8.5, 12); if (F.sum > 456) F = fit(7.5, 8); if (F.sum > 456) F = fit(7, 6);
+    var mn = F.mn, wa = F.wa, sm = F.sum, ws;
+    if (sm >= 456) ws = mn.map(function (m) { return 456 * m / sm; });
+    else { var ex = 456 - sm, gw = wa.map(function (w, c) { return w - mn[c]; }), sg = gw.reduce(function (a, b) { return a + b; }, 0);
+      ws = mn.map(function (m, c) { return m + ex * (sg > 0 ? gw[c] / sg : m / sm); }); }
+    var left = 456, cols = [{ h: 'No.', w: 26, al: 'C' }];
+    C.forEach(function (k, c) { var w = c === C.length - 1 ? left : Math.floor(ws[c]); left -= w; var o2 = { h: hd[k], w: w }; if (k === 'amount') o2.al = 'R'; else if (k === 'period' || k === 'status') o2.al = 'C'; cols.push(o2); });
+    var g = { t: 'grid', cols: cols, rows: rows }; if (F.sz !== 8.5) { g.size = F.sz; g.pad = [3, 3, F.pad / 2, F.pad / 2]; } return g; };
+  var grid = C ? gridC : function (list, part) { // widths (pt) sum to 482: No, Client, Project, Sector, Scope, [Partner], Period, [Amount]
     var w = part ? (A ? [26, 68, 64, 70, 60, 58, 56, 80] : [26, 90, 84, 74, 64, 66, 78, 0]) : (A ? [26, 94, 92, 50, 92, 0, 56, 72] : [26, 108, 110, 62, 106, 0, 70, 0]); // live 29 Nov: Petrochemical / Subcontract / SGD 10,000,000 on one line
     var cols = [{ h: 'No.', w: w[0], al: 'C' }, { h: 'Client', w: w[1] }, { h: 'Project / site', w: w[2] }, { h: 'Sector', w: w[3] }, { h: 'Scope', w: w[4] }];
     if (part) cols.push({ h: 'Partner', w: w[5] }); cols.push({ h: 'Period', w: w[6], al: 'C' }); if (A) cols.push({ h: 'Amount', w: w[7], al: 'R' });
@@ -4461,9 +4489,11 @@ if (typeof PDF_SPECS === 'object' && PDF_SPECS) PDF_SPECS.Track = oSgWrap_('Trac
 function officeTrackPdf(token, o) {
   var L = officeGate_(token, OQ_NEED_), a = oAcc_(L), M = oCanSeeMoney_(a), env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
   o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
-  if (!oTrList_(db, false, false).length) oFail_('NOTHING');
+  var skip = {}; (Array.isArray(o.skip) ? o.skip : []).slice(0, 2000).forEach(function (k) { if (typeof k === 'string' && k.length <= 80) skip[k] = true; });
+  if (!oTrList_(db, false, false).filter(function (x) { return !skip[oTrKey_(x)] && (x.src === 'Own' || o.partners !== false); }).length) oFail_('NOTHING');
   var st = QF5_STUB_ || {}, prev = OQ_ACT_, k = OTR_OPT_, r;
-  OTR_OPT_ = { amounts: M && o.amounts === true, partners: o.partners !== false, day: oDayOf_(env.now()) }; OQ_ACT_ = 'office:' + L.email;
+  var cols = Array.isArray(o.cols) ? OTR_COLS_.filter(function (k) { return o.cols.indexOf(k) >= 0; }) : null;
+  OTR_OPT_ = { amounts: M && (cols ? cols.indexOf('amount') >= 0 : o.amounts === true), partners: o.partners !== false, day: oDayOf_(env.now()), cols: cols, skip: skip }; OQ_ACT_ = 'office:' + L.email;
   try { r = (st.make || makePdf)(db, 'Track', '', { noLink: true }); } finally { OTR_OPT_ = k; OQ_ACT_ = prev; }
   return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
 }

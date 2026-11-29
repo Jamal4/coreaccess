@@ -441,12 +441,12 @@ var BLOCKS_ = {
   },
   h: function (body, b) { para_(body, b.text, { size: 10.5, bold: true, color: 'teal', before: 15, after: 6 }); },
   grid: function (body, b) {
-    var head = b.cols.map(function (c) { return { v: c.h, fill: 'ink', color: 'white', bold: true, align: c.al }; });
+    var head = b.cols.map(function (c) { return { v: c.h, fill: 'ink', color: 'white', bold: true, align: c.al, size: b.size }; }); // b.size / b.pad: optional (B7 track record, many columns)
     var rows = b.rows.map(function (r, i) {
       var last = b.boldLast && i === b.rows.length - 1;
-      return r.map(function (v, j) { return { v: v, align: b.cols[j].al, fill: last ? 'sky' : (i % 2 ? 'band' : null), bold: last }; });
+      return r.map(function (v, j) { return { v: v, align: b.cols[j].al, fill: last ? 'sky' : (i % 2 ? 'band' : null), bold: last, size: b.size }; });
     });
-    var tb = table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }));
+    var tb = table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }), b.pad ? { pad: b.pad } : undefined);
     if (b.pics && b.pics.length && typeof oSgImgAt_ === 'function') b.pics.forEach(function (f, i) { /* B2: the item's photo at the start of its line's cell; a file that can't be read = no photo (the PDF is still made) */
       if (f && i < b.rows.length) { try { oSgImgAt_(tb.getCell(i + 1, b.picCol || 1).getChild(0).asParagraph(), f, 40, 30); } catch (e) { /* no photo */ } }
     });
