@@ -2593,7 +2593,7 @@ function officeRepairSave(token, x) {
   return oB8W_(token, oStCan_, function (env, db, L) {
     x = x && typeof x === 'object' && !Array.isArray(x) ? x : {}; oB8Nonce_(x);
     var was = oB8Again_(db, 'Conversions', x);
-    if (was) { if (String(was.Status) === 'Posted') return { no: String(was.ConvID), again: true }; oFail_('STATE|' + String(was.Status)); }
+    if (was) { if (String(was.Status) === 'Posted') { oB8ConvScrap_(db, String(was.ConvID), was.ConvDate); return { no: String(was.ConvID), again: true }; } oFail_('STATE|' + String(was.Status)); }
     var d = oB8Day_(x, env), dm = null, it;
     if (typeof x.damageId === 'string' && x.damageId) { dm = find(db.rows('Damage'), 'DamageID', x.damageId); if (!dm || String(dm.Status) === 'Cancelled' || !blank(dm.Outcome) || !(num(dm.QtyDamaged) > 0)) oFail_('BADINPUT|damage row'); it = oB8Item_(db, String(dm.ItemCode), 'item'); }
     else it = oB8Item_(db, x.item, 'item');
@@ -2605,14 +2605,19 @@ function officeRepairSave(token, x) {
     if (seen[c] && outs.filter(function (o) { return o.toItem === c; })[0].qty > q + 1e-9) oFail_('BADINPUT|made ' + c + ' (more than the qty)');
     var sc = null; if (x.scrap && x.scrap.qty != null && x.scrap.qty !== '') { var si = oB8Item_(db, x.scrap.item, 'scrap item'); if (!oB8Scrap_(si)) oFail_('BADINPUT|scrap item'); sc = { c: String(si.ItemCode), q: oB8Q_(x.scrap.qty, 'scrap kg') }; }
     oQeRate_(env, L);
-    var lines = outs.length ? outs : [{ toItem: c, qty: q, kind: 'Scrap' }];
+    var lines = (outs.length ? outs : [{ toItem: c, qty: q, kind: 'Scrap' }]).concat(sc ? [{ toItem: sc.c, qty: sc.q, kind: 'Scrap' }] : []); // the scrap kg kept as a Scrap line (no move by the engine): a retry adds its move if missing
     var r = saveConversion(db, { date: x.date, locId: LOC.REPAIR, fromItem: c, fromQty: q, damageId: dm ? String(dm.DamageID) : '', notes: oQeTxt_(x.notes, 300, 'note'), post: false, lines: lines });
     var cv = must(db, 'Conversions', 'ConvID', r.ref); db.update('Conversions', cv, { Nonce: x.nonce, SubmittedBy: oCell_(L.name || L.email) });
     try { var p = postConversion(db, r.ref); } catch (e) { db.update('Conversions', must(db, 'Conversions', 'ConvID', r.ref), { Nonce: '' }); cancelConversion(db, r.ref); oFail_('NOTPOSTED|' + String(e.message || e).replace(/^Not posted:\n/, '').replace(/\n/g, '; ').slice(0, 300)); }
-    if (sc) oB8Moves_(db, r.ref, 'Conversion', d, [[sc.c, sc.q, OB8_PROD_, LOC.SCRAP]]);
+    oB8ConvScrap_(db, r.ref, d);
     var w = oCtLog_(db, 'Repair posted', r.ref, p.outcome + ' · ' + q + ' ' + c + (sc ? ' · ' + sc.q + ' kg scrap' : ''));
     var o = { no: r.ref, outcome: p.outcome }; if (oCanSeeMoney_(oAcc_(L))) o.wo = p.value; if (w) o.warn = w; return o;
   });
+}
+function oB8ConvScrap_(db, id, d) { // a posted repair's scrap kg (its Scrap line of a scrap item) -> LOC-SCRAP, once
+  if (oB8Mine_(db, id, 'Conversion').some(function (v) { return String(v.FromLoc) === OB8_PROD_; })) return;
+  var mv = convLines_(db, id).filter(function (l) { return String(l.Kind) === 'Scrap' && /^SCR-\d+$/.test(String(l.ToItem)) && num(l.Qty) > 0; }).map(function (l) { return [String(l.ToItem), num(l.Qty), OB8_PROD_, LOC.SCRAP]; });
+  oB8Moves_(db, id, 'Conversion', d, mv);
 }
 function officeRepairCancel(token, id, reason) {
   officeGate_(token, null);
