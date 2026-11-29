@@ -47,5 +47,5 @@
             res.push(E(function () { S({ cls: 'XX', nonce: 'b2nonce-0004' }); }), E(function () { S({ cls: 'RL', code: 'RL-0100', nonce: 'b2nonce-0005' }); }), E(function () { S({ cls: 'RL', nonce: 'x' }); }), E(function () { S({ cls: 'RL' }); }));
             res.push(S({ code: 'B2-TYPED' }).code, (officeStockList(tY).classes.filter(function (c) { return c[0] === 'RL'; })[0] || [])[2]);
             EQ('B2-4 item code by class: next no., retry = same item, refusals, typed code still accepted by the server, classes listed', res.join('|'),
-              'RL/Ringlock/RL-0008|RL,CL,TC,STL,ALU,BD,CON,SV,OT|RL-0008|B2 new item|same item|1|RL-0009|CON-0001|BADINPUT|class|BADINPUT|class|BADINPUT|nonce|BADINPUT|nonce|B2-TYPED|RL-0010'); })();
+              'RL/Ringlock/RL-0008|RL,CL,TC,STL,ALU,BD,CON,RM,SCR,SV,OT|RL-0008|B2 new item|same item|1|RL-0009|CON-0001|BADINPUT|class|BADINPUT|class|BADINPUT|nonce|BADINPUT|nonce|B2-TYPED|RL-0010'); })();
         } catch (e) { eq('B2 crashed after ' + LAST.slice(0, 6), String(e && e.stack || e).slice(0, 400), 'no crash'); } finally { OSG_DRV_ = kd; } })();
