@@ -9,7 +9,7 @@
 - Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed.
 - Tests at lock: server 1608 / 0; pages pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
 
-## NEXT — Batch 3 (track record). Branch `b3-track` (from main `89e506d`).
+## NEXT — Batch 3 (track record) on TEST V80, waiting for go-live order; then Batch 4 (cash contract, see below). Branch `b3-track` (from main `89e506d`).
 Paste prompt:
 `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 3 only. Ask me for the Edipro partner project list first. Repo: Jamal4/coreaccess branch b3-track (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ar|pg_ac|pg_m2|pg_ch|pg_f|pg_w4g|pg_m3_r18>.js .. (one at a time). TEST install via Claude in Chrome (open each file by a real click, check the open model index before executeEdits). Ask me for any permission straight away.`
 
@@ -73,10 +73,19 @@ Then, same round — **document rules** (user 23:17):
 ### Batch 3 state (29 Nov, r40) — tick a box only when done and checked
 - [x] B3-a server: tab **TrackRecord** (auto, `oTrSetup_` on the first save: TRID, Src Own / Partner, JobNo, Partner, Client, Project, Scope, StartYear, EndYear, Status, Amount, Currency, Hide, Removed, Notes, MadeBy, UpdatedAt). Own rows = **live from contracts** (`oCtLive_` jobs, no sync code; contract / challan code untouched): start year = first posted delivery (else order date), end year = last posted return (else last delivery) once Completed; status auto = job Off-hire / Closed / Completed or a Sale with a posted delivery; scope = quote subject (else "<type> scaffolding"); amount = contract value. A TrackRecord Own row only holds typed overrides (blank = auto) + Hide; "Back to auto" = Removed. Partner rows (Edipro E&C / Edipro Services / Pro25 / Edipro group), any currency. `officeTrackList / officeTrackSave / officeTrackDel / officeTrackPdf` (see SC 1+, edit SC 2+, amounts = money logins). PDF `Track` (PDF › Track record, "CAE Track Record <date>", no doc-control code, our section + partner section, amounts / partners optional, hidden rows left out).
 - [x] B3-b screen: tile **SC › Track record** (chips All / Ours / Partner / Hidden, edit dialog with auto values as placeholders, "Partner project", "PDF to share" with Show amounts / Include partner).
-- Tests r40: server **1616 / 0** (`tools9/b3_block.js` B3-1…4b), new page test `h/pg/pg_tr.js` **11**, pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116.
-- [ ] B3-c partner list from the user → entered on the DB via the screen (the live check)
-- [ ] B3-d TEST install (editor 16 files sha256 = repo) + live check: Track record list + partner rows + one PDF (opened for the user)
-- [ ] B3-e go-live (user order)
+- r40b–g (live check, 29 Nov): + **Sector** column, status **Upcoming**, years up to now + 10 (user list: 2027–2030), partner list Edipro E&C / Edipro Services / **Pro25 Services** / Edipro group; foreign currency grouped in thousands (SGD 7,000,000; Tk keeps lakh); PDF column widths + one-line headings + record no. `TR-<date>` → **one page** with 14 rows.
+- Tests r40g `0710908`: server **1618 / 0** (B3-1…4c), pg_tr **11**, pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116.
+- [x] B3-c partner list (user 13:12): 13 Edipro rows in DB tab TrackRecord (TR-0001 via the screen, TR-0002…13 appended to the sheet). Readings to confirm by the user: truncated names expanded (Cape East Singapore, Multi Scaff Engineering, Wahloon Engineering, SMCC Singapore, YKK AP Singapore, Takenaka Singapore, One Raffles Place, Google / Amazon / Facebook Data Centre, Commercial office); "Exxon Mobile" → ExxonMobil; all amounts SGD. SGA end = 2025 (user 13:44).
+- [x] B3-d TEST install: editor 16 files sha256 = repo `0710908` after reload, TEST deployment **Version 80** (main still V75). Live: Track record tile + list (AG MELCO J/003 auto + 13 partner) ✔, PDF with amounts `CAE Track Record 2026-11-29.pdf` (PDF › Track record) = 1 page ✔, opened for the user. Nothing to clean up (the partner rows are real data).
+- [ ] B3-e go-live (user order): deploy main = the TEST version, then merge `b3-track` → main.
+
+## Batch 4 — cash contract without VAT (user 29 Nov 13:44) — **unlocks AC2 receipts (user's words: "allow the system to accept cash")**
+User: "aziz pipe is our first contract in cash transaction without vat. allow the system to accept cash". Aziz = job CAE/J/2026/001 (CUST-0001, quote Q/001, Awaiting order, no WO, no challan; not a contract since ac1b, so not in the track record yet).
+- Payment terms per contract/quote: **Cash** allowed (receipts AC2: method Cash for customer receipts; engine `NO_CASH_` rule + money receipt line + quote terms 4.2 "We do not accept cash" must follow the contract's terms, not a global ban).
+- **No VAT** per quote / contract (VATPct 0 → quote, PI, invoice show no VAT / Mushak-6.3 lines; VDS not applicable).
+- Aziz J/001 recorded as a contract (order kind for a cash deal without paper) → shows in Contracts + Track record.
+- Ask the user at the start: cash for every customer or only per contract? Cash receipt limit (if any)? Does "without VAT" mean VAT-exempt or VAT included in the price?
+Paste prompt: `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 4 only (AC2 receipts unlocked for cash). Repo: Jamal4/coreaccess branch b4-cash (from main after Batch 3 go-live; add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_tr|pg_ar|pg_ac|pg_m2|pg_ch|pg_f|pg_w4g|pg_m3_r18>.js .. (one at a time). TEST install via Claude in Chrome (open each file by a real click, check the open model index before executeEdits). Ask me for any permission straight away.`
 
 ## Rule
 Everything above (fixes and features) goes into the next chat(s), built cheaply as above.
