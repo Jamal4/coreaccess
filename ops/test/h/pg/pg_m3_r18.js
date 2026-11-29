@@ -74,7 +74,7 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   ok('M3P6 "On sites" chip: nothing there yet', $$('.qcard').length === 0 && /No items match/.test($('#slist').textContent));
   click($('.chip[data-f="all"]')); await wait(20);
   click($('#sn')); await wait(30);
-  ok('B2P1 new item: Class list (prefixes), no typed code field, code box read-only', !!$('#xcl') && $$('#xcl option').map(o => o.value).join(',') === ',RL,CL,TC,STL,ALU,BD,CON,SV,OT' && $('#xcn').readOnly && !$('#xc'));
+  ok('B2P1 new item: Class list (prefixes), no typed code field, code box read-only', !!$('#xcl') && $$('#xcl option').map(o => o.value).join(',') === ',RL,CL,TC,STL,ALU,BD,CON,RM,SCR,SV,OT' && $('#xcn').readOnly && !$('#xc'));
   type0($('#xn'), 'X'); const nc = calls.length; click($('#dyes')); await wait(30);
   ok('M3P7 B2 new item: no class stopped on the page (no call)', /Pick the class/.test($('#derr').textContent) && calls.length === nc, $('#derr').textContent);
   $('#xcl').value = 'RL'; $('#xcl').dispatchEvent(new w.Event('change', { bubbles: true }));

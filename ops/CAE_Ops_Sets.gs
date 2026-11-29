@@ -361,6 +361,8 @@ function chVendorAll_(db, except) { // r34 F5: job -> vendor -> item -> qty out,
 }
 function chPostVendor_(db, c) { // r28 F2: Posted with no StockMoves: own and rented-in stock untouched; the job goes on hire as for any delivery. r34 F5: a vendor Return too (job status unchanged)
   var no = c.ChallanNo, ls = db.rows('ChallanLines').filter(function (l) { return l.ChallanNo === no; }); if (!ls.length) throw new Error(no + ' has no lines');
+  if (c.Kind === 'Sale') { var sj = blank(c.JobNo) ? null : must(db, 'Jobs', 'JobNo', c.JobNo); if (!sj) throw new Error(no + ': a sale needs its job'); if (String(sj.Status) === 'Closed') throw new Error(no + ': job ' + sj.JobNo + ' is closed'); // Batch 8: bought for this order, straight to the buyer: no StockMoves
+    chPostTail_(db, c, sj, [], new Date()); log_(db, 'Challan posted', no, 'Sale · bought for this order' + (blank(c.SupID) ? '' : ' from ' + c.SupID) + ' · no stock moves'); return { moves: 0, damage: 0 }; }
   var ret = c.Kind === 'Return'; if ((c.Kind !== 'Delivery' && !ret) || blank(c.SupID)) throw new Error(no + ': a vendor rental challan is a Delivery or Return with its vendor');
   var job = blank(c.JobNo) ? null : must(db, 'Jobs', 'JobNo', c.JobNo); if (job && String(job.Status) === 'Closed') throw new Error(no + ': job ' + job.JobNo + ' is closed');
   if (ret) { if (!job) throw new Error(no + ': a return needs its job'); var vo = chVendorOut_(db, job.JobNo, c.SupID, no), errs = [];

@@ -2033,7 +2033,7 @@ var OST_PRICE_ = { hire: 'HireRateMonth', sale: 'SalePrice', repl: 'ReplacementC
 var OST_EV_ = ['ItemCode', 'Name', 'Category', 'Size', 'Unit', 'WeightKg', 'StockTracked', 'IsSet', 'ForHire', 'ForSale', 'ReorderLevel', 'Status', 'PicID']; // F3: + the picture
 var OST_CODE_ = /^[A-Z0-9][A-Z0-9.-]{1,23}$/; // as the live codes (TC-TUBE-0.5)
 // B2: a new item's code is made from its class: prefix + '-' + next free 4-digit no. (RL-0001); codes already there are kept (RL-STD-20 is not counted)
-var OIC_CLS_ = [['RL', 'Ringlock'], ['CL', 'Cuplock'], ['TC', 'Tube & coupler'], ['STL', 'Steel'], ['ALU', 'Aluminium'], ['BD', 'Board / plank'], ['CON', 'Consumable'], ['SV', 'Service'], ['OT', 'Other']];
+var OIC_CLS_ = [['RL', 'Ringlock'], ['CL', 'Cuplock'], ['TC', 'Tube & coupler'], ['STL', 'Steel'], ['ALU', 'Aluminium'], ['BD', 'Board / plank'], ['CON', 'Consumable'], ['RM', 'Raw material'], ['SCR', 'Scrap'], ['SV', 'Service'], ['OT', 'Other']];
 function oIcNext_(db, pfx) {
   var re = new RegExp('^' + pfx + '-(\\d+)$'), n = 0;
   db.rows('Items').forEach(function (r) { var m = re.exec(String(r.ItemCode == null ? '' : r.ItemCode).trim().toUpperCase()); if (m) n = Math.max(n, +m[1]); });
@@ -2388,6 +2388,280 @@ function officeLocSave(token, x) {
     return w ? { code: code, warn: w } : { code: code };
   });
 }
+// ----------------------------------------------------------------- Batch 8 (29 Nov): workshop — raw material in, production, repair to new sizes, scrap sale
+// Raw material = item class RM (code RM-0001 …), counted in its own unit (Items.Unit: kg / tonne / m / nos …). Received on a GRN (StockIns):
+//   StockMoves Supplier -> yard, RefType GRN; bought in another unit = converted (kg <-> tonne; weight <-> the item's unit via Items.WeightKg).
+// Production order (Productions + ProdLines): inputs yard -> LOC-PROD (consumed), outputs LOC-PROD -> yard (made items, offcut back to raw =
+//   an RM output), scrap LOC-PROD -> LOC-SCRAP as the scrap item (class SCR, kg). Input cost (GRN / earlier production unit costs, else
+//   Items.AvgCost / ReplacementCost) is carried onto the outputs by weight (all outputs weighed) else by qty.
+// Repair to new sizes = the existing Conversion engine (Sets.gs saveConversion / postConversion, Damage.Outcome): damaged item in Repair ->
+//   output items to the yard, the rest written off at LOC-SCRAP; its scrap weight goes to LOC-SCRAP as the scrap item (RefType Conversion,
+//   so cancelConversion reverses it too).
+// Scrap sale (ScrapSales): scrap item LOC-SCRAP -> LOC-SOLD, RefType ScrapSale; amount = kg x rate (income, method Cash / bank / cheque).
+// Bought for an order: a Sale challan with Material source "Bought for this order" (MatSource Vendor on a Sale): no stock in / out (Sets.gs).
+// Every write: nonce kept durably on its row (a retry finishes the same record, never a 2nd); header row first, moves, then Posted.
+var OB8_UNITS_ = ['nos', 'pc', 'set', 'm', 'ft', 'kg', 'tonne', 'sheet', 'length', 'bundle', 'lot'];
+var OB8_W_ = { kg: 1, tonne: 1000 }; // weight units -> kg
+var OB8_PROD_ = 'LOC-PROD';
+var OB8_T_ = {
+  StockIns: ['GRNNo', 'InDate', 'ItemCode', 'Qty', 'BuyQty', 'BuyUnit', 'LocID', 'UnitCost', 'Amount', 'SupID', 'BillID', 'Ref', 'Status', 'Notes', 'MadeBy', 'Nonce', 'CancelReason'],
+  Productions: ['ProdID', 'ProdDate', 'LocID', 'Status', 'InCost', 'ScrapKg', 'Notes', 'MadeBy', 'Nonce', 'CancelReason'],
+  ProdLines: ['ProdLineID', 'ProdID', 'Dir', 'ItemCode', 'Qty', 'UnitCost', 'Cost'],
+  ScrapSales: ['SSID', 'SaleDate', 'ItemCode', 'Qty', 'Rate', 'Amount', 'Buyer', 'Method', 'Ref', 'Status', 'MadeBy', 'Nonce', 'CancelReason']
+};
+var OB8_SEQ_ = [['GRN', 'CAE/GRN/', 3], ['PRD', 'CAE/PRD/', 3], ['SS', 'CAE/SS/', 3]];
+var OB8_METHODS_ = ['Cash', 'Bank transfer', 'Cheque'];
+function oB8Ready_(db) {
+  return Object.keys(OB8_T_).every(function (t) { return db.hasTab(t); }) && !!find(db.rows('Locations'), 'LocID', OB8_PROD_) && !!find(db.rows('Locations'), 'LocID', LOC.SCRAP) &&
+    db.rows('Items').some(function (r) { return /^SCR-\d+$/.test(String(r.ItemCode || '')); }) && (!db.hasTab('Conversions') || db.headers('Conversions').indexOf('Nonce') >= 0) && !oB8UnitsMissing_(db).length;
+}
+function oB8UnitsMissing_(db) { var u = uiList_(db, 'Unit'); return OB8_UNITS_.filter(function (x) { return u.indexOf(x) < 0; }); }
+function oB8Setup_(db) { // first workshop use: tabs, number series, workshop location, scrap item, units (safe to repeat)
+  Object.keys(OB8_T_).forEach(function (t) { if (!db.hasTab(t)) db.ensureTab(t, OB8_T_[t]); else OB8_T_[t].forEach(function (c) { db.ensureColumn(t, c); }); });
+  if (db.hasTab('Conversions')) db.ensureColumn('Conversions', 'Nonce');
+  var yr = String(today().getFullYear()), seqs = db.rows('Sequences');
+  OB8_SEQ_.forEach(function (s) { if (!seqs.some(function (x) { return String(x.SeqKey).indexOf(s[0] + '-') === 0; })) db.insert('Sequences', { SeqKey: s[0] + '-' + yr, Prefix: s[1], Year: yr, Pad: s[2], LastNo: 0 }); });
+  if (!find(db.rows('Sequences'), 'SeqKey', 'PRL')) db.insert('Sequences', { SeqKey: 'PRL', Prefix: 'PRL-', Year: '', Pad: 5, LastNo: 0 });
+  if (db.ss && typeof ensureAllowed_ === 'function') { try { ensureAllowed_(db, 'Locations', 'Type', ['Workshop', 'Scrap']); ensureAllowed_(db, 'StockMoves', 'RefType', ['GRN', 'GRN-Cancel', 'Production', 'Production-Cancel', 'ScrapSale', 'ScrapSale-Cancel', 'Conversion', 'Conversion-Cancel']); } catch (e) { /* no dropdown there */ } }
+  if (!find(db.rows('Locations'), 'LocID', OB8_PROD_)) db.insert('Locations', { LocID: OB8_PROD_, Name: 'Workshop (production / repair)', Type: 'Workshop', SiteID: '', Status: 'Active' });
+  if (!find(db.rows('Locations'), 'LocID', LOC.SCRAP)) db.insert('Locations', { LocID: LOC.SCRAP, Name: 'Scrap / write-off', Type: 'Scrap', SiteID: '', Status: 'Active' });
+  if (!db.rows('Items').some(function (r) { return /^SCR-\d+$/.test(String(r.ItemCode || '')); })) db.insert('Items', { ItemCode: 'SCR-0001', Name: 'MS scrap (steel)', Category: '', Unit: 'kg', StockTracked: 'Yes', ForSale: 'Yes', ForHire: 'No', Status: 'Active' });
+  var miss = oB8UnitsMissing_(db);
+  if (miss.length && db.hasTab('Lists') && db.headers('Lists').indexOf('Unit') >= 0 && db.ss) { // the live Units list: added below the last unit
+    var sh = db.sheet('Lists'), j = db.headers('Lists').indexOf('Unit') + 1, v = sh.getRange(2, j, Math.max(sh.getLastRow() - 1, 1), 1).getValues(), n = 0;
+    for (var i = v.length - 1; i >= 0; i--) if (!blank(v[i][0])) { n = i + 1; break; }
+    sh.getRange(2 + n, j, miss.length, 1).setValues(miss.map(function (u) { return [u]; }));
+  }
+}
+function oB8Item_(db, code, what) { // a stock item the workshop can move (tracked, not a set, active)
+  var c = oStCode_(code), it = c ? find(db.rows('Items'), 'ItemCode', c) : null;
+  if (!it || oStYes_(it.IsSet) || !oStYes_(it.StockTracked) || oStSt_(it) !== 'Active') oFail_('BADINPUT|' + what);
+  return it;
+}
+function oB8Scrap_(it) { return /^SCR-\d+$/.test(String(it.ItemCode)); }
+function oB8Q_(v, what) { return oQeNum_(v, 0.001, 1e7, 3, what); } // up to 3 decimals (kg, m)
+function oB8Wt_(it) { var w = num(it.WeightKg); return isFinite(w) && w > 0 ? w : 0; }
+function oB8Conv_(it, q, u) { // qty bought in unit u -> the item's own unit; null = can't convert
+  var iu = String(it.Unit || '').trim(); if (!u || u === iu) return q;
+  if (OB8_W_[u] && OB8_W_[iu]) return q * OB8_W_[u] / OB8_W_[iu];
+  var w = oB8Wt_(it); if (!w) return null;
+  if (OB8_W_[u]) return q * OB8_W_[u] / w; // bought by weight, counted per piece / metre: kg per unit
+  if (OB8_W_[iu]) return null; // counted by weight, bought per piece: the piece weight is not the item's
+  return null;
+}
+function oB8Cost_(db, code, cache) { // unit cost of an item: GRNs + production outputs (weighted), else AvgCost (POs), else replacement cost
+  if (cache && code in cache) return cache[code];
+  var q = 0, v = 0, posted = {};
+  if (db.hasTab('StockIns')) db.rows('StockIns').forEach(function (r) { if (String(r.ItemCode) === code && String(r.Status) === 'Posted' && num(r.Qty) > 0 && !blank(r.UnitCost)) { q += num(r.Qty); v += num(r.Qty) * num(r.UnitCost); } });
+  if (db.hasTab('Productions')) { db.rows('Productions').forEach(function (p) { if (String(p.Status) === 'Posted') posted[String(p.ProdID)] = 1; });
+    db.rows('ProdLines').forEach(function (l) { if (posted[String(l.ProdID)] && String(l.Dir) === 'Out' && String(l.ItemCode) === code && num(l.Qty) > 0 && !blank(l.UnitCost)) { q += num(l.Qty); v += num(l.Qty) * num(l.UnitCost); } }); }
+  var it = find(db.rows('Items'), 'ItemCode', code) || {}, c = q > 0 ? v / q : num(it.AvgCost) > 0 ? num(it.AvgCost) : num(it.ReplacementCost) > 0 ? num(it.ReplacementCost) : 0;
+  c = isFinite(c) ? Math.round(c * 10000) / 10000 : 0;
+  if (cache) cache[code] = c; return c;
+}
+function oB8Moves_(db, ref, kind, date, mv) { // [item, qty, from, to] -> StockMoves (own stock)
+  if (!mv.length) return;
+  var ids = nextIds(db, 'MV', mv.length), now = new Date(), oc = chOwnCol_(db);
+  db.insert('StockMoves', mv.map(function (m, i) { var r = { MoveID: ids[i], MoveDate: date, ItemCode: m[0], Qty: m[1], FromLoc: m[2], ToLoc: m[3], RefType: kind, RefNo: ref, JobNo: '', PostedBy: user_(), PostedAt: now }; if (oc) r.Owner = ''; return r; }));
+}
+function oB8Mine_(db, ref, kind) { return db.rows('StockMoves').filter(function (v) { return String(v.RefNo) === ref && String(v.RefType) === kind; }); }
+function oB8Back_(db, ref, kind, date, why) { // reverse a record's moves; refused when the stock it put somewhere is gone
+  var mv = oB8Mine_(db, ref, kind), q = oStQty_(db), errs = [];
+  mv.forEach(function (v) { var x = q[String(v.ItemCode)] || {}, t = String(v.ToLoc); if (t === OB8_PROD_ || t === LOC.SOLD) return; if ((x[t] || 0) < num(v.Qty) - 1e-9) errs.push(v.ItemCode + ' at ' + t); x[t] = (x[t] || 0) - num(v.Qty); });
+  if (errs.length) oFail_('USED|' + errs.join(', '));
+  oB8Moves_(db, ref, kind + '-Cancel', date, mv.map(function (v) { return [String(v.ItemCode), num(v.Qty), String(v.ToLoc), String(v.FromLoc)]; }));
+}
+function oB8Nonce_(x) { if (typeof x.nonce !== 'string' || !/^[\w-]{8,64}$/.test(x.nonce)) oFail_('BADINPUT|nonce'); return x.nonce; }
+function oB8Again_(db, t, x) { return db.hasTab(t) ? db.rows(t).filter(function (r) { return String(r.Nonce || '') === x.nonce; })[0] || null : null; }
+function oB8Reason_(v) { return oQeTxt_(v, 200, 'reason', true); }
+function oB8W_(token, can, fn) { return oStW_(token, can, function (env, db, L) { if (!oB8Ready_(db)) { oB8Setup_(db); db = env.db() || db; } return fn(env, db, L); }); }
+function oB8SaleX_(a) { return oStHead_(a) || oIsDir_(a) || (a.AC || 0) >= 3; }
+function oB8SaleCan_(a) { return oStHead_(a) || oIsDir_(a) || (a.AC || 0) >= 2; }
+function oB8Day_(x, env) { var d = oCtDay_(x.date, env, 'date'); if (!d || x.date > oDayOf_(env.now())) oFail_('BADINPUT|date'); return d; }
+
+// the workshop screen: what can be picked + the latest records
+function officeWsList(token) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oStSee_(a)) oFail_('NOACCESS');
+  var M = oCanSeeMoney_(a), env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
+  if (!oB8Ready_(db) && oStCan_(a)) { env.lock(function () { var d = env.db(); if (d && !oB8Ready_(d)) oB8Setup_(d); }); db = env.db() || db; }
+  var locs = oStLocs_(db), Q = oStQty_(db), cc = {}, so = [], it = [];
+  db.rows('Items').forEach(function (r) { if (blank(r.ItemCode) || oStYes_(r.IsSet) || !oStYes_(r.StockTracked) || oStSt_(r) !== 'Active' || it.some(function (x) { return x.code === String(r.ItemCode); })) return;
+    var c = String(r.ItemCode), q = Q[c] || {}, g = oStGroups_(q, locs), o = { code: c, name: oUncell_(r.Name), size: oUncell_(r.Size), unit: oUncell_(r.Unit), kg: oB8Wt_(r), yard: g.yard, rep: r2(q[LOC.REPAIR] || 0), scrap: r2(q[LOC.SCRAP] || 0), at: {} };
+    Object.keys(q).forEach(function (l) { if (locs[l] && ['Yard', 'Repair'].indexOf(String(locs[l].Type)) >= 0 && Math.abs(q[l]) > 1e-9) o.at[l] = r2(q[l]); });
+    if (/^RM-/.test(c)) o.rm = true; if (oB8Scrap_(r)) o.scr = true; if (M) o.cost = oB8Cost_(db, c, cc); it.push(o); });
+  var yl = Object.keys(locs).filter(function (k) { var t = String(locs[k].Type); return (t === 'Yard' || t === 'Repair') && String(locs[k].Status || 'Active') === 'Active'; }).map(function (k) { return { code: k, name: oUncell_(locs[k].Name), type: String(locs[k].Type) }; });
+  if (db.hasTab('Suppliers')) db.rows('Suppliers').forEach(function (s) { if (!blank(s.SupID) && String(s.Status) !== 'Inactive') so.push({ id: String(s.SupID), name: oUncell_(s.Name) }); });
+  var bills = !M || !db.hasTab('Bills') ? [] : db.rows('Bills').filter(function (b) { return !blank(b.BillID) && String(b.Status) !== 'Cancelled'; }).map(function (b) { return { id: String(b.BillID), sup: String(b.SupID || ''), ref: oUncell_(b.SupplierInvNo), job: oUncell_(b.JobNo) }; });
+  var dmg = !db.hasTab('Damage') ? [] : db.rows('Damage').filter(function (d) { return String(d.Status) !== 'Cancelled' && num(d.QtyDamaged) > 0 && blank(d.Outcome); }).map(function (d) { return { id: String(d.DamageID), code: String(d.ItemCode), qty: num(d.QtyDamaged), job: oUncell_(d.JobNo) }; });
+  var dd = function (v) { return oDay_(v); }, last = function (t, k, f) { if (!db.hasTab(t)) return []; return db.rows(t).filter(function (r) { return !blank(r[k]); }).map(f).sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : x.no < y.no ? 1 : -1; }).slice(0, 40); };
+  var pl = {}; if (db.hasTab('ProdLines')) db.rows('ProdLines').forEach(function (l) { var k = String(l.ProdID); (pl[k] = pl[k] || []).push({ dir: String(l.Dir), code: String(l.ItemCode), q: num(l.Qty), uc: M && !blank(l.UnitCost) ? num(l.UnitCost) : null }); });
+  var rec = {
+    grn: last('StockIns', 'GRNNo', function (r) { var o = { no: String(r.GRNNo), d: dd(r.InDate), code: String(r.ItemCode), q: num(r.Qty), bq: num(r.BuyQty), bu: oUncell_(r.BuyUnit), loc: String(r.LocID), sup: String(r.SupID || ''), bill: String(r.BillID || ''), ref: oUncell_(r.Ref), st: String(r.Status) }; if (M) { o.amt = blank(r.Amount) ? null : num(r.Amount); o.uc = blank(r.UnitCost) ? null : num(r.UnitCost); } return o; }),
+    prod: last('Productions', 'ProdID', function (r) { var o = { no: String(r.ProdID), d: dd(r.ProdDate), loc: String(r.LocID), st: String(r.Status), notes: oUncell_(r.Notes), lines: pl[String(r.ProdID)] || [] }; if (M) o.cost = num(r.InCost); return o; }),
+    conv: last('Conversions', 'ConvID', function (r) { var cl = db.rows('ConvLines').filter(function (l) { return String(l.ConvID) === String(r.ConvID); }).map(function (l) { return { code: String(l.ToItem), q: num(l.Qty), kind: String(l.Kind || 'Output') }; });
+      var o = { no: String(r.ConvID), d: dd(r.ConvDate), code: String(r.FromItem), q: num(r.FromQty), dmg: String(r.DamageID || ''), st: String(r.Status), lines: cl }; if (M && !blank(r.WriteOff)) o.wo = num(r.WriteOff); return o; }),
+    ss: last('ScrapSales', 'SSID', function (r) { var o = { no: String(r.SSID), d: dd(r.SaleDate), code: String(r.ItemCode), q: num(r.Qty), buyer: oUncell_(r.Buyer), method: String(r.Method || ''), ref: oUncell_(r.Ref), st: String(r.Status) }; if (M) { o.rate = num(r.Rate); o.amt = num(r.Amount); } return o; })
+  };
+  return { can: oStCan_(a), head: oStHead_(a), sale: oB8SaleCan_(a), sx: oB8SaleX_(a), money: M, today: oDayOf_(env.now()), units: uiList_(db, 'Unit'), items: it, locs: yl, sups: so, bills: bills, dmg: dmg, rec: rec, methods: OB8_METHODS_.slice() };
+}
+// x = { nonce, date, item, qty, unit, loc, cost (Tk per bought unit; money logins), sup, bill, ref, notes }
+function officeStockIn(token, x) {
+  officeGate_(token, null);
+  return oB8W_(token, oStCan_, function (env, db, L) {
+    x = x && typeof x === 'object' && !Array.isArray(x) ? x : {}; oB8Nonce_(x);
+    var was = oB8Again_(db, 'StockIns', x);
+    if (was) { var no0 = String(was.GRNNo); if (String(was.Status) !== 'Posted') { if (!oB8Mine_(db, no0, 'GRN').length) oB8Moves_(db, no0, 'GRN', was.InDate, [[String(was.ItemCode), num(was.Qty), LOC.SUPPLIER, String(was.LocID)]]); db.update('StockIns', was, { Status: 'Posted' }); } return { no: no0, again: true }; }
+    var d = oB8Day_(x, env), it = oB8Item_(db, x.item, 'item'), bq = oB8Q_(x.qty, 'qty'), u = typeof x.unit === 'string' && x.unit ? x.unit : String(it.Unit || '');
+    if (uiList_(db, 'Unit').indexOf(u) < 0 && u !== String(it.Unit || '')) oFail_('BADINPUT|unit');
+    var q = oB8Conv_(it, bq, u); if (q == null) oFail_('NOCONV|' + u + '|' + String(it.Unit || '')); q = Math.round(q * 1000) / 1000; if (!(q > 0)) oFail_('BADINPUT|qty');
+    var locs = oStLocs_(db), l = typeof x.loc === 'string' ? locs[x.loc] : null; if (!l || String(l.Type) !== 'Yard' || String(l.Status || 'Active') !== 'Active') oFail_('BADINPUT|location');
+    if (locType(db, LOC.SUPPLIER) !== 'Supplier') oFail_('BADINPUT|supplier location');
+    var M = oCanSeeMoney_(oAcc_(L)), cost = x.cost == null || x.cost === '' || !M ? '' : oQeNum_(x.cost, 0, 1e9, 4, 'cost');
+    var sup = '', bill = '';
+    if (typeof x.sup === 'string' && x.sup) { var s = db.hasTab('Suppliers') ? find(db.rows('Suppliers'), 'SupID', x.sup) : null; if (!s) oFail_('BADINPUT|supplier'); sup = String(s.SupID); }
+    if (typeof x.bill === 'string' && x.bill) { var b = db.hasTab('Bills') ? find(db.rows('Bills'), 'BillID', x.bill) : null; if (!b || String(b.Status) === 'Cancelled' || (sup && String(b.SupID) !== sup)) oFail_('BADINPUT|bill'); bill = String(b.BillID); if (!sup) sup = String(b.SupID || ''); }
+    oQeRate_(env, L);
+    var no = nextId(db, 'GRN', d), amt = cost === '' ? '' : r2(cost * bq), uc = cost === '' ? '' : Math.round(amt / q * 10000) / 10000;
+    var row = { GRNNo: no, InDate: d, ItemCode: String(it.ItemCode), Qty: q, BuyQty: bq, BuyUnit: u, LocID: x.loc, UnitCost: uc, Amount: amt, SupID: sup, BillID: bill, Ref: oCell_(oQeTxt_(x.ref, 40, 'ref')), Status: 'Draft', Notes: oCell_(oQeTxt_(x.notes, 300, 'note')), MadeBy: oCell_(L.name || L.email), Nonce: x.nonce, CancelReason: '' };
+    db.insert('StockIns', row);
+    oB8Moves_(db, no, 'GRN', d, [[row.ItemCode, q, LOC.SUPPLIER, x.loc]]);
+    db.update('StockIns', must(db, 'StockIns', 'GRNNo', no), { Status: 'Posted' });
+    var w = oCtLog_(db, 'Stock received', no, row.ItemCode + ' ' + q + ' ' + (it.Unit || '') + (u !== String(it.Unit || '') ? ' (= ' + bq + ' ' + u + ')' : '') + ' → ' + x.loc + (sup ? ' · ' + sup : '') + (bill ? ' · ' + bill : ''));
+    var o = { no: no, qty: q }; if (w) o.warn = w; return o;
+  });
+}
+// x = { nonce, date, loc, ins: [{ item, qty }], outs: [{ item, qty }], scrap: { item, qty } (kg), notes }
+function officeProdSave(token, x) {
+  officeGate_(token, null);
+  return oB8W_(token, oStCan_, function (env, db, L) {
+    x = x && typeof x === 'object' && !Array.isArray(x) ? x : {}; oB8Nonce_(x);
+    var was = oB8Again_(db, 'Productions', x);
+    if (was) { var n0 = String(was.ProdID); if (String(was.Status) !== 'Posted') { if (!oB8Mine_(db, n0, 'Production').length) oB8Moves_(db, n0, 'Production', was.ProdDate, oB8ProdMv_(db, n0, String(was.LocID))); db.update('Productions', was, { Status: 'Posted' }); } return { no: n0, again: true }; }
+    var d = oB8Day_(x, env), locs = oStLocs_(db), l = typeof x.loc === 'string' ? locs[x.loc] : null;
+    if (!l || String(l.Type) !== 'Yard' || String(l.Status || 'Active') !== 'Active') oFail_('BADINPUT|location');
+    var lines = function (a, what) { if (!Array.isArray(a) || a.length > 60) oFail_('BADINPUT|' + what); var seen = {}; return a.map(function (r, i) { r = r && typeof r === 'object' ? r : {}; var it = oB8Item_(db, r.item, what + ' line ' + (i + 1)), c = String(it.ItemCode); if (seen[c]) oFail_('BADINPUT|' + what + ' line ' + (i + 1) + ' (twice)'); seen[c] = 1; return { it: it, c: c, q: oB8Q_(r.qty, what + ' line ' + (i + 1) + ' qty') }; }); };
+    var ins = lines(x.ins, 'used'), outs = lines(x.outs, 'made');
+    if (!ins.length) oFail_('BADINPUT|used'); if (!outs.length) oFail_('BADINPUT|made');
+    ins.forEach(function (a) { if (oB8Scrap_(a.it)) oFail_('BADINPUT|used ' + a.c); });
+    outs.forEach(function (o) { if (oB8Scrap_(o.it)) oFail_('BADINPUT|made ' + o.c + ' (scrap goes in Scrap)'); if (ins.some(function (a) { return a.c === o.c; })) oFail_('BADINPUT|made ' + o.c + ' (also used: use less of it instead)'); });
+    var sc = null; if (x.scrap && x.scrap.qty != null && x.scrap.qty !== '') { var si = oB8Item_(db, x.scrap.item, 'scrap item'); if (!oB8Scrap_(si)) oFail_('BADINPUT|scrap item'); sc = { c: String(si.ItemCode), q: oB8Q_(x.scrap.qty, 'scrap kg') }; }
+    var Q = oStQty_(db), short = ins.filter(function (a) { return ((Q[a.c] || {})[x.loc] || 0) < a.q - 1e-9; }).map(function (a) { return a.c + ' ' + r2((Q[a.c] || {})[x.loc] || 0); });
+    if (short.length) oFail_('SHORT|' + short.join(', '));
+    oQeRate_(env, L);
+    var cc = {}, inCost = r2(ins.reduce(function (s, a) { return s + a.q * oB8Cost_(db, a.c, cc); }, 0));
+    var byW = outs.every(function (o) { return oB8Wt_(o.it) > 0; }), base = outs.reduce(function (s, o) { return s + o.q * (byW ? oB8Wt_(o.it) : 1); }, 0);
+    var no = nextId(db, 'PRD', d), ids = nextIds(db, 'PRL', ins.length + outs.length + (sc ? 1 : 0)), k = 0, pr = [];
+    ins.forEach(function (a) { var u = oB8Cost_(db, a.c, cc); pr.push({ ProdLineID: ids[k++], ProdID: no, Dir: 'In', ItemCode: a.c, Qty: a.q, UnitCost: u, Cost: r2(a.q * u) }); });
+    outs.forEach(function (o) { var share = base > 0 ? inCost * o.q * (byW ? oB8Wt_(o.it) : 1) / base : 0; pr.push({ ProdLineID: ids[k++], ProdID: no, Dir: 'Out', ItemCode: o.c, Qty: o.q, UnitCost: o.q ? Math.round(share / o.q * 10000) / 10000 : 0, Cost: r2(share) }); });
+    if (sc) pr.push({ ProdLineID: ids[k++], ProdID: no, Dir: 'Scrap', ItemCode: sc.c, Qty: sc.q, UnitCost: '', Cost: '' });
+    db.insert('Productions', { ProdID: no, ProdDate: d, LocID: x.loc, Status: 'Draft', InCost: inCost, ScrapKg: sc ? sc.q : '', Notes: oCell_(oQeTxt_(x.notes, 300, 'note')), MadeBy: oCell_(L.name || L.email), Nonce: x.nonce, CancelReason: '' });
+    db.insert('ProdLines', pr);
+    oB8Moves_(db, no, 'Production', d, oB8ProdMv_(db, no, x.loc));
+    db.update('Productions', must(db, 'Productions', 'ProdID', no), { Status: 'Posted' });
+    var wt = function (a) { return a.reduce(function (s, o) { return s + o.q * oB8Wt_(o.it); }, 0); }, kin = r2(wt(ins)), kout = r2(wt(outs) + (sc ? sc.q : 0));
+    var w = oCtLog_(db, 'Production posted', no, ins.length + ' used → ' + outs.length + ' made' + (sc ? ' + ' + sc.q + ' kg scrap' : '') + ' · cost Tk ' + inCost);
+    var o = { no: no, kgIn: kin, kgOut: kout }; if (w) o.warn = w; return o;
+  });
+}
+function oB8ProdMv_(db, no, loc) { // the moves a production makes, from its lines
+  return db.rows('ProdLines').filter(function (l) { return String(l.ProdID) === no; }).map(function (l) {
+    var dir = String(l.Dir), c = String(l.ItemCode), q = num(l.Qty); return dir === 'In' ? [c, q, loc, OB8_PROD_] : dir === 'Out' ? [c, q, OB8_PROD_, loc] : [c, q, OB8_PROD_, LOC.SCRAP]; });
+}
+function officeProdCancel(token, id, reason) {
+  officeGate_(token, null);
+  return oB8W_(token, oStHead_, function (env, db, L) {
+    var p = typeof id === 'string' && db.hasTab('Productions') ? find(db.rows('Productions'), 'ProdID', id) : null; if (!p) oFail_('NOTFOUND');
+    if (String(p.Status) !== 'Posted') oFail_('STATE|' + String(p.Status)); var why = oB8Reason_(reason);
+    oQeRate_(env, L); oB8Back_(db, id, 'Production', p.ProdDate, why);
+    db.update('Productions', p, { Status: 'Cancelled', CancelReason: oCell_(why) });
+    var w = oCtLog_(db, 'Production cancelled', id, why); return w ? { no: id, warn: w } : { no: id };
+  });
+}
+function officeStockInCancel(token, id, reason) {
+  officeGate_(token, null);
+  return oB8W_(token, oStHead_, function (env, db, L) {
+    var g = typeof id === 'string' && db.hasTab('StockIns') ? find(db.rows('StockIns'), 'GRNNo', id) : null; if (!g) oFail_('NOTFOUND');
+    if (String(g.Status) !== 'Posted') oFail_('STATE|' + String(g.Status)); var why = oB8Reason_(reason);
+    oQeRate_(env, L); oB8Back_(db, id, 'GRN', g.InDate, why);
+    db.update('StockIns', g, { Status: 'Cancelled', CancelReason: oCell_(why) });
+    var w = oCtLog_(db, 'Stock receipt cancelled', id, why); return w ? { no: id, warn: w } : { no: id };
+  });
+}
+// Repair to new sizes (the existing Conversion engine): x = { nonce, date, damageId | item, qty, outs: [{ item, qty }], scrap: { item, qty } (kg), notes }
+function officeRepairSave(token, x) {
+  officeGate_(token, null);
+  return oB8W_(token, oStCan_, function (env, db, L) {
+    x = x && typeof x === 'object' && !Array.isArray(x) ? x : {}; oB8Nonce_(x);
+    var was = oB8Again_(db, 'Conversions', x);
+    if (was) { if (String(was.Status) === 'Posted') { oB8ConvScrap_(db, String(was.ConvID), was.ConvDate); return { no: String(was.ConvID), again: true }; } oFail_('STATE|' + String(was.Status)); }
+    var d = oB8Day_(x, env), dm = null, it;
+    if (typeof x.damageId === 'string' && x.damageId) { dm = find(db.rows('Damage'), 'DamageID', x.damageId); if (!dm || String(dm.Status) === 'Cancelled' || !blank(dm.Outcome) || !(num(dm.QtyDamaged) > 0)) oFail_('BADINPUT|damage row'); it = oB8Item_(db, String(dm.ItemCode), 'item'); }
+    else it = oB8Item_(db, x.item, 'item');
+    var c = String(it.ItemCode), q = oB8Q_(x.qty, 'qty');
+    if (dm && q > num(dm.QtyDamaged) + 1e-9) oFail_('BADINPUT|qty (damage row has ' + num(dm.QtyDamaged) + ')');
+    var have = (oStQty_(db)[c] || {})[LOC.REPAIR] || 0; if (have < q - 1e-9) oFail_('SHORT|' + c + ' ' + r2(have) + ' in repair');
+    if (!Array.isArray(x.outs) || x.outs.length > 30) oFail_('BADINPUT|made');
+    var seen = {}, outs = x.outs.map(function (r, i) { r = r && typeof r === 'object' ? r : {}; var t = oB8Item_(db, r.item, 'made line ' + (i + 1)), tc = String(t.ItemCode); if (oB8Scrap_(t) || seen[tc]) oFail_('BADINPUT|made line ' + (i + 1)); seen[tc] = 1; return { toItem: tc, qty: oB8Q_(r.qty, 'made line ' + (i + 1) + ' qty'), kind: 'Output' }; });
+    if (seen[c] && outs.filter(function (o) { return o.toItem === c; })[0].qty > q + 1e-9) oFail_('BADINPUT|made ' + c + ' (more than the qty)');
+    var sc = null; if (x.scrap && x.scrap.qty != null && x.scrap.qty !== '') { var si = oB8Item_(db, x.scrap.item, 'scrap item'); if (!oB8Scrap_(si)) oFail_('BADINPUT|scrap item'); sc = { c: String(si.ItemCode), q: oB8Q_(x.scrap.qty, 'scrap kg') }; }
+    oQeRate_(env, L);
+    var lines = (outs.length ? outs : [{ toItem: c, qty: q, kind: 'Scrap' }]).concat(sc ? [{ toItem: sc.c, qty: sc.q, kind: 'Scrap' }] : []); // the scrap kg kept as a Scrap line (no move by the engine): a retry adds its move if missing
+    var r = saveConversion(db, { date: x.date, locId: LOC.REPAIR, fromItem: c, fromQty: q, damageId: dm ? String(dm.DamageID) : '', notes: oQeTxt_(x.notes, 300, 'note'), post: false, lines: lines });
+    var cv = must(db, 'Conversions', 'ConvID', r.ref); db.update('Conversions', cv, { Nonce: x.nonce, SubmittedBy: oCell_(L.name || L.email) });
+    try { var p = postConversion(db, r.ref); } catch (e) { db.update('Conversions', must(db, 'Conversions', 'ConvID', r.ref), { Nonce: '' }); cancelConversion(db, r.ref); oFail_('NOTPOSTED|' + String(e.message || e).replace(/^Not posted:\n/, '').replace(/\n/g, '; ').slice(0, 300)); }
+    oB8ConvScrap_(db, r.ref, d);
+    var w = oCtLog_(db, 'Repair posted', r.ref, p.outcome + ' · ' + q + ' ' + c + (sc ? ' · ' + sc.q + ' kg scrap' : ''));
+    var o = { no: r.ref, outcome: p.outcome }; if (oCanSeeMoney_(oAcc_(L))) o.wo = p.value; if (w) o.warn = w; return o;
+  });
+}
+function oB8ConvScrap_(db, id, d) { // a posted repair's scrap kg (its Scrap line of a scrap item) -> LOC-SCRAP, once
+  if (oB8Mine_(db, id, 'Conversion').some(function (v) { return String(v.FromLoc) === OB8_PROD_; })) return;
+  var mv = convLines_(db, id).filter(function (l) { return String(l.Kind) === 'Scrap' && /^SCR-\d+$/.test(String(l.ToItem)) && num(l.Qty) > 0; }).map(function (l) { return [String(l.ToItem), num(l.Qty), OB8_PROD_, LOC.SCRAP]; });
+  oB8Moves_(db, id, 'Conversion', d, mv);
+}
+function officeRepairCancel(token, id, reason) {
+  officeGate_(token, null);
+  return oB8W_(token, oStHead_, function (env, db, L) {
+    var cv = typeof id === 'string' && db.hasTab('Conversions') ? find(db.rows('Conversions'), 'ConvID', id) : null; if (!cv) oFail_('NOTFOUND');
+    if (String(cv.Status) !== 'Posted') oFail_('STATE|' + String(cv.Status)); var why = oB8Reason_(reason);
+    var q = oStQty_(db), gone = oB8Mine_(db, id, 'Conversion').filter(function (v) { return String(v.ToLoc) === LOC.SCRAP && String(v.FromLoc) === OB8_PROD_; }).filter(function (v) { var x = q[String(v.ItemCode)] || {}; x[LOC.SCRAP] = (x[LOC.SCRAP] || 0) - num(v.Qty); return x[LOC.SCRAP] < -1e-9; });
+    if (gone.length) oFail_('USED|' + String(gone[0].ItemCode) + ' at ' + LOC.SCRAP);
+    oQeRate_(env, L);
+    try { cancelConversion(db, id); } catch (e) { oFail_('USED|' + String(e.message || e).replace(/^Cannot cancel:\n/, '').replace(/\n/g, '; ').slice(0, 200)); }
+    var w = oCtLog_(db, 'Repair cancelled', id, why); return w ? { no: id, warn: w } : { no: id };
+  });
+}
+// x = { nonce, date, item (scrap), qty (kg), rate (Tk / kg), buyer, method, ref }
+function officeScrapSale(token, x) {
+  officeGate_(token, null);
+  return oB8W_(token, oB8SaleCan_, function (env, db, L) {
+    x = x && typeof x === 'object' && !Array.isArray(x) ? x : {}; oB8Nonce_(x);
+    var was = oB8Again_(db, 'ScrapSales', x);
+    if (was) { var n0 = String(was.SSID); if (String(was.Status) !== 'Posted') { if (!oB8Mine_(db, n0, 'ScrapSale').length) oB8Moves_(db, n0, 'ScrapSale', was.SaleDate, [[String(was.ItemCode), num(was.Qty), LOC.SCRAP, LOC.SOLD]]); db.update('ScrapSales', was, { Status: 'Posted' }); } return { no: n0, again: true }; }
+    var d = oB8Day_(x, env), it = oB8Item_(db, x.item, 'scrap item'); if (!oB8Scrap_(it)) oFail_('BADINPUT|scrap item');
+    var c = String(it.ItemCode), q = oB8Q_(x.qty, 'qty'), rate = oQeNum_(x.rate, 0, 1e7, 2, 'rate');
+    if (OB8_METHODS_.indexOf(x.method) < 0) oFail_('BADINPUT|method');
+    if (locType(db, LOC.SOLD) !== 'Sold') oFail_('BADINPUT|sold location');
+    var have = (oStQty_(db)[c] || {})[LOC.SCRAP] || 0; if (have < q - 1e-9) oFail_('SHORT|' + c + ' ' + r2(have) + ' kg');
+    oQeRate_(env, L);
+    var no = nextId(db, 'SS', d), row = { SSID: no, SaleDate: d, ItemCode: c, Qty: q, Rate: rate, Amount: r2(q * rate), Buyer: oCell_(oQeTxt_(x.buyer, 80, 'buyer', true)), Method: x.method, Ref: oCell_(oQeTxt_(x.ref, 40, 'ref')), Status: 'Draft', MadeBy: oCell_(L.name || L.email), Nonce: x.nonce, CancelReason: '' };
+    db.insert('ScrapSales', row);
+    oB8Moves_(db, no, 'ScrapSale', d, [[c, q, LOC.SCRAP, LOC.SOLD]]);
+    db.update('ScrapSales', must(db, 'ScrapSales', 'SSID', no), { Status: 'Posted' });
+    var w = oCtLog_(db, 'Scrap sold', no, q + ' kg ' + c + ' × Tk ' + rate + ' = Tk ' + row.Amount + ' · ' + x.method);
+    var o = { no: no, amt: row.Amount }; if (w) o.warn = w; return o;
+  });
+}
+function officeScrapSaleCancel(token, id, reason) {
+  officeGate_(token, null);
+  return oB8W_(token, oB8SaleX_, function (env, db, L) {
+    var s = typeof id === 'string' && db.hasTab('ScrapSales') ? find(db.rows('ScrapSales'), 'SSID', id) : null; if (!s) oFail_('NOTFOUND');
+    if (String(s.Status) !== 'Posted') oFail_('STATE|' + String(s.Status)); var why = oB8Reason_(reason);
+    oQeRate_(env, L); oB8Back_(db, id, 'ScrapSale', s.SaleDate, why);
+    db.update('ScrapSales', s, { Status: 'Cancelled', CancelReason: oCell_(why) });
+    var w = oCtLog_(db, 'Scrap sale cancelled', id, why); return w ? { no: id, warn: w } : { no: id };
+  });
+}
 // ----------------------------------------------------------------- M8 (25 Nov): challans. PS: Delivery / Sale / Return; YW: Transfer / Hire-in / Off-hire (rent-in)
 // Stock moves only on Post (Sets.gs postChallan: sets expand, From checked, owner split: StockMoves.Owner '' = own, SupID = rented in).
 // See: as Stock (YW, PS, SC, PR, AC 1+, Directors). Make / edit / post: that kind's department level 2+; cancel a posted one: its head (3) or a Director.
@@ -2525,7 +2799,7 @@ function oChHdr_(env, db, k, x) { // the header fields of a save, checked
   var locs = oStLocs_(db), lt = function (id) { var l = typeof id === 'string' && id ? locs[id] : null; return l && String(l.Status || 'Active') === 'Active' ? String(l.Type) : ''; };
   var pick = function (id, types, what) { if (types.indexOf(lt(id)) < 0) oFail_('BADINPUT|' + what); return id; };
   var o = { ChallanDate: date, JobNo: '', FromLoc: '', ToLoc: '', Vehicle: oCell_(oQeTxt_(x.veh, 30, 'vehicle no.')), Notes: oCell_(oQeTxt_(x.notes, 300, 'note')), SupID: '', SupplierRef: '', QuoteNo: '', MatSource: '' }, sl = '', supNeed = false;
-  var src = x.src == null || x.src === '' || x.src === 'Own' ? '' : x.src === 'Vendor' && (k === 'Delivery' || k === 'Return') ? 'Vendor' : oFail_('BADINPUT|material source'); // r28 F2; r34 F5-b: a vendor Return (no stock moves)
+  var src = x.src == null || x.src === '' || x.src === 'Own' ? '' : x.src === 'Vendor' && (k === 'Delivery' || k === 'Return' || k === 'Sale') ? 'Vendor' : oFail_('BADINPUT|material source'); // r28 F2; r34 F5-b: a vendor Return (no stock moves)
   if (OCH_YW_.indexOf(k) < 0) { // r28 F1: a job, or a quote with no job yet (no PO needed: Post makes its job)
     var job = typeof x.job === 'string' && x.job ? find(db.rows('Jobs'), 'JobNo', x.job) : null, qt = null;
     if (!job && k !== 'Return' && typeof x.quote === 'string' && x.quote) {
@@ -2540,6 +2814,12 @@ function oChHdr_(env, db, k, x) { // the header fields of a save, checked
     if (locType(db, LOC.SUPPLIER) !== 'Supplier') oFail_('BADINPUT|vendor');
     var rv = typeof x.sup === 'string' && x.sup && db.hasTab('Suppliers') ? find(db.rows('Suppliers'), 'SupID', x.sup) : null; if (!rv || blank(rv.SupID)) oFail_('BADINPUT|vendor');
     o.FromLoc = sl; o.ToLoc = LOC.SUPPLIER; o.MatSource = 'Vendor'; o.SupID = String(rv.SupID); o.SupplierRef = oCell_(oQeTxt_(x.sref, 40, 'vendor\'s DO no.'));
+  }
+  else if (src && k === 'Sale') { // Batch 8: bought for this order — straight to the buyer as sold items, never our stock (no StockMoves); the supplier optional
+    if (locType(db, LOC.SUPPLIER) !== 'Supplier' || locType(db, LOC.SOLD) !== 'Sold') oFail_('BADINPUT|to');
+    o.FromLoc = LOC.SUPPLIER; o.ToLoc = LOC.SOLD; o.MatSource = 'Vendor'; o.SupplierRef = oCell_(oQeTxt_(x.sref, 40, 'supplier\'s DO no.'));
+    if (typeof x.sup === 'string' && x.sup) { var bs = db.hasTab('Suppliers') ? find(db.rows('Suppliers'), 'SupID', x.sup) : null; if (!bs || blank(bs.SupID) || String(bs.Status) === 'Inactive') oFail_('BADINPUT|vendor'); o.SupID = String(bs.SupID); }
+    else if (x.newSup) o._vendor = oChVendorIn_(x.newSup);
   }
   else if (src) { // r28 F2: vendor rental straight to site: not our stock (no StockMoves); the vendor is on the challan + PDF for the rent owed
     if (locType(db, LOC.SUPPLIER) !== 'Supplier') oFail_('BADINPUT|vendor');
@@ -2664,7 +2944,7 @@ function officeChallanPost(token, no, ev, veh) {
     if (typeof ev !== 'number' || ev !== oChEv_(db, c)) oFail_('STALE');
     var day = oDay_(c.ChallanDate); if (!day || day > oDayOf_(env2.now())) oFail_('CHDATE');
     var v0 = oUncell_(c.Vehicle), v = veh == null || veh === '' ? v0.trim() : oQeTxt_(veh, 30, 'vehicle no.');
-    if ((k === 'Sale' || (k === 'Delivery' && String(c.MatSource || '') !== 'Vendor')) && !v) oFail_('BADINPUT|vehicle no.'); // r28 F2: the vendor's vehicle: optional
+    if (((k === 'Sale' || k === 'Delivery') && String(c.MatSource || '') !== 'Vendor') && !v) oFail_('BADINPUT|vehicle no.'); // r28 F2: the vendor's vehicle: optional
     oChSetup_(env2, db); c = oChRow_(db, no);
     oQeRate_(env2, L);
     if (oChMoved_(db, no, 'Challan')) { // an earlier post wrote its moves, then failed: CR M8 run 1: the rest of the post (Damage rows, job status, Posted), never moved twice
@@ -3883,7 +4163,7 @@ function officeAcList(token) {
   var qj = oStMap_(); Object.keys(X.jobs).forEach(function (n) { var q = X.jobs[n].QuoteNo; if (!blank(q)) qj[String(q)] = n; });
   var quotes = Object.keys(X.quotes).filter(function (n) { return oChQOk_(X.quotes[n]) && !qj[n]; }).sort().map(function (n) { return { no: n, cust: X.cust(X.quotes[n]) }; });
   var pos = db.hasTab('POs') ? db.rows('POs').filter(function (p) { return !blank(p.PONo) && String(p.Status) !== 'Cancelled'; }).map(function (p) { return { no: String(p.PONo), sup: String(p.SupID || '') }; }) : [];
-  var vch = db.rows('Challans').filter(function (c) { return String(c.MatSource || '') === 'Vendor' && String(c.Status) === 'Posted' && !blank(c.SupID); }) // vendor-rental challans: rent payable to that vendor
+  var vch = db.rows('Challans').filter(function (c) { return String(c.MatSource || '') === 'Vendor' && String(c.Status) === 'Posted' && !blank(c.SupID) && String(c.Kind) !== 'Sale'; }) // vendor-rental challans: rent payable to that vendor
     .map(function (c) { var j = X.jobs[String(c.JobNo)]; return { no: String(c.ChallanNo), kind: String(c.Kind), sup: String(c.SupID), job: oUncell_(c.JobNo), quote: !blank(c.QuoteNo) ? String(c.QuoteNo) : j && !blank(j.QuoteNo) ? String(j.QuoteNo) : '', d: oDay_(c.ChallanDate), sref: oUncell_(c.SupplierRef) }; });
   return { can: { bill: oAcBillCan_(a), pay: oAcPayCan_(a), head: oAcHead_(a) }, today: oDayOf_(env.now()), bills: bills, pays: pays, sups: sups, jobs: jobs, quotes: quotes, pos: pos, vch: vch, methods: OAC_METHODS_.slice() };
 }
@@ -4509,7 +4789,8 @@ var OFFICE_WEB_API_ = ['doGet', 'officeLogin', 'officeMe', 'officeLogout', // la
   'officeAcList', 'officeBillSave', 'officeBillCancel', 'officePaySave', 'officePayCancel',
   'officeArList', 'officeInvGet', 'officeInvMake', 'officeInvSend', 'officeInvCancel', 'officeInvPdf', 'officeRcSave', 'officeRcAlloc', 'officeRcM66', 'officeRcCheque', 'officeRcCancel', 'officeRcPdf', 'officePiPdf', 'officeDocEmail', 'officeQuoteCancel',
   'officeSigGet', 'officeSigSave', 'officeSigRemove', 'officeStampGet', 'officeStampSave',
-  'officeTrackList', 'officeTrackSave', 'officeTrackDel', 'officeTrackPdf'];
+  'officeTrackList', 'officeTrackSave', 'officeTrackDel', 'officeTrackPdf',
+  'officeWsList', 'officeStockIn', 'officeStockInCancel', 'officeProdSave', 'officeProdCancel', 'officeRepairSave', 'officeRepairCancel', 'officeScrapSale', 'officeScrapSaleCancel'];
 var OFFICE_OPEN_ = { // triggers: run without a signed-in user only with a real event (JSON from a web page carries no methods)
   onOpen: function (e) { return !!(e && e.source && typeof e.source.getId === 'function'); },
   onEdit: function (e) { return !!(e && e.range && typeof e.range.getSheet === 'function'); },
