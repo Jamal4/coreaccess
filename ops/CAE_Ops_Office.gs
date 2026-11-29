@@ -4458,13 +4458,22 @@ function specTrack_(db) {
   var day = o.day || oDayOf_(Date.now()), b = [{ t: 'title', text: 'PROJECT TRACK RECORD', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as of ' + longDate(oDayCell_(day)) }];
   var C = Array.isArray(o.cols) ? OTR_COLS_.filter(function (k) { return o.cols.indexOf(k) >= 0 && (k !== 'amount' || A); }) : null;
   if (C && !C.length) C = ['client'];
-  var gridC = function (list, part) { // B7: the columns ticked on the screen; No. fixed 26 pt, the rest share 456 pt by weight
-    var wt = { ref: 62, client: 100, project: 100, sector: 64, scope: 96, period: 66, status: 62, amount: 80 }, hd = { ref: part ? 'Partner' : 'Job no.', client: 'Client', project: 'Project / site', sector: 'Sector', scope: 'Scope', period: 'Period', status: 'Status', amount: 'Amount' };
-    var tot = C.reduce(function (t, k) { return t + wt[k]; }, 0), left = 456, cols = [{ h: 'No.', w: 26, al: 'C' }];
-    C.forEach(function (k, i) { var w = i === C.length - 1 ? left : Math.floor(456 * wt[k] / tot); left -= w; cols.push({ h: hd[k], w: w, al: k === 'amount' ? 'R' : k === 'period' || k === 'status' ? 'C' : undefined }); });
-    cols.forEach(function (c) { if (c.al === undefined) delete c.al; });
-    var val = function (x, k) { return k === 'ref' ? (part ? x.partner : x.job) : k === 'period' ? oTrPer_(x) : k === 'amount' ? oTrAmt_(x) : k === 'sector' ? x.sector || '' : String(x[k] == null ? '' : x[k]); };
-    return { t: 'grid', cols: cols, rows: list.map(function (x, i) { return [String(i + 1)].concat(C.map(function (k) { return val(x, k); })); }) }; };
+  var gridC = function (list, part) { // B7: the columns ticked on the screen; No. fixed 26 pt, the rest share 456 pt sized to their text (live 29 Nov: fixed weights broke words, 2 pages)
+    var hd = { ref: part ? 'Partner' : 'Job no.', client: 'Client', project: 'Project / site', sector: 'Sector', scope: 'Scope', period: 'Period', status: 'Status', amount: 'Amount' };
+    var val = function (x, k) { return k === 'ref' ? (part ? x.partner : x.job) : k === 'period' ? (C.indexOf('status') >= 0 ? oTrPer_(x).replace(/ \(upcoming\)$/, '') : oTrPer_(x)) : k === 'amount' ? oTrAmt_(x) : String(x[k] == null ? '' : x[k]); };
+    var rows = list.map(function (x, i) { return [String(i + 1)].concat(C.map(function (k) { return val(x, k); })); });
+    var CH = 4.8, PAD = 12, mn = [], wa = [];
+    C.forEach(function (k, c) { var t = [hd[k]].concat(rows.map(function (r) { return r[c + 1]; })), lw = 0, lt = 0;
+      t.forEach(function (v) { v = String(v); lt = Math.max(lt, Math.min(v.length, 30)); v.split(/\s+/).forEach(function (wd) { lw = Math.max(lw, wd.length); }); });
+      if (k === 'period' || k === 'amount' || k === 'ref' && !part) lw = Math.max(lw, k === 'period' ? 11 : lt); // keep 2020 – 2021 / SGD 1,000,000 / CAE/J/2026/001 on one line
+      mn.push(lw * CH + PAD); wa.push(Math.max(lt * CH + PAD, lw * CH + PAD)); });
+    var sm = mn.reduce(function (a, b) { return a + b; }, 0), ws;
+    if (sm >= 456) ws = mn.map(function (m) { return 456 * m / sm; });
+    else { var ex = 456 - sm, gw = wa.map(function (w, c) { return w - mn[c]; }), sg = gw.reduce(function (a, b) { return a + b; }, 0);
+      ws = mn.map(function (m, c) { return m + ex * (sg > 0 ? gw[c] / sg : m / sm); }); }
+    var left = 456, cols = [{ h: 'No.', w: 26, al: 'C' }];
+    C.forEach(function (k, c) { var w = c === C.length - 1 ? left : Math.floor(ws[c]); left -= w; var o2 = { h: hd[k], w: w }; if (k === 'amount') o2.al = 'R'; else if (k === 'period' || k === 'status') o2.al = 'C'; cols.push(o2); });
+    return { t: 'grid', cols: cols, rows: rows }; };
   var grid = C ? gridC : function (list, part) { // widths (pt) sum to 482: No, Client, Project, Sector, Scope, [Partner], Period, [Amount]
     var w = part ? (A ? [26, 68, 64, 70, 60, 58, 56, 80] : [26, 90, 84, 74, 64, 66, 78, 0]) : (A ? [26, 94, 92, 50, 92, 0, 56, 72] : [26, 108, 110, 62, 106, 0, 70, 0]); // live 29 Nov: Petrochemical / Subcontract / SGD 10,000,000 on one line
     var cols = [{ h: 'No.', w: w[0], al: 'C' }, { h: 'Client', w: w[1] }, { h: 'Project / site', w: w[2] }, { h: 'Sector', w: w[3] }, { h: 'Scope', w: w[4] }];
