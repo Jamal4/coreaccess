@@ -1875,7 +1875,7 @@ function ntr(x){x=x||{};var y=function(v){return typeof v==='number'&&isFinite(v
     sector:cuS(x.sector),status:x.status==='Completed'||x.status==='Upcoming'?x.status:'Ongoing',amount:y(x.amount),cur:cuS(x.cur)||'BDT',hide:x.hide===true,ev:typeof x.ev==='number'?x.ev:0,
     auto:{client:cuS(a.client),project:cuS(a.project),scope:cuS(a.scope),from:y(a.from),to:y(a.to),status:cuS(a.status),amount:y(a.amount)}};}
 function trPer(x){return x.from==null?'—':x.from+(x.to!=null&&x.to!==x.from?' – '+x.to:x.status==='Ongoing'?' – ongoing':'')+(x.status==='Upcoming'?' (upcoming)':'');}
-function trAmt(x){return x.amount==null?'':(x.cur&&x.cur!=='BDT'?x.cur+' ':'Tk ')+Number(x.amount).toLocaleString('en-IN',{maximumFractionDigits:2});}
+function trAmt(x){return x.amount==null?'':(x.cur&&x.cur!=='BDT'?x.cur+' ':'Tk ')+Number(x.amount).toLocaleString(x.cur&&x.cur!=='BDT'?'en-US':'en-IN',{maximumFractionDigits:2});}
 function viewTrack(){
   document.title='Core Access · Track record';
   TR.rows=[];TR.can=false;TR.money=false;TR.loaded=false;TR.f='all';TR.q='';

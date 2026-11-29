@@ -4409,7 +4409,7 @@ function officeTrackDel(token, id, ev) {
   });
 }
 function oTrPer_(x) { return x.from == null ? '—' : x.from + (x.to != null && x.to !== x.from ? ' – ' + x.to : x.status === 'Ongoing' ? ' – ongoing' : '') + (x.status === 'Upcoming' ? ' (upcoming)' : ''); }
-function oTrAmt_(x) { return x.amount == null ? '—' : (x.cur && x.cur !== 'BDT' ? x.cur + ' ' : '') + tk(x.amount); }
+function oTrAmt_(x) { if (x.amount == null) return '—'; if (!x.cur || x.cur === 'BDT') return tk(x.amount); var v = r2(x.amount), p = (v % 1 ? v.toFixed(2) : String(v)).split('.'); return x.cur + ' ' + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p[1] ? '.' + p[1] : ''); } // live 29 Nov: SGD in thousands (lakh grouping only for Tk)
 function specTrack_(db) {
   var o = OTR_OPT_ || {}, A = !!o.amounts, rows = oTrList_(db, A, false), own = rows.filter(function (x) { return x.src === 'Own'; }), par = o.partners === false ? [] : rows.filter(function (x) { return x.src === 'Partner'; });
   var day = o.day || oDayOf_(Date.now()), b = [{ t: 'title', text: 'PROJECT TRACK RECORD', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as of ' + longDate(oDayCell_(day)) }];

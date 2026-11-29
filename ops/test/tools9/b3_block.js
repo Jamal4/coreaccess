@@ -50,6 +50,8 @@
             [g0.length, j0.indexOf('5,00,000') < 0 && j0.indexOf('Amount') < 0, j0.indexOf('Edipro group') >= 0, j0.indexOf('2025 – 2026') >= 0, j0.indexOf('2024 – ongoing') >= 0 && j0.indexOf('2027 – 2030 (upcoming)') >= 0 && j0.indexOf('Airport') >= 0, g0.every(function (g) { return wsum(g) <= 482; }),
               sp0.blocks[sp0.blocks.length - 1].text === OSG_LINE_, g1.length, j1.indexOf('SGD') < 0 && j1.indexOf('5,00,000') >= 0, g1.every(function (g) { return wsum(g) <= 482; }), sp0.file].join('|'),
             '2|true|true|true|true|true|true|1|true|true|CAE Track Record 2026-11-29');
+          OTR_OPT_ = { amounts: true, partners: true, day: '2026-11-29' }; var j2 = JSON.stringify(PDF_SPECS.Track(db, '').blocks); OTR_OPT_ = null;
+          EQ('B3-4c amounts: foreign currency in thousands (SGD 2,500,000), Tk in lakh (5,00,000.00)', [j2.indexOf('SGD 2,500,000') >= 0, j2.indexOf('SGD 25,00,000') < 0, j2.indexOf('5,00,000.00') >= 0].join('|'), 'true|true|true');
           var mk = 0, kq = QF5_STUB_; QF5_STUB_ = { make: function (d, w, n, o) { mk++; return { url: 'https://docs.google.com/x' + mk, doc: '', file: w + '.pdf', amt: OTR_OPT_.amounts, noLink: o && o.noLink }; } };
           var u1, u2; try { u1 = officeTrackPdf(tV3, { amounts: true }); u2 = officeTrackPdf(tD3, { amounts: true }); } finally { QF5_STUB_ = kq; }
           EQ('B3-4b officeTrackPdf: SC View may make it, never with amounts; Director with; on the web API list', [!!u1.url, mk, OTR_OPT_ === null, ['officeTrackList', 'officeTrackSave', 'officeTrackDel', 'officeTrackPdf'].every(function (n) { return OFFICE_WEB_API_.indexOf(n) >= 0; })].join('|'), 'true|2|true|true');
