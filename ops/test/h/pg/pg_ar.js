@@ -103,12 +103,12 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   ok('AR5a cleared + PDF buttons, no head buttons', !!$('#arcl') && !!$('#arp') && !$('#ardh') && !$('#arx'));
   rcl(); click($('#arcl')); await wait(250); ok('AR5b cleared', DB(`find(PD.rows('Payments'), 'PayID', '${mr}').ChequeStatus`) === 'Cleared' && /Cheque cleared/.test(toast()), toast());
   click($('#arp')); await wait(150); ok('AR5c PDF made + linked', /^https:\/\/drive/.test(DB(`String(find(PD.rows('Payments'), 'PayID', '${mr}').PDF)`)) && /Preview|pop-ups/.test(toast()), toast());
-  { // B5: PDF = download -> the tab opened in the click shows a page (a download never replaces it), Print = the PDF itself
-    const pop = () => { const t = { html: '', href: '', document: { open() {}, write(h) { t.html += h; }, close() {} }, close() {} }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
-    let P = pop(); w.open = () => P; click($('#arp')); await wait(150);
-    ok('B5a receipt PDF tab not blank', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && /PDF is downloading/.test(P.html) && /href="https:\/\/drive\.google\.com\/file\/d\//.test(P.html), [P.href, P.html.slice(0, 80)]);
+  { // B5: PDF = download -> the tab opened in the click is closed once the download is with Chrome (it stayed blank), the page says where the file went; Print = the PDF itself, tab kept
+    const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
+    let P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#arp')); await wait(120);
+    ok('B5a receipt PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
     P = pop(); click($('#arppr')); await wait(150);
-    ok('B5b receipt Print opens the PDF', /\/file\/d\/.+\/view/.test(P.href) && P.html === '', [P.href, P.html]);
+    ok('B5b receipt Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
     w.open = () => null; }
   // AR6 receipt on account, then applied later
   V(`PD.insert('Proformas', { PINo: 'CAE/PI/2026/981', QuoteNo: 'CAE/Q/2026/982', PIDate: new Date(), CustID: 'CUST-0981', Amount: 500, Status: 'Sent' })`);
