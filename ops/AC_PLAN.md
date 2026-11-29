@@ -10,12 +10,22 @@
 - Tests at lock: server 1624 / 0; pages pg_tr 11, pg_ar 38, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
 - Open: quote / challan / track record PDF blank tab → Batch 6 (built, on TEST V87, see NEXT).
 
-## NEXT — Batch 6 go-live (B6-c) on the user's order
+## NEXT — Batch 6 + 7 go-live on the user's order (one go-live from `b7-trtable`)
 ### Batch 6 state (29 Nov, r43 `e92f2a1`, branch `b6-pdftab`) — quote / challan / track record PDF blank tab
 - [x] B6-a fix (Office.html only, 3 lines): `quotePdf`, `chPdf`, `trPdfDlg` → `docTab` (same as B5): PDF = download + toast, the extra tab closes itself; Print unchanged. Tests: server 1624 / 0, pg_tr **12** (B6e), pg_ch **33** (B6c–d), pg_w4g **79** (B6a–b), pg_ar 38, pg_ac 29, pg_m2 30, pg_f 35, pg_m3_r18 116.
 - [x] B6-b TEST install (29 Nov ~15:37 SGT): editor 16 files sha256 = repo `e92f2a1` after save + reload, TEST deployment **Version 87** (main still V86). Live: Track record › PDF to share → PDF made, extra tab closed by itself ✔ (no DB record; quote Q/001 is locked → no new PDF, existing rule).
 - [ ] B6-c go-live (user order): editor 16 = `e92f2a1` → main deployment new version (rollback = V86), PR `b6-pdftab` → main, merge, move B6 into LOCKED.
 Paste prompt (go-live chat): `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 6 go-live only (B6-c). Repo: Jamal4/coreaccess branch b6-pdftab (add it with push access). Main deployment AKfycbzuf7yk… → new version of the editor (= e92f2a1, check sha256 of all 16 first), then PR b6-pdftab → main and merge. Ask me for any permission straight away.`
+
+### Batch 7 state (29 Nov, r44c `d4a6617`, branch `b7-trtable` = b6-pdftab + B7) — track record table (user 15:45 + 16:02)
+- [x] B7-a screen: SC › Track record = **two tables** (Our projects · Strategic partner) with **column ticks** (Job / partner, Client, Project / site, Sector, Scope, Period, Status, Amount — money logins; kept in the browser `cae.trcols`), a **PDF tick per row** (unticked = greyed, left out of the PDF; kept `cae.trskip`) and **Include in the PDF** on the partner table (`cae.trpar`). Row click = edit (as before); Hidden (edit dialog) still hides for everyone.
+- [x] B7-b PDF: prints the ticked columns + rows (`officeTrackPdf {cols, partners, skip}`; old `{amounts}` call still works); widths sized to the text (Helvetica widths), 8.5 pt, 7.5 pt / 7 pt only when the columns don't fit (grid `size` / `pad`, optional, PDF.gs). Live: all 8 columns, 15 rows = **1 page**, no broken words.
+- [x] B7-c status by itself (`oTrStNow_`): our start year = first **posted delivery** only, end = last posted return (no order-date fallback); nothing delivered yet = **Upcoming** (AG MELCO J/003 + Aziz J/001 show Upcoming until their first delivery challan is posted). Partner rows: new ones default **Auto (by the years)**; a typed Upcoming / Ongoing moves on when its years come (start reached → Ongoing, end passed → Completed); a typed Completed stays. Partner rows are entered once.
+- Tests: server 1624 / 0, pg_tr **29** (B7a–p), pg_ar 38, pg_ac 29, pg_m2 30, pg_ch 33, pg_f 35, pg_w4g 79, pg_m3_r18 116.
+- [x] B7-d TEST install (29 Nov ~16:10): editor 16 files sha256 = repo `d4a6617` (fresh load after save), TEST deployment **Version 90** (main still V86). Live: screen ✔, PDF all columns 1 page ✔ (PDF › Track record; no DB record).
+- [ ] B6 + B7 go-live (user order): editor 16 = `d4a6617` → main deployment new version (rollback = V86), PR `b7-trtable` → main (carries B6), merge, move B6 + B7 into LOCKED.
+Paste prompt (go-live chat): `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 6 + 7 go-live only. Repo: Jamal4/coreaccess branch b7-trtable (add it with push access). Main deployment AKfycbzuf7yk… → new version of the editor (= d4a6617, check sha256 of all 16 first), then PR b7-trtable → main and merge. Ask me for any permission straight away.`
+- Deploy tip: the Manage deployments list order changes (last edited first) — check the selected row's Deployment ID (TEST = AKfycbxCJ…, main = AKfycbzuf7yk…) before Edit.
 
 ## Batch history below.
 ### Batch 5 state (29 Nov, r42b `e62dfb2`) — money receipt PDF blank tab
