@@ -428,6 +428,10 @@ function cancelChallan(db, no) {
   if (jb && jb.Status === 'Off-hire') { var lf = onHire(db, jb.JobNo); if (Object.keys(lf).some(function (k) { return lf[k] > 0; })) db.update('Jobs', jb, { Status: 'On hire' }); }
   log_(db, 'Challan cancelled', no, '');
 }
+// AC2 (28 Nov): while a job is billed (billJob_, every path: office, sheet menu) the items a vendor rented to us for the job are on hire
+// to the client too (vendor-rental challans make no StockMoves): CH_BILL_V_ adds their lines. Stock / return checks (onHire) never see them.
+var CH_BILL_V_ = false;
+if (typeof billJob_ === 'function' && !billJob_.chBillV_) { var CH_billJob0_ = billJob_; billJob_ = function () { var k = CH_BILL_V_; CH_BILL_V_ = true; try { return CH_billJob0_.apply(this, arguments); } finally { CH_BILL_V_ = k; } }; billJob_.chBillV_ = CH_billJob0_; }
 // Hire events: loose parts from StockMoves (moves tagged with a set are left out); sets from the set lines of posted challans.
 function jobEvents(db, jobNo) {
   var sites = {}; db.rows('Locations').forEach(function (l) { if (l.Type === 'Site') sites[l.LocID] = 1; });
@@ -438,11 +442,11 @@ function jobEvents(db, jobNo) {
     if (sites[v.ToLoc]) e.push({ d: d, q: q });
     if (sites[v.FromLoc]) e.push({ d: d + 1, q: -q });
   });
-  var sets = setMap_(db), oq = db.hasTab('ChallanLines') && db.headers('ChallanLines').indexOf('QtyOut') >= 0; if (!Object.keys(sets).length && !oq) return ev;
-  var chs = {}; db.rows('Challans').forEach(function (c) { if (c.JobNo === jobNo && c.Status === 'Posted' && String(c.MatSource || '') !== 'Vendor') chs[c.ChallanNo] = c; }); // r28 F2: vendor sets are not ours on hire
+  var sets = setMap_(db), oq = db.hasTab('ChallanLines') && db.headers('ChallanLines').indexOf('QtyOut') >= 0, vb = CH_BILL_V_ && db.hasTab('ChallanLines'); if (!Object.keys(sets).length && !oq && !vb) return ev;
+  var chs = {}; db.rows('Challans').forEach(function (c) { if (c.JobNo === jobNo && c.Status === 'Posted' && (String(c.MatSource || '') !== 'Vendor' || vb)) chs[c.ChallanNo] = c; }); // r28 F2: vendor sets are not ours on hire; AC2: billing the client counts them (CH_BILL_V_)
   db.rows('ChallanLines').forEach(function (l) {
-    var c = chs[l.ChallanNo]; if (!c) return; var st = !!sets[l.ItemCode]; if (!st && !(oq && num(l.QtyOut) > 0)) return; // r34 F5: + loose qty from outside
-    var d = dayNum(c.ChallanDate), q = st ? num(l.Qty) : num(l.QtyOut), add = function (x) { (ev[l.ItemCode] = ev[l.ItemCode] || []).push(x); };
+    var c = chs[l.ChallanNo]; if (!c) return; var vn = String(c.MatSource || '') === 'Vendor', st = !!sets[l.ItemCode]; if (!vn && !st && !(oq && num(l.QtyOut) > 0)) return; // r34 F5: + loose qty from outside; AC2: a vendor line = its full qty (no StockMoves)
+    var d = dayNum(c.ChallanDate), q = st || vn ? num(l.Qty) : num(l.QtyOut), add = function (x) { (ev[l.ItemCode] = ev[l.ItemCode] || []).push(x); };
     if (sites[c.ToLoc]) add({ d: d, q: q });
     if (sites[c.FromLoc]) add({ d: d + 1, q: -q });
   });

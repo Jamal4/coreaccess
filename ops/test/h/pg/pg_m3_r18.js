@@ -46,7 +46,11 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   let dom, w, d;
   const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
   const click = el => el && el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
-  const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  const type0 = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  /* B2: a new item takes its code from the class; the older tests that type a code pick class Other and send their code (server still takes a typed code) */
+  const type = (el, v) => { if (!el && d.getElementById('xcl')) { /* $('#xc') is not on a new-item dialog any more */ const s0 = d.getElementById('xcl'); s0.value = 'OT'; s0.dispatchEvent(new w.Event('change', { bubbles: true })); w.__b2code = String(v).toUpperCase();
+      if (!w.__b2w) { w.__b2w = 1; const c0 = w.call; w.call = function (fn, t, x) { if (fn === 'officeItemSave' && w.__b2code && x && x.cls) { x = Object.assign({}, x, { code: w.__b2code }); delete x.cls; delete x.nonce; } return c0.apply(this, [fn, t, x].concat([].slice.call(arguments, 3))); }; }
+      return; } return type0(el, v); };
   const toast = () => $('#toast').textContent;
   const login = async em => { dom = makeDom(); w = dom.window; d = w.document; await wait(30); type($('#em'), em); type($('#pw'), 'GoodPass1'); click($('#go')); await wait(60); };
   const tile = k => $('.tile[data-k="' + k + '"]');
@@ -70,8 +74,14 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   ok('M3P6 "On sites" chip: nothing there yet', $$('.qcard').length === 0 && /No items match/.test($('#slist').textContent));
   click($('.chip[data-f="all"]')); await wait(20);
   click($('#sn')); await wait(30);
-  type($('#xc'), 'bad code'); type($('#xn'), 'X'); const nc = calls.length; click($('#dyes')); await wait(30);
-  ok('M3P7 new item: bad code stopped on the page (no call)', /Item code/.test($('#derr').textContent) && calls.length === nc, $('#derr').textContent);
+  ok('B2P1 new item: Class list (prefixes), no typed code field, code box read-only', !!$('#xcl') && $$('#xcl option').map(o => o.value).join(',') === ',RL,CL,TC,STL,ALU,BD,CON,SV,OT' && $('#xcn').readOnly && !$('#xc'));
+  type0($('#xn'), 'X'); const nc = calls.length; click($('#dyes')); await wait(30);
+  ok('M3P7 B2 new item: no class stopped on the page (no call)', /Pick the class/.test($('#derr').textContent) && calls.length === nc, $('#derr').textContent);
+  $('#xcl').value = 'RL'; $('#xcl').dispatchEvent(new w.Event('change', { bubbles: true }));
+  ok('B2P2 class picked: next code shown', $('#xcn').value === 'RL-0001', $('#xcn').value);
+  type0($('#xn'), 'Class item'); type0($('#xk'), 'Ringlock'); click($('#dyes')); await wait(150);
+  ok('B2P3 saved: code from the class, toast + item view, sheet row', $('#iv h2') && $('#iv h2').textContent === 'RL-0001' && /RL-0001 added/.test(toast()) && P("must(PD,'Items','ItemCode','RL-0001').Name") === 'Class item', [toast(), $('#iv h2') && $('#iv h2').textContent]);
+  click($('#ib')); await wait(200); click($('#sn')); await wait(40);
   ok('M3P8 YW Staff: no price fields, lock note', !$('#xp1') && /not shown to your login/.test($('#dlg').textContent));
   type($('#xc'), 'pg-new-1'); type($('#xn'), 'Page item'); type($('#xk'), 'Ringlock'); type($('#xw'), '2.5'); type($('#xr'), '7'); click($('#dyes')); await wait(120);
   ok('M3P9 added: item view opens, toast, sheet row', $('#iv h2') && $('#iv h2').textContent === 'PG-NEW-1' && /PG-NEW-1 added/.test(toast()) && P("must(PD,'Items','ItemCode','PG-NEW-1').ReorderLevel") === 7, [toast(), $('#iv h2') && $('#iv h2').textContent]);

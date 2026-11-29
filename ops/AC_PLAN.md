@@ -1,9 +1,96 @@
+# NEXT: modular build plan (user 28 Nov 23:17) — read this first
+
+## How to build (token-saving, strict)
+- One **batch** per chat = several modules. Build + test **in the harness only** (server runner + page tests). No clicking through the live app.
+- Per batch: **one** TEST install (editor JS paste + sha256, no screenshots unless something fails), **one** short live check (a single server call or one screenshot per new screen), cleanup only if a record was made. No test customers / quotes made by hand through the UI.
+- Never ask for missing images or items: item / equipment pictures are in the repo (`img/eq-*.webp`, `ops/test/image29.png`) and on Drive (Items.PicID, Drive › Core Access Ops › Quote pictures). Use them.
+- Go-live (deploy main, then merge) only on the user's order, once per batch.
+
+## Batch 1 (next chat) — CodeRabbit AC2 fixes + document rules (one round, one TEST install)
+CodeRabbit run 28 Nov 23:20 (17 "major", `cr_ac2.txt`). Triage done — fix the **F** items, no re-review needed for **R** items:
+- F1 `pg_ar.js`: exit code 1 when any check fails (`process.exitCode`).
+- F2 `specReceipt`: a cancelled / dishonoured receipt prints "No active allocations", never "On account".
+- F3 receipts + invoice make: nonce kept **durably** (Payments.Nonce / Invoices.Nonce column, looked up before any write; cache only speeds it up) → a lost cache never makes a 2nd MR / invoice.
+- F4 `officeRcCancel`: always `refreshDoc` every document the receipt ever touched (positive allocations), even when nothing is left to reverse (resumable).
+- F5 `oArPdf_`: when a linked PDF's fingerprint is known and no longer matches, a view login gets NOPDF ("Accounts must remake it"), not the stale copy.
+- F6 `officeInvMake` hire: a failure after the 1st period → retry returns **all** invoices of that job made by this nonce (record `{job, from InvNo}` in the durable op), not only the new one.
+- F7 `arRc` form: auto amount = ticked total − VDS when 6.6 ticked; auto amount cleared when the last document is unticked (a typed amount is kept).
+- F8 `oArRcDo_`: if `allocatePayment` throws after inserting rows, re-read allocations: rows there → refresh docs, no ALLOC warning.
+- F9 `officeInvCancel` (stage invoice): reset the stages **before** marking the invoice Cancelled; a retry on a Cancelled invoice finishes leftover `Invoiced` stages with that InvNo.
+- F10 `oArPdf_`: track "link write started" (as `oChPdf_` `wr`); only bin the new files when the write surely did not happen.
+- F11 `oArPdf_`: under the script lock also check the new file is alive (`oAlive_`) and not older than the linked one (`oPdfNewer_`) before linking (two renders at once).
+- F12 `arInvView`: draw header, money, version (ev) and buttons from `officeInvGet`'s `r.inv`, not the cached list row.
+- F13 check + fix if real: a vendor-only rental job after a full vendor return — can it reach its Final invoice (hireEndDay needs off-hire notice or status Off-hire)? If not, the vendor return posts the same job-status change as an own-stock return.
+- R1 vendor units on already-issued hire invoices: none exist (live Invoices tab was empty before AC2) → write the cutoff in this plan, no code.
+- R2 `pg_ar.js` harness path: `ops/test/h/h/run.js` exists → refuted.
+- R3 credit note vs invoice balance: engine and picker both ignore CN today (same balance) → handle when the credit-note module is built.
+Each F gets one harness test that fails on r37c and passes on the fix (no separate sabotage runs).
+
+Then, same round — **document rules** (user 23:17):
+- All documents (quote, PI, invoice, money receipt, challan, notes, PO): computer-generated, **no signature required** → drop signature / stamp / name blocks, print one line "Computer-generated document — no signature required". Fix the invoice page-2 spill. Bank details from Settings (user fills BankName / BankBranch / BankAccountNo / BankRoutingNo).
+- Every document in the office screens: **PDF (save / download), Print, Email, Cancel** (Cancel with a reason where the record allows it).
+
+### Batch 1 state (29 Nov, r38) — tick a box only when done and checked
+- [x] B1-a F1–F12 fixed, F13 checked = **refuted** (a vendor-only job after a full vendor return + full off-hire notice reaches its hire end exactly as own stock: job → Off-hire, nothing more billed; a Final prints only when something is left to adjust). R1 cutoff: no vendor units on issued hire invoices (live Invoices tab empty before AC2). Tests: `tools9/ar_cr_block.js` CR-F2…F13 (each fails on r37c `c6cf6e9`, passes on r38), pg_ar AR2f (F12) + AR4a2 (F7); pg_ar exits 1 on a failure (F1).
+  New columns (auto, `oArSetup_`): **Invoices.Nonce, Payments.Nonce**. Durable make op = Script Property `OARI:<nonce>` {job, kind, had} while the engine runs, deleted once the rows carry the nonce.
+- [x] B1-b document rules: every PDF (quote, PI, invoice, money receipt, challan, notes, PO) prints **no signature / stamp / name block of ours** + last line "Computer-generated document — no signature required." (`oSgApply_`, `OSG_SIGN_ = false`; the D2 sign code is kept, its tests run with it on). The other side's boxes stay (quote client acceptance, challan driver / receiver). Invoice page-2 spill: gone with the sign block (≈110 pt). Bank details already come from Settings › BankName / BankBranch / BankAccountNo / BankRoutingNo (**user fills them**).
+- [x] B1-c office screens: **PDF** (download) · **Print** (opens the PDF) · **Email** · **Cancel** on quote (new `officeQuoteCancel`, reason; refused with a live contract / Accepted), advance PI (contract view: PDF / Print / Email, new `officePiPdf`; cancel = with the contract), invoice, money receipt, challan (cancel existed). `officeDocEmail(token, what, no, {to, cc, note})` (Invoice / Receipt / PI / Challan; to blank = customer email on file; Draft invoice → Sent; 30 a day per login shared with quote emails). No office screen yet for notes / PO (nothing to add there).
+- Tests r38: server **1604 / 0** (`tools9/doc_block.js` DOC-1…3 added), pg_ar **36**, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 76, pg_m3_r18 113 (pg_w4d P28 fails on r37c too — superseded by pg_w4g).
+- [x] B1-d TEST install (29 Nov ~12:05 SGT): editor 16 files sha256 = repo `8ffc199` after save + reload, TEST deployment **Version 74** (main still V71). Live check as Director: quote CAE/Q/2026/015 view shows PDF · Print · Email to client · Cancel quote ✔ (nothing saved → no cleanup).
+- [ ] B1-e go-live on the user's order
+
+## Batch 2 — items + quotes + panel (one round)
+- **Item photos in quotes only**: inline thumbnail of the item's catalog photo on each quote line (quote screen + quote PDF). Nowhere else.
+- **Item codes auto-generated** by class at registration (CON- consumable, STL- steel, ALU- aluminium, RL- ringlock …; dropdown class; prefix + next no.; existing codes kept).
+- **Trim the panel**: remove overkill tiles / tabs (SOON placeholders such as Enquiries, Tenders, Site inspections / handover, Job look-up, Feed, duplicate entry points). List removals in one line, then remove.
+
+### Batch 2 state (29 Nov, r39 `58e306a`) — tick a box only when done and checked
+- [x] B2-a item photos on quote lines only: quote PDF = the item's photo (Drive preview ~220 px, else the original) at the start of each line's Description cell (grid `pics` / `picCol`, every quote type; the old "Component pictures" gallery is gone); quote view + quote form = 36 px thumbnail per line (`officeItemThumbs(token, codes)`, quote access, max 60 codes, cached 6 h per PicID). A changed item photo still marks open quote PDFs old (OST_PRINT_).
+- [x] B2-b item codes by class: New item dialog = **Class** list (RL Ringlock · CL Cuplock · TC Tube & coupler · STL Steel · ALU Aluminium · BD Board / plank · CON Consumable · SV Service · OT Other) → code = prefix + next free 4-digit no. (RL-0001; RL-STD-20 etc. kept and not counted), made inside the stock lock; nonce → a retry returns the same item (cache 6 h). Server still takes a typed code (sheet / tests).
+- [x] B2-c panel trimmed (removed): Enquiries, Tenders, Site inspections / handover, Job look-up, Fabrication / cutting / repair, Equipment inspection, Suppliers (= Supplier bills › Suppliers), Hire-in, Feed, Staff & training, Safety, NCR, Complaints, Internal audit; **Invoices + Customer receipts → one tile "Invoices & receipts"** (Receipts = its tab). Kept SOON: Jobs, Purchase orders / RFQ, Receivables & job P/L, Settings.
+- Tests r39: server **1608 / 0** (`tools9/b2_block.js` B2-1…4; CH-84 now checks the inline photos), pg_ar 36, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g **77** (P76 thumbnails), pg_m3_r18 **116** (B2P1–3 class dialog).
+- [x] B2-d TEST install (29 Nov ~12:33 SGT): editor 16 files sha256 = repo `58e306a` after reload, TEST deployment **Version 75** (main still V71). Live check as Director: Home shows the trimmed panel ✔ (nothing saved → no cleanup). Editor tip: open a file by a **real click** and check `monaco.editor.getModels().indexOf(getEditors()[0].getModel())` before `executeEdits` (a JS click on the file list may not switch the open file).
+- [ ] B2-e go-live on the user's order
+
+## Batch 3 — project track record (one round)
+- Auto TrackRecord table when a project is secured (contract): client, project / site, scope, start / end **year** (first delivery / last return challan), status Ongoing / Completed (auto), amount optional (show / hide). Plus strategic-partner (Edipro group) projects. One PDF to share. **Ask the user for the partner's project list at the start of this batch.**
+
+## Rule
+Everything above (fixes and features) goes into the next chat(s), built cheaply as above.
+
+# AC2 Invoices + customer receipts (plan + state, 28 Nov 2026) — branch `ac2-invoices`
+
+Rule: tick a box only when it's done and checked. A ticked item is **never redone or re-asked**. Next chat: read this file first and carry on from the first unticked box. (AC1 / B1 / B2 history is below, all done.)
+
+## Paste prompt (next chat — cloud session)
+`Token-saving mode. Read claude/ops/AC_PLAN.md (same file as ops/AC_PLAN.md in the repo) and carry on from the first unticked box. Repo: Jamal4/coreaccess branch ac2-invoices (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ar|pg_ac|pg_m2|pg_ch|pg_f>.js .. (one at a time). CodeRabbit: `coderabbit auth login --api-key <key from the user>` then `cd ~/coreaccess && coderabbit review --base-commit 7b1d4cc --plain` (CLI installed by `curl -fsSL https://cli.coderabbit.ai/install.sh | sh`). Browser = Linux Chrome. Install on TEST via Claude in Chrome (see CH_PLAN.md "Apps Script editor tips"). Any test record made on TEST gets deleted (DB + Drive) at the end of the round. Ask me for any permission straight away.`
+
+## Design (Claude's call, 28 Nov 22:10)
+- Tiles **AC › Invoices** and **AC › Payments** go live → one screen *Accounts · Invoices & receipts*, tabs **Invoices / Receipts / Customers** (Invoices tile opens Invoices, Payments tile opens Receipts). See: AC 1+ / Director. Make / send an invoice, record / allocate a receipt, cheque cleared, Mushak-6.6 received: AC 2+. Cancel an invoice, cancel a receipt, cheque dishonoured: AC 3 / Director.
+- Invoices come only from the existing engine (Code.gs untouched): **Hire** (monthly in advance, up to a date: `billJob_`, also the final account when off-hire), **Stage** (milestones: tick stages → reached + invoiced in one go: `reachMilestone` + `invoiceMilestones`), **From quote** (Sale / Service: `invoiceFromQuote`). Approved variations ride along (engine). Unused advance (paid PI) is set off automatically (engine).
+- Retry-safe: `nonce` → the made invoice nos. cached; the engine never bills the same period / stage / quote twice anyway.
+- Send = Draft → Sent (+ optional Mushak-6.3 no.). Cancel (reason) refused when money is allocated to it, or for a hire / final invoice that is not the job's latest (a gap would never be re-billed); a cancelled stage invoice puts its stages back to Reached.
+- Receipts (MR): bank transfer / cheque / pay order only (no cash, engine rule). VDS deducted at source counts only once Mushak-6.6 is received. Allocation: tick documents (PI advance / invoice / debit note) or oldest first; money not allocated stays on the receipt (allocate later). Cheque = Pending → Cleared / Dishonoured (reverses). Cancel = reverses its allocations.
+- Invoice PDF = existing `specInvoice` (Drive › PDF › Invoices › year). **Money receipt PDF** (new `specReceipt`, form CAE-AC-F05) for the customer.
+
+## Tick list
+- [x] C1 server (r37 `dca6597`): `officeArList / officeInvGet / officeInvMake / officeInvSend / officeInvCancel / officeInvPdf / officeRcSave / officeRcAlloc / officeRcM66 / officeRcCheque / officeRcCancel / officeRcPdf` + `specReceipt` (PDF.gs, folder PDF › Receipts › year, form CAE-AC-F05 added to the register by `oArSetup_`, D1 seed list unchanged) + **vendor-rental items billed to the client** (Sets.gs: `CH_BILL_V_` while `billJob_` runs; stock / return checks unchanged). Tests `tools9/ar_block.js` AR-1…16 → server **1586 / 0**.
+- [x] C2 screen (r37b `0f4dbe1`): tiles Invoices + Customer receipts live → *Accounts · Invoices & receipts*. Page test `h/pg/pg_ar.js` **31/31**; pg_ac 29, pg_f 35, pg_m2 30, pg_ch 31, pg_w4g 76, pg_m3_r18 113 unchanged.
+- [x] C4 TEST install + live check (28 Nov 22:35–22:50 SGT): editor 16 files sha256 = repo `0f4dbe1`, TEST deployment **Version 72**. As Director: TEST customer CUST-0010 + site, rental quote Q/016, vendor-rental delivery DC/001 (new vendor SUP-0004) → Post made J/004, no stock moves ✔; **Make invoice (hire) → INV/001 = 10 × Tk 90 + VAT = Tk 1,035 from the vendor items** ✔; invoice PDF ✔ (opened); cheque receipt MR/001 Tk 900 + VDS 135 (no 6.6) → invoice Part paid ✔; Mushak-6.6 received → Apply Tk 135 → invoice paid ✔; cheque cleared ✔; money receipt PDF ✔ (opened). Make-invoice / receipt calls take ~15–25 s on live (write-bound, like pay-save).
+  r37c installed too: editor 16 files sha256 = repo `2655b28`, **TEST = Version 73** (main still V71).
+  Findings fixed in r37c: money receipt said "subject to realisation" after the cheque cleared → only while Pending; `oArPdf_` wrote a 2nd "PDF" log line as the script owner → removed (makePdf logs it).
+  Findings NOT in AC2 code (existing invoice spec, report to user): bank details print "[to fill in Settings]" (Settings › BankName / BankBranch / BankAccountNo / BankRoutingNo empty); invoice signature block has no name / signature (specInvoice → `ourSig_(db, '')`); the "digitally generated" line spills onto a nearly empty page 2.
+- [x] C5 test-data cleanup (28 Nov ~22:55): DB rows deleted — Customers CUST-0010, Sites SITE-0013, Locations LOC-S0014, Suppliers SUP-0004, Quotes Q/016 + QL-00033, Challans DC/001 + CL-000001, Jobs J/004, Invoices INV/001 + IL-00001, Payments MR/001, Allocations AL-00001–2, 18 Log lines; Sequences reset (Q 15, J 3, DC 0, INV 0, MR 0, CUST 9, SITE 12, SUP 3, LOC 13, QL 32, CL 0, IL 0, AL 0). Drive: job folder CAE-J-2026-004 (+ DC PDF / Doc), INV + MR PDFs and Docs → bin (7 items). Kept: DocRegister CAE-AC-F05 + its history line, empty PDF › Receipts › 2026 folder.
+- [ ] C3 CodeRabbit review (local CLI, user asked) of `7b1d4cc..HEAD` → report findings to the user first, then fix → re-test → TEST re-install if code changed. **Blocked: the CLI needs a CodeRabbit API key from the user** (browser login can't call back to the cloud box). Fallback: user runs on Pop!_OS, in the local clone of Jamal4/coreaccess: `git fetch && git checkout ac2-invoices && cr review --base-commit 7b1d4cc --plain`, then pastes the output here.
+- [ ] C6 go-live on the user's order (deploy main, then merge)
+- [ ] Later: credit notes from the office; damage → debit note button; Receivables & job P/L screen; invoice email to client.
+
 # AC1 Supplier bills & payments (plan + state, 28 Nov 2026)
 
 Rule: tick a box only when it's done and checked. A ticked item is **never redone or re-asked**. Next chat: read this file first and carry on from the first unticked box.
 
 ## Paste prompt (next chat — cloud session)
-`Token-saving mode. Read claude/ops/AC_PLAN.md (same file as ops/AC_PLAN.md in the repo) and carry on from the first unticked box. Repo: Jamal4/coreaccess branch ac1b-contracts (add it with push access; after B2 merge, new branch for the next module, e.g. ac2-invoices). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ac|pg_f|pg_ch|pg_w4g|pg_m3_r18>.js .. (one at a time). Browser = Linux Chrome; I keep its window in front. Install on TEST via Claude in Chrome (Apps Script editor, sha256 checked; see CH_PLAN.md "Apps Script editor tips"). Any test record made on TEST gets deleted (DB + Drive) at the end of the round. Ask me for any permission straight away.`
+`Token-saving mode. Read claude/ops/AC_PLAN.md (same file as ops/AC_PLAN.md in the repo) and carry on from the first unticked box. Repo: Jamal4/coreaccess branch ac2-invoices (add it with push access). Harness: cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh .. ; pages: node h/pg/<pg_ac|pg_f|pg_ch|pg_w4g|pg_m3_r18>.js .. (one at a time). Browser = Linux Chrome; I keep its window in front. Install on TEST via Claude in Chrome (Apps Script editor, sha256 checked; see CH_PLAN.md "Apps Script editor tips"). Any test record made on TEST gets deleted (DB + Drive) at the end of the round. Ask me for any permission straight away.`
 
 ## User rules this module follows (28 Nov)
 - Vendor's DO / invoice come from them: **no** receipt or other document from us; Accounts records the vendor invoice for payment, invoice / DO no. optional, linked to our quote / job / PO.
@@ -30,5 +117,5 @@ Rule: tick a box only when it's done and checked. A ticked item is **never redon
 - [x] A5 go-live (28 Nov ~21:00, user order "both: deploy, then merge"): main deployment `AKfycbzuf7yk…` V64 → **Version 68** (description "MAIN AC1 go-live…"; rollback = Version 64). Main URL opens as Director, Supplier bills & payments tile live, Tk 0 owed ✔. PR **#16** merged into `main` (merge `ed06928`).
 - [x] B1 (28 Nov 21:10, user): contracts fix, branch `ac1b-contracts` 048f017 = TEST **V69** (16 files sha256 = repo). Contract = a job with a client order (OrderKind / PO-WO no.); a job a challan made from a quote is **not** a contract (Aziz J/001 + Adrian J/002 had no order → gone from the list, rows kept). New-contract picker: searchable, every quote not Cancelled without a live contract (Draft too); a quote that already has a job gets the order on that job (no 2nd job); quote → Accepted. **Cancel contract** (reason; refused if a challan is Posted, an invoice is open or advance paid): unpaid PIs cancelled, job Cancelled (read only, listed), quote back to Sent. Challan code untouched. Tests: server 1535/0 (`tools9/ac1b_block.js`), pg_m2 30/30. No test record made.
 - [x] B1b (28 Nov 21:40, user): challan line item = **search by name** (ledger / standard / tube / ringlock …, any word order; category shown beside when set), not by code. Own suggestion list (no datalist); a typed code = "No item matches". r36 `1e699cf` (Office.gs: `cat` in challan items) + r36b `1dca108` (Office.html) = TEST **V71** (16 files sha256 = repo). Tests: server 1535/0, pg_ch **31** (CHP4a–c), pg_f 35, pg_ac 29, pg_m2 30. Live TEST check: "ledger" lists Ringlock ledger 0.73 … 3.07 m, pick + qty shows stock line ✔ (nothing saved). ~/Downloads checked: no temp repos.
-- [x] B2 go-live (28 Nov ~22:05, user "both: deploy, then merge"): editor 16 files sha256 = repo `34fc2d8`; main deployment `AKfycbzuf7yk…` V68 → **Version 71** (description "MAIN AC1b go-live…"; rollback = Version 68). Main URL opens as Director, Contracts tile = new screen (0 contracts, "New contract from quote") ✔. PR merged into `main`.
+- [x] B2 go-live (28 Nov ~22:05, user "both: deploy, then merge"): editor 16 files sha256 = repo `34fc2d8`; main deployment `AKfycbzuf7yk…` V68 → **Version 71** (description "MAIN AC1b go-live…"; rollback = Version 68). Main URL opens as Director, Contracts tile = new screen (0 contracts, "New contract from quote") ✔. PR **#18** merged into `main` (merge `08a8022`).
 - [ ] Later (not built): outgoing cheque "cleared" button; Suppliers tile (PR) edit / deactivate vendor; pay-save speed (7.9 s, write-bound); Receivables & job P/L screen; next module = AC Invoices + customer receipts.

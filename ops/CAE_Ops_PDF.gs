@@ -106,16 +106,11 @@ function sums_(sub, vatPct, extra) {
   return { vat: vat, total: tot, rows: rows };
 }
 
-function quotePics_(db, lines) { // F3: the printed lines' components that have a picture (Items.PicID), in line order, each once (with all its line nos.), at most 9
+function quoteLinePics_(db, lines) { // B2: per printed line, its item's picture (Items.PicID) or '' -> a thumbnail in that line's Description cell (quotes only)
   if (typeof db.headers !== 'function' || db.headers('Items').indexOf('PicID') < 0) return [];
-  var items = db.rows('Items'), seen = {}, out = [];
-  lines.forEach(function (l, i) {
-    var c = String(l.ItemCode == null ? '' : l.ItemCode).trim(); if (!c) return;
-    if (seen[c]) { seen[c].no.push(i + 1); return; }
-    var it = find(items, 'ItemCode', c); if (out.length >= 9 || !it || blank(it.PicID)) return;
-    seen[c] = { f: String(it.PicID).trim(), name: dash(it.Name) + (blank(it.Size) || String(it.Name).indexOf(String(it.Size).trim()) >= 0 ? '' : ', ' + it.Size), no: [i + 1] }; /* a size already in the name is not repeated (live r31) */ out.push(seen[c]);
-  });
-  return out.map(function (x) { return { f: x.f, cap: 'No. ' + x.no.join(', ') + ' - ' + x.name }; });
+  var items = {}; db.rows('Items').forEach(function (i) { items[String(i.ItemCode == null ? '' : i.ItemCode).trim()] = i; });
+  var out = lines.map(function (l) { var it = items[String(l.ItemCode == null ? '' : l.ItemCode).trim()]; return it && !blank(it.PicID) ? String(it.PicID).trim() : ''; });
+  return out.some(function (x) { return x; }) ? out : [];
 }
 function specQuote(db, quoteNo) {
   var q = must(db, 'Quotes', 'QuoteNo', quoteNo), type = q.QuoteType || 'Rental', cu = party_(db, q.CustID), tok = quoteTokens(db, q);
@@ -147,11 +142,10 @@ function specQuote(db, quoteNo) {
     : 'Thank you for your enquiry. Our first advice is always whether work at height can be avoided or done by a safer method; scaffolding is engineered only where it cannot. We are pleased to submit our offer below. This quotation, once accepted, forms a binding contract on the terms set out in it.', after: 2 });
   // commercial block
   var com = [{ t: 'p', text: 'Amount = Quantity × ' + (withDur ? 'Duration × ' : '') + 'Rate. Prices exclude VAT.' + (unsel ? ' Optional items in brackets are not included in the total.' : ''), size: 8.5, italic: true, color: 'grey', after: 6 },
-    { t: 'grid', cols: cols, rows: rows },
+    (function (g, p) { if (p.length) { g.pics = p; g.picCol = 1; } return g; })({ t: 'grid', cols: cols, rows: rows }, quoteLinePics_(db, lines)), // B2: item photo inline on each line (keys only when there is one: an empty [] would count as a placeholder)
     { t: 'sums', width: cols[cols.length - 1].w, rows: sums_(t.subtotal, q.VATPct).rows.concat([['Total payable (BDT)', tk(t.total), true]]) },
     { t: 'p', text: [['Amount in words:  ', { bold: true }], [takaWords(t.total) + '.', {}]], size: 9, before: 8, after: 4 }];
   if (t.advance > 0) com.push({ t: 'p', text: [['Advance with order:  ', { bold: true }], [pctTxt(t.advancePct) + ' of the total = Tk ' + tk(t.advance), {}]], size: 9, after: 6 });
-  if (type === 'Rental' || type === 'Sale') { var pics = quotePics_(db, lines); if (pics.length) com.push({ t: 'pics', items: pics, cap: 'Pictures for visual reference only - not to scale.' }); } // F3: a picture per component
   if (lines.some(function (l) { return isMilestone(l) && l.Selected === 'Yes'; })) {
     var ms = milestoneRows(db, quoteNo), base = milestoneBase(db, quoteNo), list;
     if (ms.length) list = milestoneAmounts(db, quoteNo).map(function (x) { return [x.row.StageNo, x.row.Stage, num(x.row.Pct), x.amount]; });
@@ -235,6 +229,32 @@ function specInvoice(db, invNo) {
     { t: 'p', text: 'Where VAT is deducted at source, it counts as paid only when we receive the Mushak-6.6 certificate.', size: 8.5, italic: true, color: 'grey', after: 10 },
     ourSig_(db, '')];
   return { kind: 'Invoices', key: 'InvNo', id: invNo, folder: 'Invoices', file: fileName_(inv.InvNo, cu.Name), docTitle: 'Invoice', docNo: inv.InvNo, blocks: b };
+}
+
+// AC2 (28 Nov): money receipt for a customer payment (Payments row, Direction In): what it paid, as applied now; any rest is on account.
+function specReceipt(db, payId) {
+  var p = must(db, 'Payments', 'PayID', payId); if (String(p.Direction) !== 'In') throw new Error(payId + ' is not a customer receipt');
+  var cu = party_(db, p.PartyID), net = {}, order = [];
+  db.rows('Allocations').forEach(function (a) { if (String(a.PayID) !== String(payId)) return; var k = a.DocType + '|' + a.DocNo; if (!(k in net)) { net[k] = 0; order.push(k); } net[k] = r2(net[k] + num(a.Amount)); });
+  var ttl = { PI: 'Proforma (advance)', INV: 'Invoice', DN: 'Debit note' }, rows = [];
+  order.forEach(function (k) { if (net[k] > 0.005) { var x = k.split('|'); rows.push([String(rows.length + 1), (ttl[x[0]] || x[0]) + ' ' + x[1], tk(net[k])]); } });
+  var cap = r2(num(p.Amount) + (p.Mushak66Received === 'Yes' ? num(p.VDSDeducted) : 0)), used = r2(sum(order, function (k) { return net[k] > 0 ? net[k] : 0; })), rest = r2(cap - used), vd = String(p.ChequeStatus) === 'Dishonoured' || String(p.ChequeStatus) === 'Cancelled';
+  if (rest > 0.005 && !vd) rows.push([String(rows.length + 1), 'On account (not yet applied to a document)', tk(rest)]);
+  if (!rows.length) rows.push(vd ? ['1', 'No active allocations', '—'] : ['1', 'On account', tk(cap)]); // CR AC2 F2: a void receipt is never on account
+  var cheque = p.Method === 'Cheque' || p.Method === 'Pay order', vds = num(p.VDSDeducted);
+  var sr = [['Amount received (BDT)', tk(p.Amount), true]];
+  if (vds) sr.push(['VAT deducted at source (BDT)', tk(vds) + (p.Mushak66Received === 'Yes' ? '' : ' *')]);
+  var b = [{ t: 'title', text: 'MONEY RECEIPT', sub: vd ? String(p.ChequeStatus).toUpperCase() : 'Payment received with thanks' },
+    { t: 'pairs', rows: [['Received from', cu.Name, 'Receipt No.', p.PayID], ['Address', cu.Address, 'Date', longDate(p.PayDate)], ['Client BIN', cu.BIN, 'Paid by', p.Method],
+      [cheque ? 'Cheque / PO no.' : 'Transaction ref.', p.RefNo, 'Bank', p.Bank]] },
+    { t: 'p', text: '', after: 6 }, { t: 'grid', cols: [{ h: 'No.', w: 28, al: 'C' }, { h: 'Applied to', w: 369 }, { h: 'Amount (BDT)', w: 85, al: 'R' }], rows: rows },
+    { t: 'sums', width: 85, rows: sr },
+    { t: 'p', text: [['Amount received in words:  ', { bold: true }], [takaWords(num(p.Amount)) + '.', {}]], size: 9, before: 8, after: 6 }];
+  if (vds && p.Mushak66Received !== 'Yes') b.push({ t: 'p', text: '* VAT deducted at source counts as paid only when we receive the Mushak-6.6 certificate.', size: 8.5, italic: true, color: 'grey', after: 4 });
+  if (cheque && String(p.ChequeStatus) === 'Pending') b.push({ t: 'p', text: 'Received by ' + String(p.Method).toLowerCase() + ', subject to realisation.', size: 8.5, after: 4 }); // live check r37b: not once cleared
+  b.push({ t: 'p', text: NO_CASH_, size: 8.5, before: 4, after: 10 });
+  b.push(ourSig_(db, ''));
+  return { kind: 'Payments', key: 'PayID', id: payId, folder: 'Receipts', file: fileName_(p.PayID, cu.Name), docTitle: 'Money Receipt', docNo: p.PayID, blocks: b };
 }
 
 function specChQuote_(db, c) { // r28 F1: a challan made from a quote before its job: customer / site / quote no. from the quote
@@ -349,7 +369,7 @@ function specNote(db, noteNo) {
   b.push(ourSig_(db, ''));
   return { kind: 'Notes', key: 'NoteNo', id: noteNo, folder: 'Notes', file: fileName_(n.NoteNo, cu.Name), docTitle: cn ? 'Credit Note' : 'Debit Note', docNo: n.NoteNo, blocks: b };
 }
-var PDF_SPECS = { Quote: specQuote, PI: specPI, Invoice: specInvoice, Challan: specChallan, PO: specPO, Note: specNote };
+var PDF_SPECS = { Quote: specQuote, PI: specPI, Invoice: specInvoice, Challan: specChallan, PO: specPO, Note: specNote, Receipt: specReceipt }; // AC2: + money receipt
 
 // ======================================================================= Google Docs renderer
 var PDF_C = { ink: '#2B3036', teal: '#1E7F8C', accent: '#2FB3C6', grey: '#5F676E', line: '#C9CED2', band: '#F3F5F6', sky: '#EAF3F8', white: '#FFFFFF' };
@@ -407,21 +427,6 @@ var BLOCKS_ = {
     var p = styleP_(body.appendParagraph(''), '', { align: 'C', before: 2, after: 2, line: 1 });
     if (typeof oSgImgInto_ === 'function' && oSgImgInto_(p, b.f, b.w, b.h)) para_(body, b.cap, { size: 8, italic: true, color: 'grey', align: 'C', after: 8 });
   },
-  pics: function (body, b) { /* F3: component pictures, 3 to a row, each with its line no. + name; a file that can't be read = an empty cell (the PDF is still made) */
-    if (typeof OSG_NOIMG_ !== 'undefined' && OSG_NOIMG_) return;
-    var n = 3, w = Math.floor(BODY_W / n), rows = [], got = 0;
-    for (var i = 0; i < b.items.length; i += n) rows.push(b.items.slice(i, i + n));
-    var hd = para_(body, 'Component pictures', { size: 9, bold: true, before: 8, after: 3 });
-    var tb = body.appendTable(rows.map(function () { var a = []; for (var k = 0; k < n; k++) a.push(''); return a; }));
-    tb.setBorderWidth(0); for (var k = 0; k < n; k++) tb.setColumnWidth(k, w);
-    rows.forEach(function (r, ri) { r.forEach(function (x, ci) {
-      var cell = tb.getCell(ri, ci); cell.setPaddingTop(4).setPaddingBottom(4).setPaddingLeft(4).setPaddingRight(4);
-      var p = styleP_(cell.getChild(0).asParagraph(), '', { align: 'C', after: 2, line: 1 });
-      if (typeof oSgImgInto_ === 'function' && oSgImgInto_(p, x.f, w - 14, 110)) { got++; styleP_(cell.appendParagraph(x.cap), x.cap, { size: 7.5, color: 'grey', align: 'C', after: 0, line: 1 }); }
-    }); });
-    if (got) para_(body, b.cap, { size: 8, italic: true, color: 'grey', align: 'C', after: 8 });
-    else { try { tb.removeFromParent(); hd.removeFromParent(); } catch (e) { /* kept: only an empty table */ } }
-  },
   h: function (body, b) { para_(body, b.text, { size: 10.5, bold: true, color: 'teal', before: 15, after: 6 }); },
   grid: function (body, b) {
     var head = b.cols.map(function (c) { return { v: c.h, fill: 'ink', color: 'white', bold: true, align: c.al }; });
@@ -429,7 +434,10 @@ var BLOCKS_ = {
       var last = b.boldLast && i === b.rows.length - 1;
       return r.map(function (v, j) { return { v: v, align: b.cols[j].al, fill: last ? 'sky' : (i % 2 ? 'band' : null), bold: last }; });
     });
-    table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }));
+    var tb = table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }));
+    if (b.pics && b.pics.length && typeof oSgImgAt_ === 'function') b.pics.forEach(function (f, i) { /* B2: the item's photo at the start of its line's cell; a file that can't be read = no photo (the PDF is still made) */
+      if (f && i < b.rows.length) { try { oSgImgAt_(tb.getCell(i + 1, b.picCol || 1).getChild(0).asParagraph(), f, 40, 30); } catch (e) { /* no photo */ } }
+    });
   },
   sums: function (body, b) {
     var vw = b.width || 85, lw = 160;

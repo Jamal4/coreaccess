@@ -100,9 +100,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const TT = [], t00 = w.toast; w.toast = function (m) { TT.push(String(m)); return t00.apply(this, arguments); };
   click($('#qesavep')); await wait(5); const busy0 = $('#qpdf') ? $('#qpdf').textContent : 'none';
   await wait(160);
-  ok('P19 Save & make PDF (W4d): save toast first (Rev 1, making the PDF), then the PDF call: PDF made, Draft, button Open PDF',
+  ok('P19 Save & make PDF (W4d): save toast first (Rev 1, making the PDF), then the PDF call: PDF made, Draft, buttons PDF + Print (Batch 1)',
     /Rev 1/.test(TT[0]) && /making the PDF/.test(TT[0]) && /^PDF of CAE\/Q\/2026\/002 made/.test(TT[TT.length - 1]) && db("must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').Status") === 'Draft'
-    && /drive\.google\.com/.test(db("String(must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').PDF)")) && /Open PDF/.test($('#qpdf').textContent) && !$('#qpdf').disabled, JSON.stringify(TT) + ' ' + busy0);
+    && /drive\.google\.com/.test(db("String(must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').PDF)")) && /^PDF$/.test($('#qpdf').textContent.trim()) && !!$('#qprt') && !$('#qpdf').disabled, JSON.stringify(TT) + ' ' + busy0);
   V("QF5_STUB_.mk0 = QF5_STUB_.make; PD.update('QuoteLines', PD.rows('QuoteLines').filter(function (l) { return l.QuoteNo === 'CAE/Q/2026/002'; })[0], { Qty: 27 }); QF5_STUB_.make = function () { throw new Error('PG no PDF'); };"); TT.length = 0;
   w.qPdfBg('CAE/Q/2026/002'); const busy1 = $('#qpdf').disabled + ':' + $('#qpdf').textContent + ':mail ' + ($('#qmail') ? $('#qmail').disabled : 'none'); console.log('B1', busy1); await wait(120);
   V("QF5_STUB_.make = QF5_STUB_.mk0;");
@@ -348,6 +348,14 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const l75 = w.QE.q.lines;
   ok('P75 unit dropdown on measured + lump lines; set on a measured line -> no measure, qty typed; m² on a lump line -> per unit', s75 === 'SELECT,SELECT' && l75[0].unit === 'set' && !l75[0].dim && !cell(0, 'qty').readOnly && l75[1].basis === 'unit' && l75[1].unit === 'm²', [s75, l75[0].unit, !!l75[0].dim, l75[1].basis, l75[1].unit]);
   w.QE.dirty = false;
+  // P76 (B2): an item with a photo shows its thumbnail on its quote lines (form + view); items without one show none
+  db("PD.ensureColumn('Items','PicID'); PD.update('Items', must(PD,'Items','ItemCode','RL-STD-20'), { PicID: 'B2PGPIC1' }); OSG_DRV_ = { file: function () { return {}; }, info: function (id) { return id === 'B2PGPIC1' ? { size: 20, mime: 'image/png', name: 'p.png' } : null; }, b64: function () { return 'iVBORw0K'; }, blob: function () { return null; } }");
+  w.viewQuoteEdit(no); await wait(150); w.QE.q.lines[0].code = 'RL-STD-20'; if (w.QE.q.lines[1]) w.QE.q.lines[1].code = 'BD-ST-207'; w.qeRedrawRows(); await wait(120);
+  const f76 = $$('#qerows img.qth').map(e => e.getAttribute('data-th') + '=' + /^data:image\/png;base64,/.test(e.getAttribute('src') || '') + (e.hidden ? 'h' : ''));
+  w.QE.dirty = false; w.viewQuote('CAE/Q/2026/001'); await wait(200);
+  const v76 = $$('#qv img.qth').map(e => e.getAttribute('data-th') + '=' + /^data:image\/png;base64,/.test(e.getAttribute('src') || '') + (e.hidden ? 'h' : ''));
+  ok('P76 B2 photo thumbnail on quote lines: form + view, only the item with a photo', f76.join() === 'RL-STD-20=true' && v76.join() === 'RL-STD-20=true', [f76, v76]);
+  db("OSG_DRV_ = null; PD.update('Items', must(PD,'Items','ItemCode','RL-STD-20'), { PicID: '' })");
   console.log('page', pass + '/' + (pass + fail));
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.log('CRASH', e.stack); process.exit(2); });
