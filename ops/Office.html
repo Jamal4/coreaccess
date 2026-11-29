@@ -1738,7 +1738,7 @@ function acNorm(r){r=chObj(r);var o={},c=chObj(r.can);o.can={bill:c.bill===true,
   o.pays=cuArr(r.pays).map(function(p){p=chObj(p);return {id:cuS(p.id),d:isDay(p.d)?p.d:'',sup:cuS(p.sup),method:cuS(p.method),ref:cuS(p.ref),bank:cuS(p.bank),amt:chN(p.amt),st:cuS(p.st),notes:cuS(p.notes),by:cuS(p.by),reason:cuS(p.reason),free:chN(p.free),
     al:cuArr(p.al).map(function(a){a=chObj(a);return {no:cuS(a.no),amt:chN(a.amt)};}).filter(function(a){return a.no;}),dbill:cuS(p.dbill),
     was:cuArr(p.was).map(function(a){a=chObj(a);return {no:cuS(a.no),amt:chN(a.amt)};}).filter(function(a){return a.no;})};}).filter(function(p){return p.id;});
-  o.sups=cuArr(r.sups).map(function(s){s=chObj(s);return {id:cuS(s.id),name:cuS(s.name)||cuS(s.id),phone:cuS(s.phone),owed:chN(s.owed),off:s.off===true};}).filter(function(s){return s.id;});
+  o.sups=cuArr(r.sups).map(function(s){s=chObj(s);return {id:cuS(s.id),name:cuS(s.name)||cuS(s.id),phone:cuS(s.phone),owed:chN(s.owed),off:s.off===true,email:cuS(s.email),addr:cuS(s.addr),bin:cuS(s.bin),contact:cuS(s.contact),terms:cuS(s.terms),ev:typeof s.ev==='number'?s.ev:0};}).filter(function(s){return s.id;});
   o.jobs=cuArr(r.jobs).map(function(j){j=chObj(j);return {no:cuS(j.no),quote:cuS(j.quote),cust:cuS(j.cust),st:cuS(j.st)};}).filter(function(j){return j.no;});
   o.quotes=cuArr(r.quotes).map(function(q){q=chObj(q);return {no:cuS(q.no),cust:cuS(q.cust)};}).filter(function(q){return q.no;});
   o.pos=cuArr(r.pos).map(function(p){p=chObj(p);return {no:cuS(p.no),sup:cuS(p.sup)};}).filter(function(p){return p.no;});
@@ -1760,6 +1760,11 @@ function acErr(m){var k=code(m).split('|');
     case 'BILLDIRECT': return 'This bill was made by direct payment <b>'+esc(k[1]||'')+'</b>. Cancel that payment instead.';
     case 'BILLSTATE': return 'This bill is <b>'+esc(k[1]||'closed')+'</b>. It has been reloaded.';
     case 'PAYSTATE': return 'This payment is already <b>'+esc(k[1]||'cancelled')+'</b>.';
+    case 'DUPNAME': return 'Another vendor already has this name (<b>'+esc(k[1]||'')+'</b>). Use a different name.';
+    case 'SUPOWED': return 'We still owe this vendor Tk '+tk(k[1])+'. Pay or cancel its open bills first, then deactivate.';
+    case 'SUPPO': return (/RFQ/.test(k[1]||'')?'Request for quotation':'Purchase order')+' <b>'+esc(k[1]||'')+'</b> to this vendor is still open. Finish, close or cancel it first.';
+    case 'SUPOUT': return 'This vendor\'s rented items are still on site on job <b>'+esc(k[1]||'')+'</b>. Return them to the vendor first.';
+    case 'STALE': return 'Someone changed this meanwhile. It has been reloaded — check and try again.';
     case 'NOTFOUND': return 'This no longer exists. The list has been refreshed.';
     default: return errText(m);
   }}
@@ -1840,27 +1845,57 @@ function acBillView(id){
 }
 function acPayView(id){
   var p=acPayOf(id);if(!p){viewAc('pays');toast(id+' no longer exists.');return;}var D=AC.d,s=acSup(p.sup);
-  var h='<div class="qhead"><div><h2>'+esc(p.id)+'</h2><div class="sub">Paid to '+esc(s.name)+' · '+esc(p.sup)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(p.method)+'</span>'+(acVoid(p)?acPill(p.st):p.st==='Pending'?'<span class="pill ch-s-Draft">cheque pending</span>':'')+'</div></div><div class="qacts">';
+  var h='<div class="qhead"><div><h2>'+esc(p.id)+'</h2><div class="sub">Paid to '+esc(s.name)+' · '+esc(p.sup)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(p.method)+'</span>'+(acVoid(p)?acPill(p.st):p.st==='Pending'?'<span class="pill ch-s-Draft">'+(p.method==='Pay order'?'pay order':'cheque')+' pending</span>':p.st==='Cleared'?'<span class="pill ac-s-Paid">cleared</span>':'')+'</div></div><div class="qacts">';
+  if(D.can.pay&&p.st==='Pending')h+='<button type="button" class="btn btn-primary btn-sm" id="apcl">'+ic('check')+(p.method==='Pay order'?'Pay order cleared':'Cheque cleared')+'</button>';
   if(D.can.head&&!acVoid(p))h+='<button type="button" class="btn btn-danger btn-sm" id="apc">'+ic('ban')+'Cancel payment</button>';
   h+='</div></div><div class="qgrid"><div class="box"><h4>Payment voucher</h4>'+chKv([['Date',fmtDay(p.d)],['Amount','<b>Tk '+tk(p.amt)+'</b>'],['Method',esc(p.method)],['Ref / cheque no.',esc(p.ref||'—')],['Bank',p.method==='Cash'?'':esc(p.bank||'—')],['Note',esc(p.notes)],['Recorded by',esc(p.by)]])+'</div>'+
     '<div class="box"><h4>'+(!p.al.length&&p.was.length?'Bills it paid (reversed)':'Bills paid')+'</h4>'+(!p.al.length&&p.was.length?acPayRows(p.was):p.al.length?'<div class="tblw"><table class="ltab"><tbody>'+p.al.map(function(a){var b=acBill(a.no);return '<tr class="go" data-b="'+esc(a.no)+'"><td><span class="qno">'+esc(a.no)+'</span>'+(b?'<small>'+esc([b.inv?'Inv '+b.inv:'',b.job||b.quote,b.notes].filter(Boolean).join(' · '))+'</small>':'')+'</td><td class="r">'+tk(a.amt)+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="tag">No bill on it'+(p.free>0.005?' · Tk '+tk(p.free)+' not set against a bill':'')+'.</p>')+'</div></div>';
   if(acVoid(p))h+='<div class="msg warn">'+ic('alert')+'<div>'+esc(p.st)+(p.reason?' — '+esc(p.reason):'')+'. It counts as nothing; '+(p.dbill?'its own bill '+esc(p.dbill)+' was cancelled with it':'the bills it paid are owed again')+'.</div></div>';
   acShell('Payment '+p.id,h);
   var e;if((e=document.getElementById('apc')))e.onclick=function(){acCancelDlg('p',p);};
+  if((e=document.getElementById('apcl')))e.onclick=function(){var b=this;if(b.disabled)return;busyBtn(b,true,'Saving…');
+    call('officePayCleared',S.token,p.id).then(function(){acFresh(function(){acPayView(p.id);toast(p.id+': '+(p.method==='Pay order'?'pay order':'cheque')+' cleared.');});},
+      function(m){busyBtn(b,false);if(srvGate(m))return;var c=code(m).split('|')[0];if(c==='PAYSTATE'||c==='NOTFOUND'){acFresh(function(){if(acPayOf(p.id))acPayView(p.id);else viewAc('pays');toast(acErr(m).replace(/<[^>]+>/g,''));});return;}toast(acErr(m).replace(/<[^>]+>/g,''));});};
   [].forEach.call(document.querySelectorAll('tr[data-b]'),function(r){r.onclick=function(){acBillView(r.getAttribute('data-b'));};});
 }
 function acPayRows(a){return '<div class="tblw"><table class="ltab"><tbody>'+a.map(function(x){var b=acBill(x.no);return '<tr class="go" data-b="'+esc(x.no)+'"><td><span class="qno">'+esc(x.no)+'</span>'+(b?'<small>'+esc([b.inv?'Inv '+b.inv:'',b.job||b.quote,b.notes].filter(Boolean).join(' · '))+'</small>':'')+'</td><td class="r">'+tk(x.amt)+'</td></tr>';}).join('')+'</tbody></table></div>';}
 function acSupView(id){
   var D=AC.d,s=acSup(id),bs=D.bills.filter(function(b){return b.sup===id;}).sort(function(a,b){return a.d<b.d?1:-1;}),ps=D.pays.filter(function(p){return p.sup===id;}).sort(function(a,b){return a.d<b.d?1:-1;}),vc=D.vch.filter(function(c){return c.sup===id;});
-  var h='<div class="qhead"><div><h2>'+esc(s.name)+'</h2><div class="sub">'+esc(id)+(s.phone?' · '+esc(s.phone):'')+'</div></div><div class="qacts">'+(D.can.bill&&!s.off?'<button type="button" class="btn btn-ghost btn-sm" id="asb">'+ic('plus')+'Record bill</button>':'')+(D.can.pay&&!s.off?'<button type="button" class="btn btn-primary btn-sm" id="asp">'+ic('cash')+'Pay</button>':'')+'</div></div>'+
-    '<div class="box" style="margin-bottom:12px"><div class="meta"><span>We owe</span><b'+(s.owed>0.005?' style="color:var(--orange)"':'')+'>Tk '+tk(s.owed)+'</b><span>Bills · payments</span><b>'+bs.length+' · '+ps.length+'</b></div></div>';
+  var h='<div class="qhead"><div><h2>'+esc(s.name)+'</h2><div class="sub">'+esc(id)+(s.phone?' · '+esc(s.phone):'')+'</div>'+(s.off?'<div class="qrow" style="margin-top:8px"><span class="pill ch-s-Cancelled">inactive</span></div>':'')+'</div><div class="qacts">'+(D.can.bill&&!s.off?'<button type="button" class="btn btn-ghost btn-sm" id="asb">'+ic('plus')+'Record bill</button>':'')+(D.can.pay&&!s.off?'<button type="button" class="btn btn-primary btn-sm" id="asp">'+ic('cash')+'Pay</button>':'')+
+    (D.can.bill&&s.ev?'<button type="button" class="btn btn-ghost btn-sm" id="ase">'+ic('edit')+'Edit vendor</button><button type="button" class="btn '+(s.off?'btn-ghost':'btn-danger')+' btn-sm" id="asx">'+ic(s.off?'check':'ban')+(s.off?'Make active':'Deactivate')+'</button>':'')+'</div></div>'+
+    '<div class="box" style="margin-bottom:12px"><div class="meta"><span>We owe</span><b'+(s.owed>0.005?' style="color:var(--orange)"':'')+'>Tk '+tk(s.owed)+'</b><span>Bills · payments</span><b>'+bs.length+' · '+ps.length+'</b></div>'+
+    chKv([['Contact',esc(s.contact)],['Phone',esc(s.phone)],['Email',esc(s.email)],['Address',esc(s.addr)],['BIN',esc(s.bin)],['Terms',esc(s.terms)]])+'</div>';
+  if(s.off)h+='<div class="msg warn">'+ic('alert')+'<div>Inactive: no new bills, payments or purchase orders to this vendor. Its history stays.</div></div>';
   if(vc.length)h+='<div class="box" style="margin-bottom:12px"><h4>Vendor-rental challans (rent payable)</h4><div class="tblw"><table class="ltab"><thead><tr><th>Challan</th><th>Date</th><th>Job / quote</th><th>Vendor DO</th></tr></thead><tbody>'+vc.map(function(c){return '<tr><td><span class="qno">'+esc(c.no)+'</span><small>'+esc(c.kind)+'</small></td><td>'+fmtDay(c.d)+'</td><td>'+esc(c.job||c.quote||'—')+'</td><td>'+esc(c.sref||'—')+'</td></tr>';}).join('')+'</tbody></table></div></div>';
   h+='<div class="box" style="margin-bottom:12px"><h4>Bills</h4>'+(bs.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Bill</th><th>Date</th><th>Job / quote</th><th class="r">Total</th><th class="r">Owed</th></tr></thead><tbody>'+bs.map(function(b){return '<tr class="go" data-b="'+esc(b.id)+'"><td><span class="qno">'+esc(b.id)+'</span> '+acPill(b.st)+'<small>'+esc([b.inv?'Inv '+b.inv:'',b.dono?'DO '+b.dono:'',b.notes].filter(Boolean).join(' · '))+'</small></td><td>'+fmtDay(b.d)+'</td><td>'+esc(b.job||b.quote||'—')+'</td><td class="r">'+tk(b.tot)+'</td><td class="r">'+(b.bal>0.005?tk(b.bal):'—')+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="tag">No bills yet.</p>')+'</div>';
   h+='<div class="box"><h4>Payments</h4>'+(ps.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Payment</th><th>Date</th><th>Method</th><th class="r">Amount</th></tr></thead><tbody>'+ps.map(function(p){return '<tr class="go" data-p="'+esc(p.id)+'"><td><span class="qno">'+esc(p.id)+'</span>'+(acVoid(p)?' '+acPill(p.st):'')+'</td><td>'+fmtDay(p.d)+'</td><td>'+esc(p.method)+(p.ref?'<small>'+esc(p.ref)+'</small>':'')+'</td><td class="r">'+tk(p.amt)+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="tag">No payments yet.</p>')+'</div>';
   acShell(s.name,h);
   var e;if((e=document.getElementById('asb')))e.onclick=function(){acBillEdit(null,id);};if((e=document.getElementById('asp')))e.onclick=function(){acPay(id,'');};
+  if((e=document.getElementById('ase')))e.onclick=function(){acSupEdit(s);};if((e=document.getElementById('asx')))e.onclick=function(){acSupOnOff(s);};
   [].forEach.call(document.querySelectorAll('tr[data-b]'),function(r){r.onclick=function(){acBillView(r.getAttribute('data-b'));};});
   [].forEach.call(document.querySelectorAll('tr[data-p]'),function(r){r.onclick=function(){acPayView(r.getAttribute('data-p'));};});
+}
+/* Batch 13: edit / deactivate a vendor */
+function acSupEdit(s){
+  var my=openDlg('<h3 id="dlgt">Edit vendor '+esc(s.id)+'</h3><div id="derr"></div>'+chFld('ase1','Name',s.name)+'<div class="f2">'+chFld('ase2','Phone',s.phone)+chFld('ase3','Email',s.email,'','email')+'</div>'+chFld('ase4','Address',s.addr)+
+    '<div class="f2">'+chFld('ase5','Contact person',s.contact)+chFld('ase6','BIN',s.bin)+'</div>'+chFld('ase7','Terms',s.terms,'e.g. 30 days credit')+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('check')+'Save vendor</button></div>');
+  var yes=document.getElementById('dyes'),g=function(k){return document.getElementById(k).value.replace(/\s+/g,' ').trim();};document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;dlgErr('');var x={id:s.id,ev:s.ev,name:g('ase1'),phone:g('ase2'),email:g('ase3'),addr:g('ase4'),contact:g('ase5'),bin:g('ase6'),terms:g('ase7')};
+    if(!x.name)return dlgErr('Give the vendor\'s name.');if(x.email&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(x.email))return dlgErr('That email doesn\'t look right.');
+    DLG.busy=true;busyBtn(yes,true,'Saving…');
+    call('officeSupSave',S.token,x).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();acFresh(function(){acSupView(s.id);toast('Vendor '+s.id+' saved.');});},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var c=code(m).split('|')[0];
+        if(c==='STALE'||c==='NOTFOUND'){closeDlg();acFresh(function(){if(acSup(s.id).ev)acSupView(s.id);else viewAc('sups');toast(acErr(m).replace(/<[^>]+>/g,''));});return;}dlgErr(acErr(m));});};
+}
+function acSupOnOff(s){
+  var on=!!s.off,my=openDlg('<h3 id="dlgt">'+(on?'Make '+esc(s.name)+' active again?':'Deactivate '+esc(s.name)+'?')+'</h3><p class="sub">'+(on?'Bills, payments and purchase orders can be made to this vendor again.':'No new bills, payments or purchase orders to this vendor. Its bills, payments and challans stay on record. Refused while we owe it money, a PO to it is open or its rented items are still on a site.')+'</p><div id="derr"></div>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn '+(on?'btn-primary':'btn-danger')+'" id="dyes">'+ic(on?'check':'ban')+(on?'Make active':'Deactivate')+'</button></div>');
+  var yes=document.getElementById('dyes');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;dlgErr('');DLG.busy=true;busyBtn(yes,true,'Working…');
+    call('officeSupActive',S.token,s.id,s.ev,on).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();acFresh(function(){acSupView(s.id);toast(s.name+(on?' is active again.':' deactivated.'));});},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var c=code(m).split('|')[0];
+        if(c==='STALE'||c==='NOTFOUND'){closeDlg();acFresh(function(){if(acSup(s.id).ev)acSupView(s.id);else viewAc('sups');toast(acErr(m).replace(/<[^>]+>/g,''));});return;}dlgErr(acErr(m));});};
 }
 function acLinkOpts(){var D=AC.d;return [{v:'',t:'— none (overhead, e.g. office rent) —'}].concat(D.jobs.map(function(j){return {v:j.no,t:j.no+(j.quote?' · '+j.quote:'')+' · '+j.cust+(j.st==='Closed'?' (closed)':'')};}),D.quotes.map(function(q){return {v:'Q:'+q.no,t:q.no+' · '+q.cust+' · quote, no job yet'};}));}
 function acSupOpts(newOk){return [{v:'',t:'— pick the vendor —'}].concat(AC.d.sups.filter(function(s){return !s.off;}).map(function(s){return {v:s.id,t:s.name+' · '+s.id};})).concat(newOk?[{v:'__new',t:'+ New vendor…'}]:[]);}
