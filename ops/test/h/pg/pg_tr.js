@@ -13,7 +13,7 @@ V(`var PE = oMemEnv_(); OFFICE_ENV_ = PE; OFFICE_CFG_.kdfIters = 3; OFFICE_CFG_.
   oQeScopeAdd_(PD);
   ['dir@p.com|D', 'sales@p.com|SC2', 'view@p.com|SC1', 'yard@p.com|YW2'].forEach(function (x) { var p = x.split('|'), a = p[1] === 'D' ? oDir_() : p[1] === 'SC2' ? { SC: 2 } : p[1] === 'SC1' ? { SC: 1 } : { YW: 2, PS: 1 };
     oSaveLogin_(PE, { email: p[0], name: p[0].split('@')[0] + ' user', depts: a, password: 'GoodPass1' }); });
-  var PMADE = 0, PAMT = []; QF5_STUB_ = { make: function (d, w, n) { PAMT.push(w + ':' + OTR_OPT_.amounts + ':' + OTR_OPT_.partners); return { url: 'https://drive.google.com/file/d/PG' + (++PMADE) + 'abcdefghijklmnopqrstuv/view', file: 'x.pdf', placeholders: 0 }; } };
+  var PMADE = 0, PAMT = [], PCOLS = []; QF5_STUB_ = { make: function (d, w, n) { PAMT.push(w + ':' + OTR_OPT_.amounts + ':' + OTR_OPT_.partners); PCOLS.push(String(OTR_OPT_.cols)); specTrack_(d); return { url: 'https://drive.google.com/file/d/PG' + (++PMADE) + 'abcdefghijklmnopqrstuv/view', file: 'x.pdf', placeholders: 0 }; } };
   oCtUp_(PD); PD.insert('Jobs', [{ JobNo: 'CAE/J/2026/701', CustID: 'CUST-0001', JobType: 'Rental', Status: 'On hire', OrderKind: 'WO', ClientWONo: 'WO-7', ClientWODate: new Date(2026, 3, 1), ContractValue: 90000 }]);`);
 let calls = [], TT0 = '';
 function makeDom() {
@@ -51,24 +51,41 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('TRP3 end before start refused in the form', /before the start/.test($('#derr').textContent) && V("PD.hasTab('TrackRecord')") === false);
   type($('#ry1'), '2023'); type($('#ra'), '1,500,000'); $('#rcu').value = 'SGD'; click($('#dyes')); await wait(120);
   ok('TRP4 partner project saved + listed', /Saved/.test(toast()) && /PG Marina/.test($('#rlist').textContent) && /SGD/.test($('#rlist').textContent) && V("String(find(PD.rows('TrackRecord'),'Project','PG Marina').Amount)") === '1500000', toast());
-  const ci = $$('#rlist .qcard').findIndex(b => /701/.test(b.textContent)); click($$('#rlist .qcard')[ci]); await wait(40);
+  const ci = $$('#rlist tr.go').findIndex(b => /701/.test(b.textContent)); click($$('#rlist tr.go')[ci]); await wait(40);
   ok('TRP5 own row dialog: auto values as grey placeholders, Auto status', $('#rc').value === '' && $('#rc').placeholder !== '' && $('#rst').value === '' && !$('#rdel'));
   type($('#rs'), 'Facade scaffold 3,000 m²'); click($('#rh')); click($('#dyes')); await wait(120);
   ok('TRP6 override + hide saved; hidden chip shows it', V("find(PD.rows('TrackRecord'),'JobNo','CAE/J/2026/701').Hide") === 'Yes' && /1 hidden/.test($('#rcnt').textContent), $('#rcnt').textContent);
   click($('#rpdf')); await wait(40);
-  ok('TRP7 PDF dialog: partner + amounts boxes (money login)', !!$('#rpp') && !!$('#rpa') && /1 project/.test($('#dlg').textContent));
-  click($('#rpa')); click($('#dyes')); await wait(120);
+  ok('TRP7 PDF dialog: partner box + column ticks incl. Amount (money login)', !!$('#rpp') && !!$('#rpc input[data-k="amount"]') && $('#rpc input[data-k="amount"]').checked && /1 project/.test($('#dlg').textContent));
+  click($('#dyes')); await wait(120);
   ok('TRP8 PDF made with amounts + partners', V("PAMT.join(',')") === 'Track:true:true' && !$('#dlg'), V("PAMT.join(',')"));
   { // B6: track record PDF = download, the extra tab closes itself
     const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
     const P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#rpdf')); await wait(40); click($('#dyes')); await wait(150);
     ok('B6e track record PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
     w.open = () => null; V('PAMT.length = 1'); }
-  click($('.chip[data-f="hidden"]')); await wait(20); click($$('#rlist .qcard')[0]); await wait(40); click($('#rdel')); await wait(120);
+  { // B7: table, columns ticked by the user (kept), the PDF prints the ticked ones; status moves on by itself
+    const th = () => $$('#rlist thead th').map(e => e.textContent).join('|');
+    ok('B7a table with all columns (money login), no cards', th() === 'Job / partner|Client|Project / site|Sector|Scope|Period|Status|Amount' && !$('#rlist .qcard') && $$('#rlist tbody tr').length === 1, th());
+    const sec = $('#rcol input[data-k="sector"]'); sec.checked = false; sec.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(10);
+    ok('B7b untick Sector: column gone, choice kept in the browser', !/Sector/.test(th()) && !/sector/.test(w.localStorage.getItem('cae.trcols')) && /scope/.test(w.localStorage.getItem('cae.trcols')), [th(), w.localStorage.getItem('cae.trcols')]);
+    click($('#rpdf')); await wait(40);
+    ok('B7c PDF dialog ticks follow the table', !$('#rpc input[data-k="sector"]').checked && $('#rpc input[data-k="client"]').checked);
+    $$('#rpc input').forEach(e => { e.checked = false; }); click($('#dyes')); await wait(40);
+    ok('B7d no column ticked: stopped in the dialog', /at least one column/.test($('#derr').textContent) && V('PAMT.length') === 1);
+    $$('#rpc input').forEach(e => { e.checked = e.getAttribute('data-k') !== 'sector'; }); click($('#dyes')); await wait(150);
+    ok('B7e PDF made with the ticked columns', V('PCOLS[PCOLS.length - 1]') === 'ref,client,project,scope,period,status,amount' && V("PAMT[PAMT.length - 1]") === 'Track:true:true', V('PCOLS.join(" / ")'));
+    const g = V("JSON.stringify((OTR_OPT_ = { amounts: false, partners: true, cols: ['client', 'status'] }, specTrack_(PD)).blocks.filter(function (b) { return b.t === 'grid'; }).map(function (b) { return b.cols.map(function (c) { return c.h + ':' + c.w; }).join(','); })) + (OTR_OPT_ = null, '')");
+    ok('B7f PDF grid = No. + ticked columns, full width', g === '["No.:26,Client:281,Status:175"]', g);
+    const st = V("[oTrStNow_('Ongoing', '', 2018, 2020, 2026), oTrStNow_('Upcoming', '', 2020, null, 2026), oTrStNow_('Upcoming', '', 2030, null, 2026), oTrStNow_('', '', 2024, 2030, 2026), oTrStNow_('', '', 2018, 2021, 2026), oTrStNow_('Ongoing', 'Completed', null, null, 2026), oTrStNow_('Completed', '', 2027, 2028, 2026), oTrStNow_('', 'Ongoing', null, null, 2026)].join()");
+    ok('B7g status by itself: past end -> Completed, start reached -> Ongoing, future -> Upcoming, finished job -> Completed, typed Completed kept', st === 'Completed,Ongoing,Upcoming,Ongoing,Completed,Completed,Completed,Ongoing', st);
+    V("PD.update('TrackRecord', find(PD.rows('TrackRecord'), 'Project', 'PG Marina'), { Status: 'Ongoing' })");
+    ok('B7h partner row typed Ongoing, ended 2023 -> listed Completed', V("find(oTrList_(PD, false, true), 'project', 'PG Marina').status") === 'Completed'); }
+  click($('.chip[data-f="hidden"]')); await wait(20); click($$('#rlist tr.go')[0]); await wait(40); click($('#rdel')); await wait(120);
   ok('TRP9 back to auto', /automatic values/.test(toast()) && /0 hidden|· 0 completed|1 of ours/.test($('#rcnt').textContent) && !/hidden$/.test($('#rcnt').textContent), [toast(), $('#rcnt').textContent]);
   dom = makeDom(); w = dom.window; d = w.document;
   await login('view@p.com'); click(tile('track')); await wait(100);
-  ok('TRP10 SC View: list + PDF, no add / edit', !!$('#rpdf') && !$('#radd') && (click($$('#rlist .qcard')[0]), !$('#dlg')));
+  ok('TRP10 SC View: list + PDF, no add / edit', !!$('#rpdf') && !$('#radd') && !$('#rlist tr.go') && (click($$('#rlist tbody tr')[0]), !$('#dlg')));
   dom = makeDom(); w = dom.window; d = w.document; await login('yard@p.com');
   ok('TRP11 Yard: no track tile', !tile('track'));
   console.log('page-tr', pass + '/' + (pass + fail), (global.ERRS || []).filter(e => !/NOACCESS|STALE|BADINPUT/.test(e)).join(' ; '));
