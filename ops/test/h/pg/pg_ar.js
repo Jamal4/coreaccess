@@ -73,13 +73,24 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   ok('AR2d hire invoice made (Draft, by)', /^CAE\/INV\/\d{4}\/\d{3}\|Hire\|Draft\|ac2 user$/.test(INV), INV);
   const ino = INV.split('|')[0];
   ok('AR2e invoice view opened with its lines', /made as Draft/.test(toast()) && /Ringlock standard/.test($('#arv').textContent) && /1,035\.00/.test($('#arv').textContent), toast());
+  V(`PD.update('Invoices', find(PD.rows('Invoices'), 'InvNo', '${ino}'), { Mushak63No: 'M63-X' })`); click($('#arvb')); await wait(150); click($('.qcard[data-c="' + ino + '"]')); await wait(150);
+  ok('AR2f CR F12: invoice view drawn from the server read, not the cached list', /M63-X/.test($('#arv').textContent), $('#arv').textContent.slice(0, 200));
   // AR3 mark sent with a Mushak-6.3 no.
   click($('#ais')); await wait(10); type($('#dm63'), 'M63-9'); rcl(); click($('#dyes')); await wait(250);
   ok('AR3a sent + 6.3 no.', DB(`find(PD.rows('Invoices'), 'InvNo', '${ino}').Status + '|' + find(PD.rows('Invoices'), 'InvNo', '${ino}').Mushak63No`) === 'Sent|M63-9' && /M63-9/.test($('#arv').textContent));
+  // AR3b Batch 1: Print + Email on the invoice; no address on file -> told; typed -> sent
+  V(`var PSENT = []; QF3_STUB_ = { mail: { aliases: function () { return []; }, me: function () { return 'ops@t'; }, user: function () { return ''; }, name: function () { return 'x.pdf'; }, blob: function () { return {}; }, send: function (to, s) { PSENT.push(to + '~' + s); } } };`);
+  ok('AR3b print + email buttons', !!$('#aipr') && !!$('#aiem')); click($('#aiem')); await wait(10); rcl(); click($('#dyes')); await wait(300);
+  ok('AR3c no email on file: told in the dialog', /No email address on file/.test($('#derr').textContent), $('#derr').textContent);
+  global.ERRS = (global.ERRS || []).filter(e => !/NOEMAIL/.test(e)); type($('#dmto'), 'boss@client.com'); rcl(); click($('#dyes')); await wait(300);
+  ok('AR3d emailed', DB(`PSENT.join()`) === 'boss@client.com~Invoice ' + ino + ' — Core Access Engineering Ltd.' && /emailed to boss@client\.com/.test(toast()), [DB(`PSENT.join()`), toast()]);
   // AR4 receipt from the invoice: ticked, amount follows; cheque needs its no.; VDS without 6.6 can't cover
   click($('#air')); await wait(30);
   const ck = $('.arck[data-k="INV|' + ino + '"]');
   ok('AR4a invoice ticked, amount = its balance', ck && ck.checked && $('#ara2').value === '1035', $('#ara2').value);
+  const c66 = on => { $('#ar66').checked = on; $('#ar66').dispatchEvent(new w.Event('change', { bubbles: true })); }, tick = on => { ck.checked = on; ck.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  type($('#arv'), '135'); c66(true); const a1 = $('#ara2').value; tick(false); const a2 = $('#ara2').value; tick(true); c66(false); type($('#arv'), '');
+  ok('AR4a2 CR F7: auto amount = ticked - VDS with 6.6; cleared when nothing ticked', [a1, a2, $('#ara2').value].join() === '900,,1035', [a1, a2, $('#ara2').value]);
   pick($('#arme'), 'Cheque'); click($('#arsv')); await wait(20); ok('AR4b cheque needs its no.', /cheque no/.test($('#arm').textContent));
   type($('#arr2'), 'CHQ-55'); type($('#ara2'), '900'); type($('#arv'), '135'); click($('#arsv')); await wait(20);
   ok('AR4c VDS counts only with 6.6', /Mushak-6.6/.test($('#arm').textContent), $('#arm').textContent);
@@ -120,4 +131,5 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   click($('tr[data-r="' + mr2 + '"]')); await wait(20); ok('AR9b head: cancel receipt', !!$('#arx'));
   ok('AR no JS errors', !jsErr.length && !(global.ERRS || []).length, [jsErr, global.ERRS]);
   console.log('page-ar ' + pass + '/' + (pass + fail));
-})();
+  process.exitCode = fail ? 1 : 0; // CR AC2 F1
+})().catch(e => { console.log('CRASH', e.stack); process.exitCode = 2; });

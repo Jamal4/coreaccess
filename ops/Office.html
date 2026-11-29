@@ -1133,7 +1133,7 @@ function ctDraw(){
   var M=c.money,E=c.can,adv=c.adv,base=c.pi&&c.pi.amount!=null?c.pi.amount:adv,left=base==null?null:Math.max(0,ctR2(base-c.paid)),pct=c.advPct==null?null:ctR2(c.advPct*100);
   var h='<div class="qhead"><div><h2>'+esc(c.job)+'</h2><div class="sub">'+esc([c.cust,c.project].filter(Boolean).join(' · '))+'</div><div class="qrow" style="margin-top:8px"><span class="pill '+ctJs(c.status)+'">'+esc(c.status)+'</span>'+(c.type?'<span class="pill ty">'+esc(c.type)+'</span>':'')+'</div></div>'+
     '<div class="qacts">'+(E?'<button type="button" class="btn btn-ghost btn-sm" id="tedit">'+ic('edit')+'Edit order</button>'+(M&&!c.pi&&c.value>0&&c.quote?'<button type="button" class="btn btn-primary btn-sm" id="tadv">'+ic('cash')+'Advance invoice (PI)</button>':'')+'<button type="button" class="btn btn-danger btn-sm" id="tcx">'+ic('ban')+'Cancel contract</button>':'')+
-    (c.quote?'<button type="button" class="btn btn-ghost btn-sm" id="tquote">'+ic('doc')+'Quote '+esc(c.quote)+'</button>':'')+'</div></div>';
+    (c.quote?'<button type="button" class="btn btn-ghost btn-sm" id="tquote">'+ic('doc')+'Quote '+esc(c.quote)+'</button>':'')+(M&&c.pi&&c.pi.no&&c.pi.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="tpip">'+ic('doc')+'PI PDF</button>'+docBtns('tpi',E):'')+'</div></div>';
   if(c.closed)h+='<div class="lockn">'+ic('lock')+'<div>'+(c.status==='Cancelled'?'Cancelled':'Closed')+' contract — read only.</div></div>';
   h+='<div class="qgrid"><div class="box"><h4>Client order</h4>'+cuKv([['Kind',CT_KN[c.kind]],['Number',c.no?esc(c.no):'<span class="tag chg">not given yet</span>'],['Date',fmtDay(c.date)],['Project manager',esc(c.pmName)||'—'],['From quote',c.quote?esc(c.quote)+(c.qStatus?' ('+esc(c.qStatus)+', locked)':' (locked)'):'—']])+'</div>';
   if(M){
@@ -1159,6 +1159,7 @@ function ctDraw(){
   document.getElementById('tedit').onclick=function(){ctEditDlg(c);};
   var ab=document.getElementById('tadv');if(ab)ab.onclick=function(){ctAdvDlg(c);};
   var cx=document.getElementById('tcx');if(cx)cx.onclick=function(){ctCancelDlg(c);};
+  [['tpip',false],['tpipr',true]].forEach(function(x){var b=document.getElementById(x[0]);if(b)b.onclick=function(){arPdf('officePiPdf',c.pi.no,this,x[1]);};});var pm=document.getElementById('tpiem');if(pm)pm.onclick=function(){docMailDlg('PI',c.pi.no);};
   [].forEach.call(V.querySelectorAll('button.fab[data-l]'),function(b){b.onclick=function(){
     var id=b.getAttribute('data-l');if(b.disabled||CT.c!==c||(c.pend&&c.pend[id]))return;var l=c.lines.filter(function(x){return x.id===id;})[0];if(!l)return;
     var to=!l.fab,my=CT.seq;b.disabled=true;c.pend=c.pend||{};c.pend[id]=1; /* a line stays locked until its own answer is back, across redraws */
@@ -1435,7 +1436,8 @@ function chViewDraw(c){
   var sub=c.kind==='Transfer'?'Stock transfer, no job':isH?'Rented in from '+esc(c.supName||c.sup):c.kind==='Off-hire'?'Off-hire, back to '+esc(c.supName||c.sup):esc(c.cust)+(c.siteName?' · '+esc(c.siteName):'');
   var h='<div class="qhead"><div><h2>'+esc(c.no)+'</h2><div class="sub">'+sub+'</div><div class="qrow" style="margin-top:8px">'+chPill(c)+(c.src==='Vendor'?'<span class="pill ch-rent">vendor rental · not our stock</span>':direct?'<span class="pill ch-rent">rented · direct from supplier</span>':'')+(c.dn?'<span class="pill ty">damage → '+esc(c.dn)+'</span>':'')+'</div></div><div class="qacts">';
   if(c.canEdit)h+='<button type="button" class="btn btn-ghost btn-sm" id="cve">'+ic('edit')+'Edit draft</button>';
-  h+='<button type="button" class="btn '+(dr?'btn-ghost':'btn-primary')+' btn-sm" id="cvp">'+ic('doc')+(c.pdfOk?'Open PDF':dr?'Draft PDF':'PDF')+'</button>';
+  h+='<button type="button" class="btn '+(dr?'btn-ghost':'btn-primary')+' btn-sm" id="cvp">'+ic('doc')+(dr?'Draft PDF':'PDF')+'</button>';
+  h+=docBtns('cv',!dr&&c.st!=='Cancelled');
   if(c.doc)h+='<a class="btn btn-ghost btn-sm" href="'+esc(c.doc)+'" target="_blank" rel="noopener">'+ic('edit')+'Editable Doc</a>';
   if(c.canPost)h+='<button type="button" class="btn btn-primary btn-sm" id="cvo">'+ic('check')+'Post</button>';
   if(c.canCancel)h+='<button type="button" class="btn btn-danger btn-sm" id="cvc">'+ic('ban')+(dr?'Discard draft':'Cancel challan')+'</button>';
@@ -1465,18 +1467,19 @@ function chViewDraw(c){
   h+='</div><div class="lockn">'+ic('lock')+'<span>Challans carry no prices for any login. Damage → debit note; rent-in rates and supplier bills → Accounts.</span></div>';
   v.innerHTML=h;
   var e;if((e=document.getElementById('cve')))e.onclick=function(){if(isR)chRet(c);else chEdit(c,c.kind);};
-  if((e=document.getElementById('cvp')))e.onclick=function(){chPdf(c,this);};
+  if((e=document.getElementById('cvp')))e.onclick=function(){chPdf(c,this);};if((e=document.getElementById('cvpr')))e.onclick=function(){chPdf(c,this,true);};
+  if((e=document.getElementById('cvem')))e.onclick=function(){docMailDlg('Challan',c.no);};
   if((e=document.getElementById('cvo')))e.onclick=function(){chPostDlg(c);};
   if((e=document.getElementById('cvc')))e.onclick=function(){chCancelDlg(c);};
 }
 function chRetTot(sp){var o={};Object.keys(chObj(sp)).forEach(function(w){var a=cuArr(sp[w]);o[w]=chN(a[0])+chN(a[1])+chN(a[2]);});return o;}
 function chKv(rows){return '<div class="meta">'+rows.filter(function(x){return x[1]!==''&&x[1]!=null;}).map(function(x){return '<span>'+x[0]+'</span><b>'+x[1]+'</b>';}).join('')+'</div>';}
-function chPdf(c,b){
+function chPdf(c,b,pr){
   var ok=function(u){return /^https:\/\/(docs|drive)\.google\.com\//.test(u);},w=null;if(LIVE)try{w=window.open('','_blank');}catch(x){}
   busyBtn(b,true,c.pdfOk?'Opening…':'Making PDF…');
   call('officeChallanPdf',S.token,c.no).then(function(r){busyBtn(b,false);var u=cuS(r&&r.url);
     if(!ok(u)){if(w)try{w.close();}catch(x){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would open in a new tab.');return;}
-    if(w)w.location.href=u;else toast('Allow pop-ups to open the PDF.');if(CH.cur===c&&!c.pdfOk)chView(c.no);},
+    if(w)w.location.href=pr?u:docDl(u);else toast('Allow pop-ups to open the PDF.');if(CH.cur===c&&!c.pdfOk)chView(c.no);},
     function(m){busyBtn(b,false);if(w)try{w.close();}catch(x){}if(srvGate(m))return;toast(chErr(m).replace(/<[^>]+>/g,''));});
 }
 function chFld(id,lab,v,ph,type,hint,ro){return '<label class="fld"><span>'+lab+'</span><input class="inp np" id="'+id+'" type="'+(type||'text')+'" value="'+esc(v==null?'':v)+'" placeholder="'+esc(ph||'')+'" autocomplete="off"'+(ro?' readonly':'')+'>'+(hint?'<small>'+hint+'</small>':'')+'</label>';}
@@ -1912,7 +1915,7 @@ function arErr(m){var k=code(m).split('|');
     case 'INVLATER': return 'A later hire invoice (<b>'+esc(k[1]||'')+'</b>) exists for this job. Cancel the latest one first, or the gap would never be billed again.';
     case 'INVSTATE': return 'This invoice is <b>'+esc(k[1]||'closed')+'</b>.';
     case 'RCSTATE': return 'This receipt is already <b>'+esc(k[1]||'closed')+'</b>.';
-    case 'NOPDF': return 'No PDF has been made yet. Accounts staff can make it.';
+    case 'NOPDF': return 'No up-to-date PDF yet: Accounts must remake it.';
     case 'STALE': return 'It changed meanwhile. The screen has been refreshed — check and try again.';
     case 'NOTFOUND': return 'This no longer exists. The list has been refreshed.';
     default: return errText(m);
@@ -1975,24 +1978,38 @@ function arDraw(){
       '<div class="qc">'+esc(c.name)+'</div><div class="qrow"><span class="tag">'+(c.phone?esc(c.phone):'')+(c.adv>0.005?' · advance asked Tk '+tk(c.adv):'')+(c.onacc>0.005?' · Tk '+tk(c.onacc)+' not applied':'')+'</span><span class="sp"></span>'+(c.owed>0.005?'<b style="color:var(--orange)">owes Tk '+tk(c.owed)+'</b>':'<span class="tag">nothing owed</span>')+'</div></button>';}).join(''):'<div class="empty">No customers match.</div>';
   }
 }
+/* Batch 1 (29 Nov): every document = PDF (download), Print (opens the PDF to print), Email, Cancel. pr = print (open), else download */
+function docDl(u){var m=String(u).match(/\/d\/([\w-]{20,})/)||String(u).match(/[?&]id=([\w-]{20,})/);return m&&/^https:\/\/drive\.google\.com\//.test(u)?'https://drive.google.com/uc?export=download&id='+m[1]:u;}
+function docBtns(p,mail){return '<button type="button" class="btn btn-ghost btn-sm" id="'+p+'pr">'+ic('doc')+'Print</button>'+(mail?'<button type="button" class="btn btn-ghost btn-sm" id="'+p+'em">'+ic('mail')+'Email</button>':'');}
+function docErr(m){var k=code(m).split('|');switch(k[0]){case 'NOEMAIL':return 'No email address on file for this client — type one in <b>To</b>.';case 'SENTNOW':return 'It was emailed a moment ago — nothing sent again.';case 'LIMIT':return 'Daily email limit reached (30 per login). Try tomorrow.';
+  case 'BADINPUT':return k[1]==='to'||k[1]==='cc'?'Check the email address'+(k[1]==='cc'?'es in Cc':'es in To')+' (up to 10, comma-separated).':k[1]==='message'?'The message is too long.':arErr(m);default:return arErr(m);}}
+function docMailDlg(what,no,after){
+  var my=openDlg('<h3 id="dlgt">Email '+esc(no)+'</h3><p class="sub">The PDF as it prints now goes as an attachment, from the company email. Leave <b>To</b> blank to use the client\'s email on file.</p><div id="derr"></div>'+
+    chFld('dmto','To','','client@example.com — blank = on file','text','')+chFld('dmcc','Cc','','optional','text','')+'<label class="fld"><span>Message</span><textarea class="inp np" id="dmno" placeholder="optional note above the standard text" style="height:auto;min-height:70px;padding-top:10px"></textarea></label>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('mail')+'Send</button></div>');
+  var yes=document.getElementById('dyes'),g=function(i){return document.getElementById(i).value.trim();};document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;dlgErr('');DLG.busy=true;busyBtn(yes,true,'Sending…');
+    call('officeDocEmail',S.token,what,no,{to:g('dmto'),cc:g('dmcc'),note:document.getElementById('dmno').value}).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();r=chObj(r);toast(no+' emailed to '+cuArr(r.to).map(cuS).join(', ')+'.');if(after)after(r);},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(srvGate(m))return;dlgErr(docErr(m));});};
+}
 function arShell(title,body){shell('Accounts · '+title,'<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="arvb">'+ic('back')+' Invoices & receipts</button></div><div id="arv">'+body+'</div>');document.getElementById('arvb').onclick=function(){viewAr(AR.tab,true);};}
 function arFresh(fn){AR.d=null;arLoad(fn,function(m){var v=document.getElementById('arv');if(v)v.innerHTML='<div class="empty">Could not load: '+esc(code(m))+'</div>';});}
-function arPdf(fn,no,b){
+function arPdf(fn,no,b,pr){
   var ok=function(u){return /^https:\/\/(docs|drive)\.google\.com\//.test(u);},w=null;if(LIVE)try{w=window.open('','_blank');}catch(x){}
   busyBtn(b,true,'Making PDF…');
   call(fn,S.token,no).then(function(r){busyBtn(b,false);var u=cuS(r&&r.url);
-    if(!ok(u)){if(w)try{w.close();}catch(x){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would open in a new tab.');return;}
-    if(w)w.location.href=u;else toast('Allow pop-ups to open the PDF.');},
+    if(!ok(u)){if(w)try{w.close();}catch(x){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would '+(pr?'open to print':'download')+'.');return;}
+    if(w)w.location.href=pr?u:docDl(u);else toast('Allow pop-ups to open the PDF.');},
     function(m){busyBtn(b,false);if(w)try{w.close();}catch(x){}if(srvGate(m))return;toast(arErr(m).replace(/<[^>]+>/g,''));});
 }
 function arDocRows(a){return '<div class="tblw"><table class="ltab"><tbody>'+a.map(function(x){return '<tr'+(x.type==='INV'?' class="go" data-i="'+esc(x.no)+'"':'')+'><td><span class="qno">'+esc(x.no)+'</span><small>'+esc(AR_DT[x.type]||x.type)+'</small></td><td class="r">'+tk(x.amt)+'</td></tr>';}).join('')+'</tbody></table></div>';}
 function arInvView(no){
   var i=arInv(no);if(!i){viewAr('inv');toast(no+' no longer exists.');return;}var D=AR.d,c=arCus(i.cust),my=++AR.seq;AR.cur=no;
   arShell('Invoice '+i.no,'<div class="empty">Loading…</div>');
-  call('officeInvGet',S.token,i.no).then(function(r){if(my!==AR.seq)return;r=chObj(r);
+  call('officeInvGet',S.token,i.no).then(function(r){if(my!==AR.seq)return;r=chObj(r);var i2=arNorm({invs:[r.inv]}).invs[0];if(i2&&i2.no===i.no)i=i2; /* CR AC2 F12: the invoice as the server reads it now */
     var ls=cuArr(r.lines).map(function(l){l=chObj(l);return {desc:cuS(l.desc),unit:cuS(l.unit),qty:chN(l.qty),months:l.months===''?'':chN(l.months),rate:chN(l.rate),amt:chN(l.amt)};}),al=cuArr(r.al).map(function(a){a=chObj(a);return {pay:cuS(a.pay),amt:chN(a.amt),d:isDay(a.d)?a.d:'',st:cuS(a.st)};});
     var cx=i.st==='Cancelled',h='<div class="qhead"><div><h2>'+esc(i.no)+'</h2><div class="sub">'+esc(c.name)+' · '+esc(i.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(AR_KIND[i.kind]||i.kind)+'</span>'+acPill(i.st)+'</div></div><div class="qacts">';
-    if(!cx&&(i.pdf||D.can.make))h+='<button type="button" class="btn btn-ghost btn-sm" id="aip">'+ic('doc')+'PDF</button>';
+    if(!cx&&(i.pdf||D.can.make))h+='<button type="button" class="btn btn-ghost btn-sm" id="aip">'+ic('doc')+'PDF</button>'+docBtns('ai',D.can.make);
     if(D.can.make&&!cx)h+='<button type="button" class="btn btn-ghost btn-sm" id="ais">'+ic('mail')+(i.st==='Draft'?'Mark sent':'Mushak-6.3 no.')+'</button>';
     if(D.can.make&&!cx&&i.bal>0.005)h+='<button type="button" class="btn btn-primary btn-sm" id="air">'+ic('cash')+'Record receipt</button>';
     if(D.can.head&&!cx&&i.paid<=0.005)h+='<button type="button" class="btn btn-danger btn-sm" id="aic">'+ic('ban')+'Cancel invoice</button>';
@@ -2003,7 +2020,8 @@ function arInvView(no){
     if(al.length)h+='<div class="box"><h4>Receipts on it</h4><div class="tblw"><table class="ltab"><tbody>'+al.map(function(a){return '<tr class="go" data-r="'+esc(a.pay)+'"><td><span class="qno">'+esc(a.pay)+'</span><small>'+fmtDay(a.d)+(a.st==='Pending'?' · cheque pending':'')+'</small></td><td class="r">'+tk(a.amt)+'</td></tr>';}).join('')+'</tbody></table></div></div>';
     if(i.paid>0.005&&D.can.head&&!cx)h+='<div class="lockn">'+ic('lock')+'<span>Money is received on it: it can\'t be cancelled. Cancel the receipt first.</span></div>';
     var v=document.getElementById('arv');if(!v)return;v.innerHTML=h;
-    var e;if((e=document.getElementById('aip')))e.onclick=function(){arPdf('officeInvPdf',i.no,this);};if((e=document.getElementById('ais')))e.onclick=function(){arSendDlg(i);};
+    var e;if((e=document.getElementById('aip')))e.onclick=function(){arPdf('officeInvPdf',i.no,this);};if((e=document.getElementById('aipr')))e.onclick=function(){arPdf('officeInvPdf',i.no,this,true);};
+    if((e=document.getElementById('aiem')))e.onclick=function(){docMailDlg('Invoice',i.no,function(){arFresh(function(){arInvView(i.no);});});};if((e=document.getElementById('ais')))e.onclick=function(){arSendDlg(i);};
     if((e=document.getElementById('air')))e.onclick=function(){arRc(i.cust,'INV|'+i.no);};if((e=document.getElementById('aic')))e.onclick=function(){arCancelDlg('i',i);};
     [].forEach.call(v.querySelectorAll('tr[data-r]'),function(x){x.onclick=function(){arRcView(x.getAttribute('data-r'));};});
   },function(m){if(my!==AR.seq)return;if(srvGate(m))return;var v=document.getElementById('arv');if(v)v.innerHTML='<div class="empty">Could not load: '+esc(arErr(m).replace(/<[^>]+>/g,''))+'</div>';});
@@ -2011,7 +2029,7 @@ function arInvView(no){
 function arRcView(id){
   var p=arRcOf(id);if(!p){viewAr('rc');toast(id+' no longer exists.');return;}var D=AR.d,c=arCus(p.cust),vd=arVoid(p),op=arOpen(p.cust);AR.seq++;
   var h='<div class="qhead"><div><h2>'+esc(p.id)+'</h2><div class="sub">Received from '+esc(c.name)+' · '+esc(p.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(p.method)+'</span>'+(vd?'<span class="pill ac-s-Cancelled">'+esc(p.st)+'</span>':p.st==='Pending'?'<span class="pill ch-s-Draft">cheque pending</span>':p.st==='Cleared'?'<span class="pill ac-s-Paid">cleared</span>':'')+'</div></div><div class="qacts">';
-  if(p.pdf||D.can.make)h+='<button type="button" class="btn btn-ghost btn-sm" id="arp">'+ic('doc')+'Money receipt</button>';
+  if(p.pdf||D.can.make)h+='<button type="button" class="btn btn-ghost btn-sm" id="arp">'+ic('doc')+'Money receipt PDF</button>'+docBtns('arp',D.can.make&&!vd);
   if(D.can.make&&!vd&&p.free>0.005&&op.length)h+='<button type="button" class="btn btn-primary btn-sm" id="ara">'+ic('check')+'Apply Tk '+tk(p.free)+'</button>';
   if(D.can.make&&!vd&&p.vds>0&&!p.m66)h+='<button type="button" class="btn btn-ghost btn-sm" id="ar6">'+ic('check')+'Mushak-6.6 received</button>';
   if(D.can.make&&p.st==='Pending')h+='<button type="button" class="btn btn-ghost btn-sm" id="arcl">'+ic('check')+'Cheque cleared</button>';
@@ -2022,7 +2040,8 @@ function arRcView(id){
   if(vd)h+='<div class="msg warn">'+ic('alert')+'<div>'+esc(p.st)+(p.reason?' — '+esc(p.reason):'')+'. It counts as nothing; the documents it paid are owed again.</div></div>';
   arShell('Receipt '+p.id,h);
   var e,act=function(b,fn,args,ok){busyBtn(b,true,'Working…');call.apply(null,[fn,S.token].concat(args)).then(function(){arFresh(function(){arRcView(p.id);toast(ok);});},function(m){busyBtn(b,false);if(srvGate(m))return;var k=code(m).split('|')[0];if(k==='RCSTATE'||k==='NOTFOUND'||k==='NOTHING'){arFresh(function(){arRcView(p.id);toast(arErr(m).replace(/<[^>]+>/g,''));});return;}toast(arErr(m).replace(/<[^>]+>/g,''));});};
-  if((e=document.getElementById('arp')))e.onclick=function(){arPdf('officeRcPdf',p.id,this);};
+  if((e=document.getElementById('arp')))e.onclick=function(){arPdf('officeRcPdf',p.id,this);};if((e=document.getElementById('arppr')))e.onclick=function(){arPdf('officeRcPdf',p.id,this,true);};
+  if((e=document.getElementById('arpem')))e.onclick=function(){docMailDlg('Receipt',p.id);};
   if((e=document.getElementById('ara')))e.onclick=function(){arApplyDlg(p);};
   if((e=document.getElementById('ar6')))e.onclick=function(){act(this,'officeRcM66',[p.id],'Mushak-6.6 recorded: Tk '+tk(p.vds)+' can now be applied.');};
   if((e=document.getElementById('arcl')))e.onclick=function(){act(this,'officeRcCheque',[p.id,'Cleared'],'Cheque cleared.');};
@@ -2084,7 +2103,7 @@ function arRc(cust0,doc0){
   var g=function(i){var x=document.getElementById(i);return x?x.value.trim():'';},sel=doc0?[doc0]:null,typed=false;
   var cap=function(){var a=acNum(g('ara2')),v=g('arv')===''?0:acNum(g('arv'));return (isFinite(a)?a:0)+(document.getElementById('ar66').checked&&isFinite(v)?v:0);};
   var picks=function(){return [].map.call(document.querySelectorAll('.arck:checked'),function(c){var k=c.getAttribute('data-k'),i=document.querySelector('.arba[data-k="'+k+'"]');return {k:k,type:k.split('|')[0],no:k.slice(k.indexOf('|')+1),amt:acNum(i.value),el:i};});};
-  var tot=function(){var t=picks().reduce(function(s,p){return s+(isFinite(p.amt)?p.amt:0);},0),c=cap();if(!typed&&picks().length){document.getElementById('ara2').value=t?num(Math.round(t*100)/100):'';c=cap();}
+  var tot=function(){var t=picks().reduce(function(s,p){return s+(isFinite(p.amt)?p.amt:0);},0),c=cap();if(!typed){var v6=document.getElementById('ar66').checked&&g('arv')!==''?acNum(g('arv')):0,a6=picks().length?Math.round((t-(isFinite(v6)?v6:0))*100)/100:0;document.getElementById('ara2').value=a6>0?num(a6):'';c=cap();} /* CR AC2 F7: ticked total less VDS with 6.6; none ticked -> cleared (a typed amount is kept) */
     document.getElementById('artot').innerHTML=picks().length?'Applied Tk '+tk(t)+' of Tk '+tk(c)+(c-t>0.005?' · Tk '+tk(c-t)+' stays on account':''):(c>0?'Nothing ticked: the whole amount stays on account (apply it later).':'');};
   var docs=function(){var w=document.getElementById('ardw'),op=arOpen(g('arcu'));if(!g('arcu')){w.innerHTML='';tot();return;}
     if(!op.length){w.innerHTML='<div class="note">'+ic('alert')+'<span>Nothing open for this customer. The receipt stays on account until an invoice is made.</span></div>';tot();return;}
@@ -3142,8 +3161,9 @@ function quoteDraw(){
   var kv=function(rows){return '<div class="meta">'+rows.filter(function(x){return x[1];}).map(function(x){return '<span>'+x[0]+'</span><b>'+x[1]+'</b>';}).join('')+'</div>';};
   var h='<div class="qhead"><div><h2>'+esc(q.no)+(q.rev?' · Rev '+q.rev:'')+'</h2><div class="sub">'+esc(q.subject||q.project)+'</div>'+
       '<div class="qrow" style="margin-top:8px">'+(q.type?'<span class="pill ty">'+esc(q.type)+'</span>':'')+'<span class="pill qs-'+q.status+'">'+q.status+'</span></div></div>'+
-    '<div class="qacts">'+(q.can&&!q.locked?'<button type="button" class="btn btn-ghost btn-sm" id="qedit">'+ic('edit')+'Edit quote</button>':'')+'<button type="button" class="btn btn-ghost btn-sm" id="qpdf">'+ic('doc')+(q.pdf?'Open PDF':'Make PDF')+'</button>'+
+    '<div class="qacts">'+(q.can&&!q.locked?'<button type="button" class="btn btn-ghost btn-sm" id="qedit">'+ic('edit')+'Edit quote</button>':'')+'<button type="button" class="btn btn-ghost btn-sm" id="qpdf">'+ic('doc')+'PDF</button><button type="button" class="btn btn-ghost btn-sm" id="qprt">'+ic('doc')+'Print</button>'+
       (q.can&&['Lost','Expired','Cancelled'].indexOf(q.status)<0?'<button type="button" class="btn btn-primary btn-sm" id="qmail">'+ic('mail')+'Email to client</button>':'')+
+      (q.can&&!q.job&&['Accepted','Lost','Expired','Cancelled'].indexOf(q.status)<0?'<button type="button" class="btn btn-danger btn-sm" id="qcx">'+ic('ban')+'Cancel quote</button>':'')+
       (q.job&&q.ct?'<button type="button" class="btn btn-ghost btn-sm" id="qjob">'+ic('contract')+'Contract '+esc(q.job)+'</button>':q.can&&q.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="qct">'+ic('contract')+'Make contract</button>':'')+'</div></div>'+
     '<div class="qgrid">'+
       '<div class="box"><h4>Customer</h4>'+kv([['Name',esc(q.cust)],['Attention',esc(q.contact)],['Phone',esc(q.phone)],['Email',esc(q.email)]])+'</div>'+
@@ -3191,7 +3211,8 @@ function quoteDraw(){
   if(!shown)h+='<div class="empty">'+(QS.only?'Nothing to fill and nothing changed — all standard.':'No terms on this quote.')+'</div>';
   h+='</div>';
   el.innerHTML=h;
-  document.getElementById('qpdf').onclick=quotePdf;qPdfMark(); /* W4d: a PDF still being made */
+  document.getElementById('qpdf').onclick=function(){quotePdf(false);};document.getElementById('qprt').onclick=function(){quotePdf(true);};qPdfMark();
+  var qx=document.getElementById('qcx');if(qx)qx.onclick=quoteCancelDlg; /* W4d: a PDF still being made */
   var eb=document.getElementById('qedit');if(eb)eb.onclick=function(){viewQuoteEdit(q.no);};
   var jb=document.getElementById('qjob');if(jb)jb.onclick=function(){viewContract(q.job);};
   var cb=document.getElementById('qct');if(cb)cb.onclick=function(){ctNew(q.no);};
@@ -3283,8 +3304,16 @@ function clauseAddDlg(si,name){
   var ai=document.getElementById('ain');ai.onkeydown=function(ev){if(ev.key==='Enter'&&(ev.ctrlKey||ev.metaKey)){ev.preventDefault();document.getElementById('fok').click();}};
   setTimeout(function(){if(d.my===DLG.seq)ai.focus();},30);
 }
-function quotePdf(){
-  var q=QS.cur,b=document.getElementById('qpdf');if(!q||!b||b.disabled)return;
+function quoteCancelDlg(){
+  var q=QS.cur;if(!q)return;var my=openDlg('<h3 id="dlgt">Cancel quote '+esc(q.no)+'?</h3><p class="sub">It becomes <b>Cancelled</b> (kept, read only). Not possible once it has a contract.</p><div id="derr"></div><label class="fld"><span>Reason</span><textarea class="inp np" id="qcr" placeholder="e.g. client went elsewhere" style="height:auto;min-height:70px;padding-top:10px"></textarea></label>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel quote</button></div>');
+  var yes=document.getElementById('dyes');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;var r=document.getElementById('qcr').value.trim();if(!r)return dlgErr('Give a reason.');DLG.busy=true;busyBtn(yes,true,'Cancelling…');
+    call('officeQuoteCancel',S.token,q.no,r).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();toast(q.no+' cancelled.');viewQuote(q.no);},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(srvGate(m))return;var k=code(m).split('|');dlgErr(k[0]==='QJOB'?'It has contract '+esc(k[1]||'')+' — cancel the contract first.':k[0]==='QSTATE'?'It is '+esc(k[1]||'')+' now — nothing changed.':errText(m));});};
+}
+function quotePdf(pr){
+  var q=QS.cur,b=document.getElementById(pr?'qprt':'qpdf');if(!q||!b||b.disabled)return;
   if(q.fill&&!q.pdf)toast('Note: '+q.fill+' field'+(q.fill===1?' is':'s are')+' still to fill — they print as [ ].');
   var ok=function(u){return /^https:\/\/(docs|drive)\.google\.com\//.test(u);};
   /* open the tab now (in the click), fill it when the link comes: pop-up blockers allow that */
@@ -3293,8 +3322,8 @@ function quotePdf(){
   call('officeQuotePdf',S.token,q.no).then(function(r){
     busyBtn(b,false);var u=String(r&&r.url||'');
     if(!ok(u)){if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong — open it from the sheet.':'Preview: the PDF of '+q.no+' would open in a new tab.');}
-    else if(w)w.location.href=u;else toast('Allow pop-ups to open the PDF.');
-    if(ok(u)&&QS.cur===q){q.pdf=u;b.innerHTML=ic('doc')+'Open PDF';}
+    else if(w)w.location.href=pr?u:docDl(u);else toast('Allow pop-ups to open the PDF.');
+    if(ok(u)&&QS.cur===q)q.pdf=u;
   },function(m){busyBtn(b,false);if(w)try{w.close();}catch(e){}if(srvGate(m))return;toast(errText(m).replace(/<[^>]+>/g,''));});
 }
 /* W4d: "Save & make PDF" = the save returns at once; the PDF is made by its own call, the quote view shows it is being made */
@@ -3313,8 +3342,8 @@ function qPdfGo(no){
     if(QS.pdfBg[no]!==tok)return; /* the quote was saved again meanwhile: this PDF is not the current one, say nothing */
     delete QS.pdfBg[no];
     var q=QS.cur,b=document.getElementById('qpdf'),e=document.getElementById('qmail'),here=q&&String(q.no)===no;
-    if(here){if(b)busyBtn(b,false);if(e)e.disabled=false;if(u){q.pdf=u;if(b)b.innerHTML=ic('doc')+'Open PDF';}}
-    if(u)toast('PDF of '+no+' made'+(here?' — Open PDF opens it.':'.'));
+    if(here){if(b)busyBtn(b,false);if(e)e.disabled=false;if(u)q.pdf=u;}
+    if(u)toast('PDF of '+no+' made'+(here?' — PDF / Print open it.':'.'));
     else if(m!==null)toast(no+' is saved, but the PDF was not made'+(m?' ('+m.toLowerCase()+')':'')+': use Make PDF.');
   };
   call('officeQuotePdf',S.token,no).then(function(r){var u=String(r&&r.url||'');end(/^https:\/\/(docs|drive)\.google\.com\//.test(u)?u:'',u?'the link looks wrong':'');},

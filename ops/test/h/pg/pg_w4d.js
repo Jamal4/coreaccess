@@ -100,9 +100,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const TT = [], t00 = w.toast; w.toast = function (m) { TT.push(String(m)); return t00.apply(this, arguments); };
   click($('#qesavep')); await wait(5); const busy0 = $('#qpdf') ? $('#qpdf').textContent : 'none';
   await wait(160);
-  ok('P19 Save & make PDF (W4d): save toast first (Rev 1, making the PDF), then the PDF call: PDF made, Draft, button Open PDF',
+  ok('P19 Save & make PDF (W4d): save toast first (Rev 1, making the PDF), then the PDF call: PDF made, Draft, buttons PDF + Print (Batch 1)',
     /Rev 1/.test(TT[0]) && /making the PDF/.test(TT[0]) && /^PDF of CAE\/Q\/2026\/002 made/.test(TT[TT.length - 1]) && db("must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').Status") === 'Draft'
-    && /drive\.google\.com/.test(db("String(must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').PDF)")) && /Open PDF/.test($('#qpdf').textContent) && !$('#qpdf').disabled, JSON.stringify(TT) + ' ' + busy0);
+    && /drive\.google\.com/.test(db("String(must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').PDF)")) && /^PDF$/.test($('#qpdf').textContent.trim()) && !!$('#qprt') && !$('#qpdf').disabled, JSON.stringify(TT) + ' ' + busy0);
   V("QF5_STUB_.mk0 = QF5_STUB_.make; PD.update('QuoteLines', PD.rows('QuoteLines').filter(function (l) { return l.QuoteNo === 'CAE/Q/2026/002'; })[0], { Qty: 27 }); QF5_STUB_.make = function () { throw new Error('PG no PDF'); };"); TT.length = 0;
   w.qPdfBg('CAE/Q/2026/002'); const busy1 = $('#qpdf').disabled + ':' + $('#qpdf').textContent + ':mail ' + ($('#qmail') ? $('#qmail').disabled : 'none'); console.log('B1', busy1); await wait(120);
   V("QF5_STUB_.make = QF5_STUB_.mk0;");

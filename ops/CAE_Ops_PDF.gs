@@ -246,7 +246,7 @@ function specReceipt(db, payId) {
   order.forEach(function (k) { if (net[k] > 0.005) { var x = k.split('|'); rows.push([String(rows.length + 1), (ttl[x[0]] || x[0]) + ' ' + x[1], tk(net[k])]); } });
   var cap = r2(num(p.Amount) + (p.Mushak66Received === 'Yes' ? num(p.VDSDeducted) : 0)), used = r2(sum(order, function (k) { return net[k] > 0 ? net[k] : 0; })), rest = r2(cap - used), vd = String(p.ChequeStatus) === 'Dishonoured' || String(p.ChequeStatus) === 'Cancelled';
   if (rest > 0.005 && !vd) rows.push([String(rows.length + 1), 'On account (not yet applied to a document)', tk(rest)]);
-  if (!rows.length) rows.push(['1', 'On account', tk(cap)]);
+  if (!rows.length) rows.push(vd ? ['1', 'No active allocations', '—'] : ['1', 'On account', tk(cap)]); // CR AC2 F2: a void receipt is never on account
   var cheque = p.Method === 'Cheque' || p.Method === 'Pay order', vds = num(p.VDSDeducted);
   var sr = [['Amount received (BDT)', tk(p.Amount), true]];
   if (vds) sr.push(['VAT deducted at source (BDT)', tk(vds) + (p.Mushak66Received === 'Yes' ? '' : ' *')]);

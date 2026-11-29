@@ -30,6 +30,15 @@ Then, same round — **document rules** (user 23:17):
 - All documents (quote, PI, invoice, money receipt, challan, notes, PO): computer-generated, **no signature required** → drop signature / stamp / name blocks, print one line "Computer-generated document — no signature required". Fix the invoice page-2 spill. Bank details from Settings (user fills BankName / BankBranch / BankAccountNo / BankRoutingNo).
 - Every document in the office screens: **PDF (save / download), Print, Email, Cancel** (Cancel with a reason where the record allows it).
 
+### Batch 1 state (29 Nov, r38) — tick a box only when done and checked
+- [x] B1-a F1–F12 fixed, F13 checked = **refuted** (a vendor-only job after a full vendor return + full off-hire notice reaches its hire end exactly as own stock: job → Off-hire, nothing more billed; a Final prints only when something is left to adjust). R1 cutoff: no vendor units on issued hire invoices (live Invoices tab empty before AC2). Tests: `tools9/ar_cr_block.js` CR-F2…F13 (each fails on r37c `c6cf6e9`, passes on r38), pg_ar AR2f (F12) + AR4a2 (F7); pg_ar exits 1 on a failure (F1).
+  New columns (auto, `oArSetup_`): **Invoices.Nonce, Payments.Nonce**. Durable make op = Script Property `OARI:<nonce>` {job, kind, had} while the engine runs, deleted once the rows carry the nonce.
+- [x] B1-b document rules: every PDF (quote, PI, invoice, money receipt, challan, notes, PO) prints **no signature / stamp / name block of ours** + last line "Computer-generated document — no signature required." (`oSgApply_`, `OSG_SIGN_ = false`; the D2 sign code is kept, its tests run with it on). The other side's boxes stay (quote client acceptance, challan driver / receiver). Invoice page-2 spill: gone with the sign block (≈110 pt). Bank details already come from Settings › BankName / BankBranch / BankAccountNo / BankRoutingNo (**user fills them**).
+- [x] B1-c office screens: **PDF** (download) · **Print** (opens the PDF) · **Email** · **Cancel** on quote (new `officeQuoteCancel`, reason; refused with a live contract / Accepted), advance PI (contract view: PDF / Print / Email, new `officePiPdf`; cancel = with the contract), invoice, money receipt, challan (cancel existed). `officeDocEmail(token, what, no, {to, cc, note})` (Invoice / Receipt / PI / Challan; to blank = customer email on file; Draft invoice → Sent; 30 a day per login shared with quote emails). No office screen yet for notes / PO (nothing to add there).
+- Tests r38: server **1604 / 0** (`tools9/doc_block.js` DOC-1…3 added), pg_ar **36**, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 76, pg_m3_r18 113 (pg_w4d P28 fails on r37c too — superseded by pg_w4g).
+- [ ] B1-d TEST install (Office.gs, PDF.gs, Office.html changed; sha256 = repo) + one live check
+- [ ] B1-e go-live on the user's order
+
 ## Batch 2 — items + quotes + panel (one round)
 - **Item photos in quotes only**: inline thumbnail of the item's catalog photo on each quote line (quote screen + quote PDF). Nowhere else.
 - **Item codes auto-generated** by class at registration (CON- consumable, STL- steel, ALU- aluminium, RL- ringlock …; dropdown class; prefix + next no.; existing codes kept).
