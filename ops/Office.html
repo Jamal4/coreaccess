@@ -236,7 +236,7 @@ textarea.inp{height:auto;min-height:84px;padding:10px 14px;resize:vertical;line-
 .box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
 .box h4{margin:0 0 10px;font-size:12px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim)}
 .ltab{width:100%;border-collapse:collapse;font-size:14px}
-.trcol{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:4px 0 10px;font-size:13px;color:var(--dim)} .trcol label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);cursor:pointer} .trtab td{white-space:normal} .trtab .pill{white-space:nowrap}
+.trcol{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:4px 0 10px;font-size:13px;color:var(--dim)} .trcol label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);cursor:pointer} .trtab td{white-space:normal} .trph{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px} .trpin{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--muted);cursor:pointer} .trtab .pill{white-space:nowrap}
 .ltab th{text-align:left;font-size:12px;color:var(--dim);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line2)}
 .ltab td{padding:9px 8px;border-bottom:1px solid var(--line);vertical-align:top}
 .ltab .r{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -1882,11 +1882,17 @@ var TR={rows:[],can:false,money:false,partners:[],curs:[],now:0,loaded:false,f:'
 function ntr(x){x=x||{};var y=function(v){return typeof v==='number'&&isFinite(v)?v:null;},a=x.auto||{};
   return {id:cuS(x.id),src:x.src==='Partner'?'Partner':'Own',job:cuS(x.job),partner:cuS(x.partner),client:cuS(x.client),project:cuS(x.project),scope:cuS(x.scope),from:y(x.from),to:y(x.to),
     sector:cuS(x.sector),status:x.status==='Completed'||x.status==='Upcoming'?x.status:'Ongoing',amount:y(x.amount),cur:cuS(x.cur)||'BDT',hide:x.hide===true,ev:typeof x.ev==='number'?x.ev:0,
-    auto:{client:cuS(a.client),project:cuS(a.project),scope:cuS(a.scope),from:y(a.from),to:y(a.to),status:cuS(a.status),amount:y(a.amount)}};}
+    st0:x.st0==='Completed'||x.st0==='Ongoing'||x.st0==='Upcoming'?x.st0:'',auto:{client:cuS(a.client),project:cuS(a.project),scope:cuS(a.scope),from:y(a.from),to:y(a.to),status:cuS(a.status),amount:y(a.amount)}};}
 /* B7: track record = a table; the columns are ticked by the user (kept in this browser), the PDF prints the same ones */
 var TR_COLS=[['ref','Job / partner'],['client','Client'],['project','Project / site'],['sector','Sector'],['scope','Scope'],['period','Period'],['status','Status'],['amount','Amount']],TR_CK='cae.trcols';
 function trColsGet(){var a=null;try{a=JSON.parse(localStorage.getItem(TR_CK)||'null');}catch(e){}
   return (Array.isArray(a)?TR_COLS.filter(function(c){return a.indexOf(c[0])>=0;}):TR_COLS).map(function(c){return c[0];});}
+var TR_SK='cae.trskip',TR_PK='cae.trpar';
+function trKey(x){return x.src==='Own'?'J:'+x.job:'P:'+x.id;}
+function trSkipGet(){var o={};try{(JSON.parse(localStorage.getItem(TR_SK)||'[]')||[]).forEach(function(k){if(typeof k==='string')o[k]=true;});}catch(e){}return o;}
+function trSkipSave(){try{localStorage.setItem(TR_SK,JSON.stringify(Object.keys(TR.skip)));localStorage.setItem(TR_PK,TR.par?'1':'0');}catch(e){}}
+function trParGet(){try{return localStorage.getItem(TR_PK)!=='0';}catch(e){return true;}}
+function trIn(x){return !x.hide&&!TR.skip[trKey(x)]&&(x.src==='Own'||TR.par);}
 function trColsSet(a){TR.cols=a;try{localStorage.setItem(TR_CK,JSON.stringify(a));}catch(e){}}
 function trColsOn(){var a=TR.cols.filter(function(k){return k!=='amount'||TR.money;});return a.length?a:['client'];}
 function trColBox(id,on){return '<div class="trcol" id="'+id+'" role="group" aria-label="Columns"><span>Columns:</span>'+TR_COLS.filter(function(c){return c[0]!=='amount'||TR.money;}).map(function(c){
@@ -1896,7 +1902,7 @@ function trPer(x){return x.from==null?'—':x.from+(x.to!=null&&x.to!==x.from?' 
 function trAmt(x){return x.amount==null?'':(x.cur&&x.cur!=='BDT'?x.cur+' ':'Tk ')+Number(x.amount).toLocaleString(x.cur&&x.cur!=='BDT'?'en-US':'en-IN',{maximumFractionDigits:2});}
 function viewTrack(){
   document.title='Core Access · Track record';
-  TR.rows=[];TR.can=false;TR.money=false;TR.loaded=false;TR.f='all';TR.q='';TR.cols=trColsGet();
+  TR.rows=[];TR.can=false;TR.money=false;TR.loaded=false;TR.f='all';TR.q='';TR.cols=trColsGet();TR.skip=trSkipGet();TR.par=trParGet();
   shell('Sales · Project track record','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="back">'+ic('back')+' Home</button>'+
     '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="rq" type="search" placeholder="Search client, project, scope or partner" autocomplete="off" aria-label="Search track record"></div>'+
     '<span id="rbtn"></span></div>'+
@@ -1908,7 +1914,10 @@ function viewTrack(){
   document.getElementById('rf').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(!b)return;TR.f=b.getAttribute('data-f');
     [].forEach.call(this.children,function(x){var on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',on);});trDraw();};
   document.getElementById('rcolw').onchange=function(){var a=trColRead('rcol');if(!a.length){toast('Keep at least one column.');trColDraw();return;}trColsSet(a.concat(!TR.money&&TR.cols.indexOf('amount')>=0?['amount']:[]));trDraw();};
-  document.getElementById('rlist').onclick=function(e){var b=e.target.closest?e.target.closest('tr.go'):null;if(!b||!TR.can)return;var i=+b.getAttribute('data-i');if(TR.rows[i])trEdit(TR.rows[i]);};
+  document.getElementById('rlist').onchange=function(e){var t=e.target;if(!t)return;
+    if(t.classList&&t.classList.contains('trin')){var k=t.getAttribute('data-k');if(t.checked)delete TR.skip[k];else TR.skip[k]=true;trSkipSave();trDraw();}
+    else if(t.id==='rpin'){TR.par=t.checked;trSkipSave();trDraw();}};
+  document.getElementById('rlist').onclick=function(e){if(e.target&&(e.target.tagName==='INPUT'||e.target.tagName==='LABEL'||e.target.closest&&e.target.closest('label')))return;var b=e.target.closest?e.target.closest('tr.go'):null;if(!b||!TR.can)return;var i=+b.getAttribute('data-i');if(TR.rows[i])trEdit(TR.rows[i]);};
   trLoad();
 }
 function trLoad(){
@@ -1935,15 +1944,18 @@ function trDraw(){
     if(k==='status')return '<td><span class="pill '+(x.status==='Completed'?'ok-k':'')+'">'+x.status+'</span></td>';
     if(k==='period')return '<td>'+esc(trPer(x))+'</td>';if(k==='amount')return '<td class="r">'+esc(x.amount!=null?trAmt(x):'—')+'</td>';
     return '<td>'+esc(x[k]||'—')+'</td>';};
-  L.innerHTML=show.length?'<div class="tblw"><table class="ltab trtab"><thead><tr>'+C.map(function(k){return '<th'+(k==='amount'?' class="r"':'')+'>'+H[k]+'</th>';}).join('')+'</tr></thead><tbody>'+
-    show.map(function(i){var x=TR.rows[i];return '<tr'+(TR.can?' class="go"':'')+' data-i="'+i+'">'+C.map(function(k){return cell(x,k);}).join('')+'</tr>';}).join('')+'</tbody></table></div>':
+  var tab=function(ix){return '<div class="tblw"><table class="ltab trtab"><thead><tr><th title="Tick = in the PDF">PDF</th>'+C.map(function(k){return '<th'+(k==='amount'?' class="r"':'')+'>'+H[k]+'</th>';}).join('')+'</tr></thead><tbody>'+
+    ix.map(function(i){var x=TR.rows[i],k=trKey(x),on=!x.hide&&!TR.skip[k];return '<tr class="'+(TR.can?'go':'')+(trIn(x)?'':' opt')+'" data-i="'+i+'"><td><input type="checkbox" class="trin" data-k="'+esc(k)+'" aria-label="In the PDF"'+(on?' checked':'')+(x.hide?' disabled':'')+'></td>'+C.map(function(c){return cell(x,c);}).join('')+'</tr>';}).join('')+'</tbody></table></div>';};
+  var so=show.filter(function(i){return TR.rows[i].src==='Own';}),sp=show.filter(function(i){return TR.rows[i].src==='Partner';});
+  L.innerHTML=show.length?(so.length?'<div class="box" style="margin-bottom:12px"><h4>Our projects · '+so.length+'</h4>'+tab(so)+'</div>':'')+
+    (sp.length?'<div class="box"><h4 class="trph">Strategic partner (Edipro group, Singapore) · '+sp.length+' <label class="trpin"><input type="checkbox" id="rpin"'+(TR.par?' checked':'')+'> Include in the PDF</label></h4>'+tab(sp)+'</div>':''):
     '<div class="empty">'+(TR.rows.length?'Nothing matches.':'No projects yet: a contract (PO / WO) shows here by itself.')+'</div>';
 }
 function trEdit(x){
   var P=!x||x.src==='Partner',a=x&&x.src==='Own'?x.auto:{},ov=function(k){return x&&!P?(x[k]!==a[k]&&x.id?x[k]:''):(x?x[k]:'');};
   var yr=function(id,l,v,ph){return '<label class="fld"><span>'+l+'</span><input class="inp np" id="'+id+'" type="number" min="1990" max="'+(TR.now+10)+'" step="1" inputmode="numeric" value="'+(v==null?'':v)+'" placeholder="'+esc(ph==null?'':ph)+'" autocomplete="off"></label>';};
   var txt=function(id,l,v,ph,m){return '<label class="fld"><span>'+l+'</span><input class="inp np" id="'+id+'" maxlength="'+m+'" value="'+esc(v||'')+'" placeholder="'+esc(ph||'')+'" autocomplete="off"></label>';};
-  var st=x?(P||x.id&&x.status!==a.status?x.status:''):'Completed',sts=(P?[]:[['','Auto ('+(a.status||'—')+')']]).concat([['Upcoming','Upcoming'],['Ongoing','Ongoing'],['Completed','Completed']]);
+  var st=x?(P?x.st0:x.id&&x.status!==a.status?x.status:''):'',sts=[['',P?'Auto (by the years: Upcoming → Ongoing → Completed)':'Auto ('+(a.status||'—')+')']].concat([['Upcoming','Upcoming'],['Ongoing','Ongoing'],['Completed','Completed']]);
   var pts=TR.partners.slice();if(x&&x.partner&&pts.indexOf(x.partner)<0)pts.unshift(x.partner);
   var my=openDlg('<h3 id="dlgt">'+(x?(P?'Partner project':esc(x.job)):'New partner project')+'</h3><p class="sub">'+(P?'A project done by our strategic partner (Edipro group).':'From the contract. Leave a box blank to keep the automatic value (shown in grey).')+'</p><div id="derr"></div>'+
     (P?ctSel('rp','Partner company',pts.map(function(s){return [s,s];}),x?x.partner:pts[0]):'')+
@@ -1973,17 +1985,18 @@ function trEdit(x){
   };
 }
 function trPdfDlg(){
-  var n=TR.rows.filter(function(x){return !x.hide;}).length,np=TR.rows.filter(function(x){return !x.hide&&x.src==='Partner';}).length;
+  var n=TR.rows.filter(function(x){return !x.hide&&!TR.skip[trKey(x)]&&x.src==='Own';}).length,np=TR.rows.filter(function(x){return !x.hide&&!TR.skip[trKey(x)]&&x.src==='Partner';}).length;n+=np;
   if(!n){toast('Nothing to print yet.');return;}
-  var my=openDlg('<h3 id="dlgt">Track record PDF</h3><p class="sub">'+n+' project'+(n===1?'':'s')+' (hidden ones left out). One PDF to share.</p><div id="derr"></div>'+
-    (np?'<label class="check"><input type="checkbox" id="rpp" checked> Include partner projects (Edipro group)</label>':'')+
+  var my=openDlg('<h3 id="dlgt">Track record PDF</h3><p class="sub">'+n+' project'+(n===1?'':'s')+' (unticked and hidden ones left out). One PDF to share.</p><div id="derr"></div>'+
+    (np?'<label class="check"><input type="checkbox" id="rpp"'+(TR.par?' checked':'')+'> Include partner projects (Edipro group)</label>':'')+
     trColBox('rpc',trColsOn())+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Make PDF</button></div>');
   var yes=document.getElementById('dyes'),c=function(i){var e=document.getElementById(i);return !!(e&&e.checked);};
   document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
   yes.onclick=function(){if(DLG.busy)return;var pc=trColRead('rpc');if(!pc.length){dlgErr('Tick at least one column.');return;}DLG.busy=true;
     var w=null;if(LIVE)try{w=window.open('','_blank');}catch(e){}busyBtn(yes,true,'Making PDF…');
-    call('officeTrackPdf',S.token,{cols:pc,partners:np?c('rpp'):false}).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();var u=cuS(r&&r.url);
+    if(np){TR.par=c('rpp');trSkipSave();trDraw();}
+    call('officeTrackPdf',S.token,{cols:pc,partners:np?c('rpp'):false,skip:Object.keys(TR.skip)}).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();var u=cuS(r&&r.url);
       if(!/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would download.');return;}
       if(w)docTab(w,u,false);else toast('PDF made — allow pop-ups to open it.');},
       function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(w)try{w.close();}catch(e){}if(srvGate(m))return;dlgErr(code(m)==='NOTHING'?'Nothing to print yet.':errText(m));});

@@ -13,7 +13,7 @@ V(`var PE = oMemEnv_(); OFFICE_ENV_ = PE; OFFICE_CFG_.kdfIters = 3; OFFICE_CFG_.
   oQeScopeAdd_(PD);
   ['dir@p.com|D', 'sales@p.com|SC2', 'view@p.com|SC1', 'yard@p.com|YW2'].forEach(function (x) { var p = x.split('|'), a = p[1] === 'D' ? oDir_() : p[1] === 'SC2' ? { SC: 2 } : p[1] === 'SC1' ? { SC: 1 } : { YW: 2, PS: 1 };
     oSaveLogin_(PE, { email: p[0], name: p[0].split('@')[0] + ' user', depts: a, password: 'GoodPass1' }); });
-  var PMADE = 0, PAMT = [], PCOLS = []; QF5_STUB_ = { make: function (d, w, n) { PAMT.push(w + ':' + OTR_OPT_.amounts + ':' + OTR_OPT_.partners); PCOLS.push(String(OTR_OPT_.cols)); specTrack_(d); return { url: 'https://drive.google.com/file/d/PG' + (++PMADE) + 'abcdefghijklmnopqrstuv/view', file: 'x.pdf', placeholders: 0 }; } };
+  var PMADE = 0, PAMT = [], PCOLS = [], PSKIP = []; QF5_STUB_ = { make: function (d, w, n) { PAMT.push(w + ':' + OTR_OPT_.amounts + ':' + OTR_OPT_.partners); PCOLS.push(String(OTR_OPT_.cols)); PSKIP.push(Object.keys(OTR_OPT_.skip || {}).join() + '|' + OTR_OPT_.partners); specTrack_(d); return { url: 'https://drive.google.com/file/d/PG' + (++PMADE) + 'abcdefghijklmnopqrstuv/view', file: 'x.pdf', placeholders: 0 }; } };
   oCtUp_(PD); PD.insert('Jobs', [{ JobNo: 'CAE/J/2026/701', CustID: 'CUST-0001', JobType: 'Rental', Status: 'On hire', OrderKind: 'WO', ClientWONo: 'WO-7', ClientWODate: new Date(2026, 3, 1), ContractValue: 90000 }]);`);
 let calls = [], TT0 = '';
 function makeDom() {
@@ -66,7 +66,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     w.open = () => null; V('PAMT.length = 1'); }
   { // B7: table, columns ticked by the user (kept), the PDF prints the ticked ones; status moves on by itself
     const th = () => $$('#rlist thead th').map(e => e.textContent).join('|');
-    ok('B7a table with all columns (money login), no cards', th() === 'Job / partner|Client|Project / site|Sector|Scope|Period|Status|Amount' && !$('#rlist .qcard') && $$('#rlist tbody tr').length === 1, th());
+    ok('B7a table with all columns (money login), no cards', th() === 'PDF|Job / partner|Client|Project / site|Sector|Scope|Period|Status|Amount' && !$('#rlist .qcard') && $$('#rlist tbody tr').length === 1, th());
     const sec = $('#rcol input[data-k="sector"]'); sec.checked = false; sec.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(10);
     ok('B7b untick Sector: column gone, choice kept in the browser', !/Sector/.test(th()) && !/sector/.test(w.localStorage.getItem('cae.trcols')) && /scope/.test(w.localStorage.getItem('cae.trcols')), [th(), w.localStorage.getItem('cae.trcols')]);
     click($('#rpdf')); await wait(40);
@@ -79,10 +79,29 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok('B7f PDF grid = No. + ticked columns, full width, sized to the text', /^\["No\.:26,Client:(\d+),Status:(\d+)"\]$/.test(g) && (function (m) { return +m[1] + +m[2] === 456 && +m[2] >= 55 && +m[1] > +m[2]; })(g.match(/Client:(\d+),Status:(\d+)/)), g);
     const st = V("[oTrStNow_('Ongoing', '', 2018, 2020, 2026), oTrStNow_('Upcoming', '', 2020, null, 2026), oTrStNow_('Upcoming', '', 2030, null, 2026), oTrStNow_('', '', 2024, 2030, 2026), oTrStNow_('', '', 2018, 2021, 2026), oTrStNow_('Ongoing', 'Completed', null, null, 2026), oTrStNow_('Completed', '', 2027, 2028, 2026), oTrStNow_('', 'Ongoing', null, null, 2026)].join()");
     ok('B7g status by itself: past end -> Completed, start reached -> Ongoing, future -> Upcoming, finished job -> Completed, typed Completed kept', st === 'Completed,Ongoing,Upcoming,Ongoing,Completed,Completed,Completed,Ongoing', st);
+    ok('B7h0 new partner project saved with Auto status (by the years)', V("String(find(PD.rows('TrackRecord'), 'Project', 'PG Marina').Status)") === '' && V("find(oTrList_(PD, false, true), 'project', 'PG Marina').status") === 'Completed');
     V("PD.update('TrackRecord', find(PD.rows('TrackRecord'), 'Project', 'PG Marina'), { Status: 'Ongoing' })");
     ok('B7h partner row typed Ongoing, ended 2023 -> listed Completed', V("find(oTrList_(PD, false, true), 'project', 'PG Marina').status") === 'Completed'); }
   click($('.chip[data-f="hidden"]')); await wait(20); click($$('#rlist tr.go')[0]); await wait(40); click($('#rdel')); await wait(120);
   ok('TRP9 back to auto', /automatic values/.test(toast()) && /0 hidden|· 0 completed|1 of ours/.test($('#rcnt').textContent) && !/hidden$/.test($('#rcnt').textContent), [toast(), $('#rcnt').textContent]);
+  { // B7 (user 16:02): our table + partner table; row ticks = in the PDF (kept); partner section on / off; our years = delivery / return only
+    click($('.chip[data-f="all"]')); await wait(20);
+    ok('B7i two tables: our projects + strategic partner (with its PDF switch)', $$('#rlist table').length === 2 && /Our projects · 1/.test($('#rlist').textContent) && /Strategic partner/.test($('#rlist').textContent) && !!$('#rpin') && $('#rpin').checked, $('#rlist').textContent.slice(0, 200));
+    const pm = $$('#rlist tbody tr').find(r => /PG Marina/.test(r.textContent)), cb = pm.querySelector('.trin'); cb.checked = false; cb.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(10);
+    const k = V("'P:' + find(PD.rows('TrackRecord'), 'Project', 'PG Marina').TRID");
+    ok('B7j untick a row: greyed, no edit dialog, kept in the browser', $$('#rlist tbody tr').find(r => /PG Marina/.test(r.textContent)).classList.contains('opt') && !$('#dlg') && w.localStorage.getItem('cae.trskip').indexOf(k) >= 0, w.localStorage.getItem('cae.trskip'));
+    click($('#rpdf')); await wait(40);
+    ok('B7k PDF dialog counts only ticked rows', /^1 project /.test($('#dlg .sub').textContent), $('#dlg .sub').textContent);
+    click($('#dyes')); await wait(150);
+    ok('B7l PDF call leaves the unticked row out', V('PSKIP[PSKIP.length - 1]') === k + '|false' && V("specTrack_(PD).blocks.length") > 0, V('PSKIP.join(" / ")'));
+    const own = V("(function () { OTR_OPT_ = { skip: { '" + k + "': true }, partners: true, cols: ['ref', 'client'] }; var g = specTrack_(PD).blocks.filter(function (b) { return b.t === 'grid'; }); OTR_OPT_ = null; return g.length + ':' + JSON.stringify(g[0].rows); })()");
+    ok('B7m PDF render: unticked partner row not printed', /^1:/.test(own) && !/PG Marina|Land Authority/.test(own), own);
+    const p2 = $$('#rlist tbody tr').find(r => /PG Marina/.test(r.textContent)).querySelector('.trin'); p2.checked = true; p2.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(10);
+    $('#rpin').checked = false; $('#rpin').dispatchEvent(new w.Event('change', { bubbles: true })); await wait(10);
+    ok('B7n partner section off: its rows greyed, kept', $$('#rlist tbody tr').find(r => /PG Marina/.test(r.textContent)).classList.contains('opt') && w.localStorage.getItem('cae.trpar') === '0');
+    click($('#rpdf')); await wait(40); ok('B7o PDF dialog: partner box follows the switch', !!$('#rpp') && !$('#rpp').checked); click($('#dno')); await wait(10);
+    const j = V("JSON.stringify(find(oTrList_(PD, false, true), 'job', 'CAE/J/2026/701'))");
+    ok('B7p our years come from posted delivery / return challans only', /"from":(\d{4}|null)/.test(j) && V("(function () { var n = 0; PD.rows('Challans').forEach(function (c) { if (c.JobNo === 'CAE/J/2026/701' && c.Status === 'Posted') n++; }); var x = find(oTrList_(PD, false, true), 'job', 'CAE/J/2026/701'); return n ? x.from != null : x.from === null && x.status === 'Upcoming'; })()") === true, j); }
   dom = makeDom(); w = dom.window; d = w.document;
   await login('view@p.com'); click(tile('track')); await wait(100);
   ok('TRP10 SC View: list + PDF, no add / edit', !!$('#rpdf') && !$('#radd') && !$('#rlist tr.go') && (click($$('#rlist tbody tr')[0]), !$('#dlg')));

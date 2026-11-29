@@ -4367,18 +4367,19 @@ function oTrAuto_(db) { // job -> auto entry (contracts only; a cancelled contra
   db.rows('Jobs').forEach(function (j) {
     if (blank(j.JobNo) || !oCtLive_(j)) return;
     var n = String(j.JobNo), q = qs[String(j.QuoteNo == null ? '' : j.QuoteNo)] || null, s = sites[String(j.SiteID)] || null, c = ch[n] || {}, ty = String(j.JobType || (q ? oQType_(q) : ''));
-    var done = OTR_DONE_.indexOf(String(j.Status)) >= 0 || (ty === 'Sale' && c.d0 != null), from = c.d0 != null ? c.d0 : oTrYear_(j.ClientWODate);
+    var done = OTR_DONE_.indexOf(String(j.Status)) >= 0 || (ty === 'Sale' && c.d0 != null), from = c.d0 != null ? c.d0 : null; // B7 (user 29 Nov 16:02): start = first posted delivery, end = last posted return; nothing delivered yet = Upcoming
     var to = done ? (c.r1 != null ? c.r1 : c.d1 != null ? c.d1 : from) : null, v = null; try { v = oCtValue_(db, j, q); } catch (e) { v = null; }
     var pj = s ? oUncell_(s.Project).trim() : '', code = oTrCode_(pj), loc = s ? oUncell_(s.Address).trim() : '', sub = q ? oUncell_(q.Subject).trim() : ''; // user 29 Nov 14:01: project name, never the client's ref / quote no.
     if (code && sub) sub = sub.split(pj).join('').replace(/[\s\u2014\u2013\-:,·|]+$/, '').replace(/^[\s\u2014\u2013\-:,·|]+/, '').trim();
     var prj = pj && !code ? pj : loc || (sub && !oTrCode_(sub) ? sub : '');
     out[n] = { job: n, client: oUncell_((cus[String(j.CustID)] || {}).Name || j.CustID), project: prj,
-      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : 'Ongoing', amount: v, cur: 'BDT' };
+      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : from == null ? 'Upcoming' : 'Ongoing', amount: v, cur: 'BDT' };
   });
   return out;
 }
 function oTrCode_(t) { t = String(t || '').trim(); return !!t && /\d/.test(t) && /^[A-Za-z0-9\/\-_.&#]+$/.test(t) && /[\/\-_#]|^[A-Za-z]{1,6}\d{3,}/.test(t); } // a reference / quote no. (EMH000921/1, CAE/Q/2026/007), not a project name
 function oTrNum_(v) { return blank(v) || !isFinite(num(v)) ? null : num(v); }
+function oTrKey_(x) { return x.src === 'Own' ? 'J:' + x.job : 'P:' + x.id; } // B7: row key for include / exclude (PDF)
 function oTrStNow_(typed, auto, from, to, now) { // B7: status moves on by itself; a typed Completed stays, a typed Ongoing / Upcoming follows its years
   if (typed === 'Completed' || auto === 'Completed') return 'Completed';
   if (to != null && to < now) return 'Completed';
@@ -4400,7 +4401,7 @@ function oTrList_(db, M, all) { // merged list, own first (newest start first), 
     if (all || !o.hide) rows.push(o); });
   oTrRows_(db).forEach(function (r) { if (r.Src !== 'Partner') return;
     var o = { id: String(r.TRID), src: 'Partner', job: '', partner: oUncell_(r.Partner), client: oUncell_(r.Client), project: oUncell_(r.Project), sector: oUncell_(r.Sector), scope: oUncell_(r.Scope), from: oTrYear_(r.StartYear), to: oTrYear_(r.EndYear),
-      status: oTrStNow_(OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '', '', oTrYear_(r.StartYear), oTrYear_(r.EndYear), now), hide: String(r.Hide) === 'Yes', ev: oTrEv_(r) };
+      status: oTrStNow_(OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '', '', oTrYear_(r.StartYear), oTrYear_(r.EndYear), now), hide: String(r.Hide) === 'Yes', ev: oTrEv_(r), st0: OTR_ST_.indexOf(String(r.Status)) >= 0 ? String(r.Status) : '' };
     if (M) { o.amount = oTrNum_(r.Amount); o.cur = blank(r.Currency) ? 'BDT' : String(r.Currency); }
     if (all || !o.hide) rows.push(o); });
   var yr = function (x) { return x.from == null ? 0 : x.from; };
@@ -4454,7 +4455,7 @@ function officeTrackDel(token, id, ev) {
 function oTrPer_(x) { return x.from == null ? '—' : x.from + (x.to != null && x.to !== x.from ? ' – ' + x.to : x.status === 'Ongoing' ? ' – ongoing' : '') + (x.status === 'Upcoming' ? ' (upcoming)' : ''); }
 function oTrAmt_(x) { if (x.amount == null) return '—'; if (!x.cur || x.cur === 'BDT') return tk(x.amount); var v = r2(x.amount), p = (v % 1 ? v.toFixed(2) : String(v)).split('.'); return x.cur + ' ' + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',') + (p[1] ? '.' + p[1] : ''); } // live 29 Nov: SGD in thousands (lakh grouping only for Tk)
 function specTrack_(db) {
-  var o = OTR_OPT_ || {}, A = !!o.amounts, rows = oTrList_(db, A, false), own = rows.filter(function (x) { return x.src === 'Own'; }), par = o.partners === false ? [] : rows.filter(function (x) { return x.src === 'Partner'; });
+  var o = OTR_OPT_ || {}, A = !!o.amounts, rows = oTrList_(db, A, false).filter(function (x) { return !(o.skip || {})[oTrKey_(x)]; }), own = rows.filter(function (x) { return x.src === 'Own'; }), par = o.partners === false ? [] : rows.filter(function (x) { return x.src === 'Partner'; });
   var day = o.day || oDayOf_(Date.now()), b = [{ t: 'title', text: 'PROJECT TRACK RECORD', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as of ' + longDate(oDayCell_(day)) }];
   var C = Array.isArray(o.cols) ? OTR_COLS_.filter(function (k) { return o.cols.indexOf(k) >= 0 && (k !== 'amount' || A); }) : null;
   if (C && !C.length) C = ['client'];
@@ -4488,10 +4489,11 @@ if (typeof PDF_SPECS === 'object' && PDF_SPECS) PDF_SPECS.Track = oSgWrap_('Trac
 function officeTrackPdf(token, o) {
   var L = officeGate_(token, OQ_NEED_), a = oAcc_(L), M = oCanSeeMoney_(a), env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
   o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
-  if (!oTrList_(db, false, false).length) oFail_('NOTHING');
+  var skip = {}; (Array.isArray(o.skip) ? o.skip : []).slice(0, 2000).forEach(function (k) { if (typeof k === 'string' && k.length <= 80) skip[k] = true; });
+  if (!oTrList_(db, false, false).filter(function (x) { return !skip[oTrKey_(x)] && (x.src === 'Own' || o.partners !== false); }).length) oFail_('NOTHING');
   var st = QF5_STUB_ || {}, prev = OQ_ACT_, k = OTR_OPT_, r;
   var cols = Array.isArray(o.cols) ? OTR_COLS_.filter(function (k) { return o.cols.indexOf(k) >= 0; }) : null;
-  OTR_OPT_ = { amounts: M && (cols ? cols.indexOf('amount') >= 0 : o.amounts === true), partners: o.partners !== false, day: oDayOf_(env.now()), cols: cols }; OQ_ACT_ = 'office:' + L.email;
+  OTR_OPT_ = { amounts: M && (cols ? cols.indexOf('amount') >= 0 : o.amounts === true), partners: o.partners !== false, day: oDayOf_(env.now()), cols: cols, skip: skip }; OQ_ACT_ = 'office:' + L.email;
   try { r = (st.make || makePdf)(db, 'Track', '', { noLink: true }); } finally { OTR_OPT_ = k; OQ_ACT_ = prev; }
   return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
 }
