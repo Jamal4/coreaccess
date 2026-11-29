@@ -4592,15 +4592,15 @@ function officePiPdf(token, no) { officeGate_(token, null); return oArPdf_(token
 //   The PDF as it prints now (made first if needed), sent from the company account (QF3 sender, signature = company), Log line;
 //   a Draft invoice becomes Sent. Codes: BADINPUT|to/cc/message, NOEMAIL (no address on file), SENTNOW (sent a moment ago), LIMIT (30 a day per login).
 // officeQuoteCancel(token, no, why)    SC Staff+ / Director: a quote with no live contract, not Accepted / Lost / Expired / Cancelled -> Cancelled + reason.
-var ODE_T_ = { Invoice: ['Invoice', 'Invoices', 'InvNo', 'CustID'], Receipt: ['Money receipt', 'Payments', 'PayID', 'PartyID'], PI: ['Proforma invoice', 'Proformas', 'PINo', 'CustID'], Challan: ['Challan', 'Challans', 'ChallanNo', ''] };
+var ODE_T_ = { PO: ['Purchase order', 'POs', 'PONo', 'SupID'], Invoice: ['Invoice', 'Invoices', 'InvNo', 'CustID'], Receipt: ['Money receipt', 'Payments', 'PayID', 'PartyID'], PI: ['Proforma invoice', 'Proformas', 'PINo', 'CustID'], Challan: ['Challan', 'Challans', 'ChallanNo', ''] };
 function oDeCust_(db, what, no) {
   var t = ODE_T_[what], r = find(db.rows(t[1]), t[2], no) || {}, id = t[3] ? String(r[t[3]] || '') : '';
   if (what === 'Challan') { var j = blank(r.JobNo) ? (blank(r.QuoteNo) ? null : find(db.rows('Quotes'), 'QuoteNo', r.QuoteNo)) : find(db.rows('Jobs'), 'JobNo', r.JobNo); id = j ? String(j.CustID || '') : ''; }
-  return find(db.rows('Customers'), 'CustID', id) || {};
+  return (what === 'PO' ? find(db.rows('Suppliers'), 'SupID', id) : find(db.rows('Customers'), 'CustID', id)) || {}; // Batch 10: a PO goes to its supplier
 }
 function officeDocEmail(token, what, no, o) {
   var L = officeGate_(token, null), L0 = L, t = ODE_T_[typeof what === 'string' && oHas_(ODE_T_, what) ? what : oFail_('BADINPUT|document')], a0 = oAcc_(L0), env0 = oEnv_(), db0 = env0.db(); if (!db0) oFail_('BUSY');
-  var can = what === 'Challan' ? function (a) { return oChCan_(a, String(oChRow_(env0.db() || db0, no).Kind)); } : what === 'PI' ? OAR_PDF_.PI[4] : oArCan_;
+  var can = what === 'PO' ? oB10Can_ : what === 'Challan' ? function (a) { return oChCan_(a, String(oChRow_(env0.db() || db0, no).Kind)); } : what === 'PI' ? OAR_PDF_.PI[4] : oArCan_;
   if (!can(a0)) oFail_('NOACCESS');
   o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
   var list = function (s, w) { if (s != null && typeof s !== 'string') oFail_('BADINPUT|' + w); var x = qf3List_(String(s || '').slice(0, 2000)).map(function (e) { return e.toLowerCase(); });
@@ -4611,7 +4611,7 @@ function officeDocEmail(token, what, no, o) {
   var r0 = what === 'Challan' ? oChRow_(db0, no) : OAR_PDF_[what][2](db0, no); // NOTFOUND first
   if (what === 'Receipt') oArRcLive_(r0); else if (what !== 'Challan' && String(r0.Status) === 'Cancelled') oFail_('INVSTATE|Cancelled');
   if (!to.length) { to = qf3List_(oUncell_(oDeCust_(db0, what, no).Email)).map(function (e) { return e.toLowerCase(); }).filter(function (e) { return QF3_RE_.test(e); }).slice(0, 10); if (!to.length) oFail_('NOEMAIL'); }
-  var pdf = what === 'Challan' ? officeChallanPdf(token, no) : what === 'PI' ? officePiPdf(token, no) : oArPdf_(token, what, no), url = String(pdf && pdf.url || ''); if (!url) oFail_('NOPDF');
+  var pdf = what === 'PO' ? officePoPdf(token, no) : what === 'Challan' ? officeChallanPdf(token, no) : what === 'PI' ? officePiPdf(token, no) : oArPdf_(token, what, no), url = String(pdf && pdf.url || ''); if (!url) oFail_('NOPDF');
   return oStW_(token, can, function (env, db, L) {
     var k = 'ODE:' + what + ':' + no; if (env.cget(k)) oFail_('SENTNOW');
     var day = Math.floor((env.now() + 216e5) / 864e5), mk = 'OQM:' + L.email, sent = env.get(mk); if (!sent || sent.d !== day) sent = { d: day, n: 0 }; if (sent.n >= 30) oFail_('LIMIT'); // the Gmail count shared with quote emails
@@ -4621,7 +4621,8 @@ function officeDocEmail(token, what, no, o) {
     m.send(to.join(','), t[0] + ' ' + no + ' — ' + co.name, body, opts);
     env.cput(k, 1, 60); env.put(mk, { d: day, n: sent.n + 1 });
     var o2 = { to: to }, w;
-    try { if (what === 'Invoice') { var i = find(db.rows('Invoices'), 'InvNo', no); if (i && String(i.Status) === 'Draft') { db.update('Invoices', i, { Status: 'Sent' }); refreshDoc(db, 'INV', no); o2.st = String(find(db.rows('Invoices'), 'InvNo', no).Status); } }
+    try { if (what === 'PO') { var po = find(db.rows('POs'), 'PONo', no); if (po && String(po.Status || 'Draft') === 'Draft') { db.update('POs', po, { Status: 'Sent' }); o2.st = 'Sent'; } }
+      if (what === 'Invoice') { var i = find(db.rows('Invoices'), 'InvNo', no); if (i && String(i.Status) === 'Draft') { db.update('Invoices', i, { Status: 'Sent' }); refreshDoc(db, 'INV', no); o2.st = String(find(db.rows('Invoices'), 'InvNo', no).Status); } }
       w = oCtLog_(db, t[0] + ' emailed', no, ('To ' + to.join(', ') + (cc.length ? ' · Cc ' + cc.join(', ') : '')).slice(0, 480)); } catch (e) { w = 'LOG'; }
     if (w) o2.warn = w; return o2;
   });
@@ -4849,6 +4850,297 @@ function oGuardAll_(G) {
 }
 function oUnguarded_(G) { return Object.keys(G).filter(function (k) { return !oSkip_(k, G[k]); }); }
 
+// ----------------------------------------------------------------- Batch 10 (29 Nov): PR › Purchase orders / RFQ
+// User 29 Nov: RFQ = one request to several suppliers + an RFQ PDF to email them; each supplier's prices typed in; the cheapest picked per line -> Draft PO(s).
+// No PO approval: PR Staff+ (2) / Director make, edit (Draft), send, email; PR Head (3) / Director cancel. Goods in against a PO (receivePO engine, into the
+// PO's delivery place): PR 2+ / YW 2+ / Director; then "Record supplier bill" (AC1 officeBillSave, AC / PR 2+) pre-filled from the PO.
+// See: PR / AC / YW 1+ / Director; prices / amounts only to money logins (YW sees quantities).
+// Tabs made on first use (oB10Setup_): RFQs, RFQLines, RFQPrices; POs + RFQNo, MadeBy, Nonce, CancelReason; series CAE/RFQ/, RFL-, RFP-; form CAE-PR-F02 in the register.
+// officePoList(token)          -> {can, money, today, vat, pos, rfqs, sups, items, jobs, locs, units}
+// officePoSave(token, x)        x = {no + ev (Draft) | nonce, sup | newSup, date, job, to, vat (%), notes, lines [{item, desc, unit, qty, rate}]} -> {no, ev}
+// officePoSend(token, no, ev)   Draft -> Sent.   officePoCancel(token, no, ev, why): nothing received -> Cancelled; part received -> Closed (the rest is not coming)
+// officePoReceive(token, x)     x = {nonce, no, date, lines [{item, qty}]} (no stock lines on the PO: lines [] -> Received) -> {no, st}
+// officePoPdf / officeRfqPdf(token, no) -> {url, doc};  officeDocEmail(token, 'PO', no, o): the supplier's email on file, Draft -> Sent
+// officeRfqSave(token, x)       x = {no + ev (Draft / Sent) | nonce, date, due, job, to, sups [id], notes, lines [{id?, item, desc, unit, qty}]} -> {no, ev}
+// officeRfqPrices(token, x)     x = {no, ev, sup, ref, days, notes, rates [{line, rate | null}]} -> {no, ev}
+// officeRfqAward(token, x)      x = {nonce, no, ev, date, pick {lineId: supId}} -> one Draft PO per supplier at its prices -> {no, pos}
+// officeRfqCancel(token, no, ev, why);  officeRfqEmail(token, no, {note}) -> one email per supplier (they never see each other) {sent, none, st}
+// Codes: NOACCESS, BUSY, BADINPUT|field, NOTFOUND, STALE, POSTATE|status, POBILL|bill, RFQSTATE|status, NOPRICE|line, NOEMAIL, SENTNOW, LIMIT, SLOW.
+var OB10_T_ = {
+  RFQs: ['RFQNo', 'RFQDate', 'DueDate', 'JobNo', 'DeliverTo', 'Sups', 'Status', 'POs', 'PDF', 'Notes', 'MadeBy', 'Nonce', 'CancelReason'],
+  RFQLines: ['RLineID', 'RFQNo', 'ItemCode', 'Description', 'Unit', 'Qty'],
+  RFQPrices: ['RPID', 'RFQNo', 'SupID', 'RLineID', 'Rate', 'Ref', 'Days', 'Notes']
+};
+var OB10_PO_COLS_ = ['RFQNo', 'MadeBy', 'Nonce', 'CancelReason'];
+var OB10_PO_ST_ = ['Draft', 'Sent', 'Part received', 'Received', 'Closed', 'Cancelled'];
+var OB10_F02_ = ['CAE-PR-F02', 'Request for quotation (RFQ)', 'PR', 'Form', 'Procurement Head', 'Active', 'RFQ', ''];
+var OB10_NONCE_ = /^[\w-]{8,64}$/, OB10_MAXL_ = 60, OB10_MAXS_ = 12;
+ODOC_SRC_['CAE-PR-F02'] = ['RFQs', 'RFQNo']; ODOC_PDF_.RFQ = 'CAE-PR-F02'; OPDF_.RFQ = ['RFQs', 'RFQNo', 'RFQDate', 'RFQs']; if (ODOC_SYS_.indexOf('RFQ') < 0) ODOC_SYS_.push('RFQ');
+function oB10See_(a) { return oIsDir_(a) || (a.PR || 0) >= 1 || (a.AC || 0) >= 1 || (a.YW || 0) >= 1; }
+function oB10Can_(a) { return oIsDir_(a) || (a.PR || 0) >= 2; }
+function oB10Head_(a) { return oIsDir_(a) || (a.PR || 0) >= 3; }
+function oB10Recv_(a) { return oIsDir_(a) || (a.PR || 0) >= 2 || (a.YW || 0) >= 2; }
+function oB10Ready_(db) {
+  return Object.keys(OB10_T_).every(function (t) { return db.hasTab(t) && OB10_T_[t].every(function (c) { return db.headers(t).indexOf(c) >= 0; }); }) &&
+    OB10_PO_COLS_.every(function (c) { return db.headers('POs').indexOf(c) >= 0; }) && db.rows('Sequences').some(function (s) { return String(s.SeqKey).indexOf('RFQ-') === 0; }) &&
+    !!find(db.rows('Sequences'), 'SeqKey', 'RFL') && !!find(db.rows('Sequences'), 'SeqKey', 'RFP');
+}
+function oB10Setup_(env, db) { // first use: tabs, PO columns, number series, PO statuses, the RFQ form in the register (safe to repeat)
+  Object.keys(OB10_T_).forEach(function (t) { if (!db.hasTab(t)) db.ensureTab(t, OB10_T_[t]); else OB10_T_[t].forEach(function (c) { db.ensureColumn(t, c); }); });
+  OB10_PO_COLS_.forEach(function (c) { if (db.ensureColumn('POs', c) && db.ss) { var s = db.sheet('POs'), j = db.headers('POs').indexOf(c) + 1; s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).clearDataValidations(); } });
+  var yr = String(today().getFullYear()), seqs = db.rows('Sequences');
+  if (!seqs.some(function (x) { return String(x.SeqKey).indexOf('RFQ-') === 0; })) db.insert('Sequences', { SeqKey: 'RFQ-' + yr, Prefix: 'CAE/RFQ/', Year: yr, Pad: 3, LastNo: 0 });
+  [['RFL', 'RFL-'], ['RFP', 'RFP-']].forEach(function (s) { if (!find(db.rows('Sequences'), 'SeqKey', s[0])) db.insert('Sequences', { SeqKey: s[0], Prefix: s[1], Year: '', Pad: 5, LastNo: 0 }); });
+  if (db.ss && typeof ensureAllowed_ === 'function') { try { ensureAllowed_(db, 'POs', 'Status', OB10_PO_ST_); } catch (e) { /* no dropdown there */ } }
+  if (db.hasTab(ODOC_REG_) && db.hasTab(ODOC_HIST_) && !find(db.rows(ODOC_REG_), 'Code', OB10_F02_[0])) { var x = OB10_F02_, day = oDayOf_(env.now());
+    oDocTx_(db, env, x[0], 0, day, 'System', 'Registered (document the system makes)', function () { db.insert(ODOC_REG_, { Code: x[0], Title: x[1], Dept: x[2], Type: x[3], Rev: 0, RevDate: oDayCell_(day), Owner: x[4], Status: x[5], Sys: x[6], ByHand: x[7], Notes: '' }); }); }
+}
+function oB10W_(token, can, fn) { return oStW_(token, can, function (env, db, L) { if (!oB10Ready_(db)) { oB10Setup_(env, db); db = env.db() || db; } return fn(env, db, L); }); }
+function oB10Obj_(x) { return x && typeof x === 'object' && !Array.isArray(x) ? x : {}; }
+function oB10Nonce_(x) { if (typeof x.nonce !== 'string' || !OB10_NONCE_.test(x.nonce)) oFail_('BADINPUT|nonce'); return x.nonce; }
+function oB10Po_(db, no) { var p = typeof no === 'string' && no && no.length <= 40 ? find(db.rows('POs'), 'PONo', no) : null; if (!p || blank(p.PONo)) oFail_('NOTFOUND'); return p; }
+function oB10Rfq_(db, no) { var r = typeof no === 'string' && no && no.length <= 40 && db.hasTab('RFQs') ? find(db.rows('RFQs'), 'RFQNo', no) : null; if (!r) oFail_('NOTFOUND'); return r; }
+function oB10PoLines_(db, no) { return db.rows('POLines').filter(function (l) { return String(l.PONo) === no; }); }
+function oB10RLines_(db, no) { return db.hasTab('RFQLines') ? db.rows('RFQLines').filter(function (l) { return String(l.RFQNo) === no; }) : []; }
+function oB10Prices_(db, no) { return db.hasTab('RFQPrices') ? db.rows('RFQPrices').filter(function (p) { return String(p.RFQNo) === no; }) : []; }
+function oB10Ev_(row, cols, lines, lcols, more) {
+  var v = function (o, k) { var x = o[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); };
+  return oQHash_(JSON.stringify([cols.map(function (k) { return v(row, k); }), lines.map(function (l) { return lcols.map(function (k) { return v(l, k); }); }), more || []]));
+}
+function oB10PoEv_(db, p) { return oB10Ev_(p, ['SupID', 'PODate', 'JobNo', 'DeliverTo', 'Status', 'VATPct', 'Notes', 'RFQNo', 'CancelReason'], oB10PoLines_(db, String(p.PONo)), ['LineID', 'ItemCode', 'Description', 'Unit', 'Qty', 'Rate']); }
+function oB10RfqEv_(db, r) { var no = String(r.RFQNo); return oB10Ev_(r, ['RFQDate', 'DueDate', 'JobNo', 'DeliverTo', 'Sups', 'Status', 'POs', 'Notes', 'CancelReason'], oB10RLines_(db, no), ['RLineID', 'ItemCode', 'Description', 'Unit', 'Qty'],
+  oB10Prices_(db, no).map(function (p) { return [p.SupID, p.RLineID, p.Rate, p.Ref, p.Days, p.Notes].map(String); })); }
+function oB10Got_(db, no) { var g = oStMap_(); db.rows('StockMoves').forEach(function (v) { if (String(v.RefType) === 'PO' && String(v.RefNo) === no) { var k = String(v.ItemCode); g[k] = (g[k] || 0) + num(v.Qty); } }); return g; }
+function oB10Tracked_(db) { var m = oStMap_(); db.rows('Items').forEach(function (i) { if (!blank(i.ItemCode) && oStYes_(i.StockTracked) && !oStYes_(i.IsSet)) m[String(i.ItemCode)] = 1; }); return m; }
+function oB10To_(db, v) { // a delivery place: our yard (default) or an active site location
+  var id = v == null || v === '' ? LOC.YARD : v, l = typeof id === 'string' ? oStLocs_(db)[id] : null;
+  if (!l || ['Yard', 'Site'].indexOf(String(l.Type)) < 0 || String(l.Status || 'Active') !== 'Active') oFail_('BADINPUT|deliver to'); return String(l.LocID);
+}
+function oB10Job_(db, v) { if (v == null || v === '') return ''; var j = typeof v === 'string' ? find(db.rows('Jobs'), 'JobNo', v) : null; if (!j || blank(j.JobNo) || String(j.Status) === 'Cancelled') oFail_('BADINPUT|job'); return String(j.JobNo); }
+function oB10Lines_(db, a, money) { // [{id?, item, desc, unit, qty, rate}] -> checked lines (rate only with money)
+  if (!Array.isArray(a) || !a.length || a.length > OB10_MAXL_) oFail_('BADINPUT|lines');
+  var units = uiList_(db, 'Unit');
+  return a.map(function (r, i) {
+    r = oB10Obj_(r); var w = 'line ' + (i + 1), it = null;
+    if (r.item != null && r.item !== '') { var c = oStCode_(r.item); it = c ? find(db.rows('Items'), 'ItemCode', c) : null; if (!it || blank(it.ItemCode) || oStSt_(it) !== 'Active') oFail_('BADINPUT|' + w + ' item'); }
+    var desc = oQeTxt_(r.desc, 200, w + ' description', !it) || (it ? oUncell_(it.Name) : ''), u = r.unit == null || r.unit === '' ? (it ? String(it.Unit || '') : '') : r.unit;
+    if (typeof u !== 'string' || (u && units.indexOf(u) < 0 && !(it && u === String(it.Unit || '')))) oFail_('BADINPUT|' + w + ' unit');
+    var o = { id: typeof r.id === 'string' ? r.id : '', ItemCode: it ? String(it.ItemCode) : '', Description: oCell_(desc), Unit: u, Qty: oQeNum_(r.qty, 0.001, 1e7, 3, w + ' qty') };
+    if (money) o.Rate = oQeNum_(r.rate, 0, 1e9, 2, w + ' rate');
+    return o;
+  });
+}
+function oB10Sup_(db, v) { var s = typeof v === 'string' && v ? find(db.rows('Suppliers'), 'SupID', v) : null; if (!s || blank(s.SupID) || String(s.Status) === 'Inactive') oFail_('BADINPUT|supplier'); return String(s.SupID); }
+function oB10Prune_(env, k, keep) { var m = env.get(k) || {}, now = env.now(); Object.keys(m).forEach(function (n) { if (!(m[n] && now - m[n].t < 3 * 864e5)) delete m[n]; }); if (keep) m[keep[0]] = keep[1]; env.put(k, m); return m; }
+
+// the screen: POs + RFQs + what can be picked
+function officePoList(token) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oB10See_(a)) oFail_('NOACCESS');
+  var M = oCanSeeMoney_(a), env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
+  if (!oB10Ready_(db) && oB10Can_(a)) { env.lock(function () { var d = env.db(); if (d && !oB10Ready_(d)) oB10Setup_(env, d); }); db = env.db() || db; }
+  var tr = oB10Tracked_(db), bills = oStMap_(), P = db.hasTab('Allocations') ? oAcPaid_(db) : oStMap_(), last = oStMap_();
+  if (db.hasTab('Bills')) db.rows('Bills').forEach(function (b) { if (blank(b.PONo) || String(b.Status) === 'Cancelled' || blank(b.BillID)) return; var k = String(b.PONo), o = { id: String(b.BillID), inv: oUncell_(b.SupplierInvNo), d: oDay_(b.BillDate), st: String(b.Status || 'Unpaid') };
+    if (M) { o.amt = r2(num(b.Amount)); o.vat = r2(num(b.VAT)); o.paid = r2(P[o.id] || 0); } (bills[k] = bills[k] || []).push(o); });
+  var lines = oStMap_(); db.rows('POLines').forEach(function (l) { var k = String(l.PONo); (lines[k] = lines[k] || []).push(l); });
+  var pos = db.rows('POs').filter(function (p) { return !blank(p.PONo); }).map(function (p) {
+    var no = String(p.PONo), g = oB10Got_(db, no), ls = lines[no] || [], st = String(p.Status || 'Draft'), sub = r2(ls.reduce(function (s, l) { return s + r2(num(l.Qty) * num(l.Rate)); }, 0));
+    var o = { no: no, d: oDay_(p.PODate), sup: String(p.SupID || ''), job: oUncell_(p.JobNo), to: String(p.DeliverTo || ''), st: st, rfq: oUncell_(p.RFQNo), notes: oUncell_(p.Notes), by: oUncell_(p.MadeBy), reason: oUncell_(p.CancelReason), pdf: !blank(p.PDF),
+      ev: oB10PoEv_(db, p), bills: bills[no] || [], lines: ls.map(function (l) { var c = String(l.ItemCode || ''), x = { id: String(l.LineID), item: c, desc: oUncell_(l.Description), unit: oUncell_(l.Unit), q: num(l.Qty), stock: !!tr[c], got: r2(g[c] || 0) }; if (M) x.rate = num(l.Rate); return x; }) };
+    if (M) { var vp = num(p.VATPct); o.vat = r2(vp * 100); o.sub = sub; o.vatAmt = r2(sub * vp); o.tot = r2(sub + o.vatAmt); }
+    if (M && st !== 'Cancelled') ls.forEach(function (l) { var c = String(l.ItemCode || ''), dn = oQDn_(p.PODate) || 0; if (c && (!last[c] || dn >= last[c].d)) last[c] = { d: dn, r: num(l.Rate), s: String(p.SupID || '') }; }); // the last rate paid per item
+    return o; });
+  var rfqs = !db.hasTab('RFQs') ? [] : db.rows('RFQs').filter(function (r) { return !blank(r.RFQNo); }).map(function (r) {
+    var no = String(r.RFQNo), o = { no: no, d: oDay_(r.RFQDate), due: oDay_(r.DueDate), job: oUncell_(r.JobNo), to: String(r.DeliverTo || ''), sups: oUncell_(r.Sups).split(/\s+/).filter(Boolean), st: String(r.Status || 'Draft'), pos: oUncell_(r.POs).split(/\s+/).filter(Boolean),
+      notes: oUncell_(r.Notes), by: oUncell_(r.MadeBy), reason: oUncell_(r.CancelReason), pdf: !blank(r.PDF), ev: oB10RfqEv_(db, r), lines: oB10RLines_(db, no).map(function (l) { return { id: String(l.RLineID), item: String(l.ItemCode || ''), desc: oUncell_(l.Description), unit: oUncell_(l.Unit), q: num(l.Qty) }; }) };
+    o.replies = oB10Prices_(db, no).map(function (p) { var x = { sup: String(p.SupID), line: String(p.RLineID), ref: oUncell_(p.Ref), days: blank(p.Days) ? null : num(p.Days), notes: oUncell_(p.Notes), has: !blank(p.Rate) }; if (M) x.rate = blank(p.Rate) ? null : num(p.Rate); return x; });
+    return o; });
+  var sups = db.rows('Suppliers').filter(function (s) { return !blank(s.SupID); }).map(function (s) { var o = { id: String(s.SupID), name: oUncell_(s.Name), email: oUncell_(s.Email), phone: oUncell_(s.Phone) }; if (String(s.Status) === 'Inactive') o.off = true; return o; });
+  var items = db.rows('Items').filter(function (i) { return !blank(i.ItemCode) && oStSt_(i) === 'Active'; }).map(function (i) { var c = String(i.ItemCode), o = { code: c, name: oUncell_(i.Name), unit: oUncell_(i.Unit), stock: !!tr[c], sup: oUncell_(i.PrefSupID) }; if (M && last[c]) { o.last = last[c].r; o.lastSup = last[c].s; } return o; });
+  var X = oChCtx_(db), jobs = Object.keys(X.jobs).filter(function (n) { return String(X.jobs[n].Status) !== 'Cancelled'; }).sort().map(function (n) { return { no: n, cust: X.cust(X.jobs[n]) }; });
+  var locs = Object.keys(oStLocs_(db)).map(function (k) { return oStLocs_(db)[k]; }).filter(function (l) { return ['Yard', 'Site'].indexOf(String(l.Type)) >= 0 && String(l.Status || 'Active') === 'Active'; }).map(function (l) { return { code: String(l.LocID), name: oUncell_(l.Name), type: String(l.Type) }; });
+  var dv = num(S(db, 'VATPct', 0.15));
+  return { can: { make: oB10Can_(a), head: oB10Head_(a), recv: oB10Recv_(a), bill: oAcBillCan_(a) }, money: M, today: oDayOf_(env.now()), vat: r2((isFinite(dv) ? dv : 0.15) * 100), pos: pos, rfqs: rfqs, sups: sups, items: items, jobs: jobs, locs: locs, units: uiList_(db, 'Unit') };
+}
+function officePoSave(token, x) {
+  officeGate_(token, null);
+  return oB10W_(token, oB10Can_, function (env, db, L) {
+    x = oB10Obj_(x); var p = null;
+    if (x.no != null && x.no !== '') { p = oB10Po_(db, x.no); if (typeof x.ev !== 'number' || x.ev !== oB10PoEv_(db, p)) oFail_('STALE'); if (String(p.Status || 'Draft') !== 'Draft') oFail_('POSTATE|' + String(p.Status)); }
+    else { oB10Nonce_(x); var w0 = find(db.rows('POs'), 'Nonce', x.nonce); if (w0) return { no: String(w0.PONo), ev: oB10PoEv_(db, w0), again: true }; }
+    var sup = oAcSupIn_(db, x), d = oCtDay_(x.date, env, 'date'); if (!d) oFail_('BADINPUT|date');
+    var job = oB10Job_(db, x.job), to = oB10To_(db, x.to), ls = oB10Lines_(db, x.lines, true), notes = oQeTxt_(x.notes, 300, 'note'), vat = oQeNum_(x.vat == null || x.vat === '' ? r2(num(S(db, 'VATPct', 0.15)) * 100) : x.vat, 0, 100, 2, 'VAT');
+    oQeRate_(env, L);
+    if (sup.nv) sup.id = oChVendorMake_(db, sup.nv); // after every check
+    var head = { SupID: sup.id, PODate: d, JobNo: job, DeliverTo: to, VATPct: r2(vat / 100 * 10000) / 10000, Notes: oCell_(notes) }, no;
+    if (p) { no = String(p.PONo); db.update('POs', p, head); uiDelRows_(db, 'POLines', oB10PoLines_(db, no)); }
+    else { no = oChFree_(db, 'POs', 'PONo', function () { return nextId(db, 'PO', d); }); head.PONo = no; head.Status = 'Draft'; head.RFQNo = ''; head.MadeBy = oCell_(String(L.name || L.email)); head.Nonce = x.nonce; head.CancelReason = ''; db.insert('POs', head); }
+    var ids = nextIds(db, 'POL', ls.length);
+    db.insert('POLines', ls.map(function (l, i) { return { LineID: ids[i], PONo: no, ItemCode: l.ItemCode, Description: l.Description, Unit: l.Unit, Qty: l.Qty, Rate: l.Rate }; }));
+    var sub = r2(ls.reduce(function (s, l) { return s + r2(l.Qty * l.Rate); }, 0)), w = oCtLog_(db, p ? 'PO edited' : 'PO created', no, sup.id + ' · ' + ls.length + ' lines · Tk ' + sub + ' + VAT');
+    var o = { no: no, ev: oB10PoEv_(db, oB10Po_(db, no)) }; if (w) o.warn = w; return o;
+  });
+}
+function officePoSend(token, no, ev) {
+  officeGate_(token, null);
+  return oB10W_(token, oB10Can_, function (env, db, L) {
+    var p = oB10Po_(db, no); if (typeof ev !== 'number' || ev !== oB10PoEv_(db, p)) oFail_('STALE');
+    if (String(p.Status || 'Draft') !== 'Draft') oFail_('POSTATE|' + String(p.Status)); if (!oB10PoLines_(db, String(p.PONo)).length) oFail_('BADINPUT|lines');
+    oQeRate_(env, L); db.update('POs', p, { Status: 'Sent' });
+    var w = oCtLog_(db, 'PO sent', String(p.PONo), String(p.SupID)), o = { no: String(p.PONo), ev: oB10PoEv_(db, p) }; if (w) o.warn = w; return o;
+  });
+}
+function officePoCancel(token, no, ev, why) {
+  officeGate_(token, null);
+  return oB10W_(token, oB10Head_, function (env, db, L) {
+    var p = oB10Po_(db, no), n = String(p.PONo), st = String(p.Status || 'Draft'); if (typeof ev !== 'number' || ev !== oB10PoEv_(db, p)) oFail_('STALE');
+    if (['Draft', 'Sent', 'Part received'].indexOf(st) < 0) oFail_('POSTATE|' + st);
+    var got = Object.keys(oB10Got_(db, n)).length > 0, b = db.hasTab('Bills') ? db.rows('Bills').filter(function (x) { return String(x.PONo) === n && String(x.Status) !== 'Cancelled'; })[0] : null;
+    if (!got && b) oFail_('POBILL|' + String(b.BillID)); // its supplier bill first (a part-received PO is closed, its bill stays)
+    var r = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
+    db.update('POs', p, { Status: got ? 'Closed' : 'Cancelled', CancelReason: oCell_(r) });
+    var w = oCtLog_(db, got ? 'PO closed' : 'PO cancelled', n, r), o = { no: n, st: got ? 'Closed' : 'Cancelled' }; if (w) o.warn = w; return o;
+  });
+}
+function officePoReceive(token, x) {
+  officeGate_(token, null);
+  return oB10W_(token, oB10Recv_, function (env, db, L) {
+    x = oB10Obj_(x); var nn = oB10Nonce_(x), p = oB10Po_(db, x.no), n = String(p.PONo), K = 'OB10R', mv = function () { return db.rows('StockMoves').filter(function (v) { return String(v.RefType) === 'PO' && String(v.RefNo) === n; }).length; };
+    var was = (env.get(K) || {})[nn]; if (was && was.no === n && (mv() > was.n || was.none)) return { no: n, st: String(oB10Po_(db, n).Status), again: true }; // a retry: that receipt, never a second
+    var st = String(p.Status || 'Draft'); if (['Draft', 'Sent', 'Part received'].indexOf(st) < 0) oFail_('POSTATE|' + st);
+    var d = oCtDay_(x.date, env, 'date'); if (!d || oQDn_(d) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|date');
+    var tr = oB10Tracked_(db), stock = oB10PoLines_(db, n).filter(function (l) { return tr[String(l.ItemCode)]; });
+    if (!Array.isArray(x.lines) || x.lines.length > OB10_MAXL_) oFail_('BADINPUT|lines');
+    var seen = oStMap_(), ls = x.lines.map(function (r, i) { r = oB10Obj_(r); var c = oStCode_(r.item); if (!c || seen[c] || !stock.some(function (l) { return String(l.ItemCode) === c; })) oFail_('BADINPUT|line ' + (i + 1)); seen[c] = 1; return { itemCode: c, qty: oQeNum_(r.qty, 0.001, 1e7, 3, 'line ' + (i + 1) + ' qty') }; });
+    if (stock.length && !ls.length) oFail_('BADINPUT|lines');
+    oQeRate_(env, L);
+    if (!stock.length) { oB10Prune_(env, K, [nn, { no: n, n: 0, none: true, t: env.now() }]); db.update('POs', p, { Status: 'Received' }); var w0 = oCtLog_(db, 'PO received', n, 'no stock lines'); return w0 ? { no: n, st: 'Received', warn: w0 } : { no: n, st: 'Received' }; }
+    oB10Prune_(env, K, [nn, { no: n, n: mv(), t: env.now() }]);
+    var r; try { r = receivePO(db, n, ls, d); } catch (e) { var m = String(e && e.message || e); oFail_(/more than ordered/.test(m) ? 'OVER|' + m.split(':')[0] : 'BADINPUT|' + m.slice(0, 120)); }
+    return { no: n, st: r };
+  });
+}
+function officePoPdf(token, no) { officeGate_(token, null); var env = oEnv_(), db = env.db(); if (db && String(oB10Po_(db, no).Status) === 'Cancelled') oFail_('POSTATE|Cancelled'); return oArPdf_(token, 'PO', no); }
+function officeRfqPdf(token, no) { officeGate_(token, null); var env = oEnv_(), db = env.db(); if (db && String(oB10Rfq_(db, no).Status) === 'Cancelled') oFail_('RFQSTATE|Cancelled'); return oArPdf_(token, 'RFQ', no); }
+OAR_PDF_.PO = ['POs', 'PONo', function (db, no) { return oB10Po_(db, no); }, function (a) { return oB10See_(a) && oCanSeeMoney_(a); }, oB10Can_]; // the PO prints prices: not to YW-only logins
+OAR_PDF_.RFQ = ['RFQs', 'RFQNo', function (db, no) { return oB10Rfq_(db, no); }, oB10See_, oB10Can_];
+// RFQ
+function officeRfqSave(token, x) {
+  officeGate_(token, null);
+  return oB10W_(token, oB10Can_, function (env, db, L) {
+    x = oB10Obj_(x); var r = null;
+    if (x.no != null && x.no !== '') { r = oB10Rfq_(db, x.no); if (typeof x.ev !== 'number' || x.ev !== oB10RfqEv_(db, r)) oFail_('STALE'); var s0 = String(r.Status || 'Draft'); if (s0 !== 'Draft' && s0 !== 'Sent') oFail_('RFQSTATE|' + s0); }
+    else { oB10Nonce_(x); var w0 = find(db.rows('RFQs'), 'Nonce', x.nonce); if (w0) return { no: String(w0.RFQNo), ev: oB10RfqEv_(db, w0), again: true }; }
+    var d = oCtDay_(x.date, env, 'date'); if (!d) oFail_('BADINPUT|date');
+    var due = oCtDay_(x.due, env, 'reply by'); if (due && oQDn_(due) < oQDn_(d)) oFail_('BADINPUT|reply by');
+    if (!Array.isArray(x.sups) || !x.sups.length || x.sups.length > OB10_MAXS_) oFail_('BADINPUT|suppliers');
+    var sups = []; x.sups.forEach(function (s) { var id = oB10Sup_(db, s); if (sups.indexOf(id) >= 0) oFail_('BADINPUT|suppliers'); sups.push(id); });
+    var job = oB10Job_(db, x.job), to = oB10To_(db, x.to), ls = oB10Lines_(db, x.lines, false), notes = oQeTxt_(x.notes, 300, 'note'), no = r ? String(r.RFQNo) : '';
+    var old = r ? oB10RLines_(db, no) : [], keep = oStMap_(); ls.forEach(function (l, i) { if (l.id) { if (!old.some(function (o) { return String(o.RLineID) === l.id; }) || keep[l.id]) oFail_('BADINPUT|line ' + (i + 1)); keep[l.id] = 1; } });
+    oQeRate_(env, L);
+    var head = { RFQDate: d, DueDate: due, JobNo: job, DeliverTo: to, Sups: sups.join(' '), Notes: oCell_(notes) };
+    if (r) { db.update('RFQs', r, head); uiDelRows_(db, 'RFQLines', old.filter(function (o) { return !keep[String(o.RLineID)]; }));
+      uiDelRows_(db, 'RFQPrices', oB10Prices_(db, no).filter(function (p) { return !keep[String(p.RLineID)] || sups.indexOf(String(p.SupID)) < 0; })); }
+    else { no = oChFree_(db, 'RFQs', 'RFQNo', function () { return nextId(db, 'RFQ', d); }); head.RFQNo = no; head.Status = 'Draft'; head.POs = ''; head.PDF = ''; head.MadeBy = oCell_(String(L.name || L.email)); head.Nonce = x.nonce; head.CancelReason = ''; db.insert('RFQs', head); }
+    ls.forEach(function (l) { if (l.id) db.update('RFQLines', find(db.rows('RFQLines'), 'RLineID', l.id), { ItemCode: l.ItemCode, Description: l.Description, Unit: l.Unit, Qty: l.Qty }); });
+    var nw = ls.filter(function (l) { return !l.id; }), ids = nw.length ? nextIds(db, 'RFL', nw.length) : [];
+    if (nw.length) db.insert('RFQLines', nw.map(function (l, i) { return { RLineID: ids[i], RFQNo: no, ItemCode: l.ItemCode, Description: l.Description, Unit: l.Unit, Qty: l.Qty }; }));
+    var w = oCtLog_(db, r ? 'RFQ edited' : 'RFQ created', no, sups.join(', ') + ' · ' + ls.length + ' lines'), o = { no: no, ev: oB10RfqEv_(db, oB10Rfq_(db, no)) }; if (w) o.warn = w; return o;
+  });
+}
+function officeRfqPrices(token, x) {
+  officeGate_(token, null);
+  return oB10W_(token, oB10Can_, function (env, db, L) {
+    x = oB10Obj_(x); if (!oCanSeeMoney_(oAcc_(L))) oFail_('NOACCESS');
+    var r = oB10Rfq_(db, x.no), no = String(r.RFQNo), st = String(r.Status || 'Draft'); if (typeof x.ev !== 'number' || x.ev !== oB10RfqEv_(db, r)) oFail_('STALE');
+    if (st !== 'Draft' && st !== 'Sent') oFail_('RFQSTATE|' + st);
+    var sup = typeof x.sup === 'string' && oUncell_(r.Sups).split(/\s+/).indexOf(x.sup) >= 0 ? x.sup : oFail_('BADINPUT|supplier');
+    var lines = oB10RLines_(db, no), ref = oQeTxt_(x.ref, 40, 'quote ref'), notes = oQeTxt_(x.notes, 200, 'note'), days = x.days == null || x.days === '' ? '' : oQeNum_(x.days, 0, 365, 0, 'delivery days');
+    if (!Array.isArray(x.rates) || x.rates.length > OB10_MAXL_) oFail_('BADINPUT|rates');
+    var set = oStMap_(); x.rates.forEach(function (q, i) { q = oB10Obj_(q); if (typeof q.line !== 'string' || !lines.some(function (l) { return String(l.RLineID) === q.line; }) || q.line in set) oFail_('BADINPUT|rate ' + (i + 1)); set[q.line] = q.rate == null || q.rate === '' ? '' : oQeNum_(q.rate, 0, 1e9, 2, 'rate ' + (i + 1)); });
+    oQeRate_(env, L);
+    var have = oB10Prices_(db, no).filter(function (p) { return String(p.SupID) === sup; }), add = [];
+    lines.forEach(function (l) { var id = String(l.RLineID), p = have.filter(function (h) { return String(h.RLineID) === id; })[0], rate = id in set ? set[id] : p ? p.Rate : '';
+      var row = { Rate: rate, Ref: oCell_(ref), Days: days, Notes: oCell_(notes) }; if (p) db.update('RFQPrices', p, row); else { row.RFQNo = no; row.SupID = sup; row.RLineID = id; add.push(row); } });
+    if (add.length) { var ids = nextIds(db, 'RFP', add.length); add.forEach(function (a, i) { a.RPID = ids[i]; }); db.insert('RFQPrices', add); }
+    var n = Object.keys(set).filter(function (k) { return set[k] !== ''; }).length, w = oCtLog_(db, 'RFQ prices', no, sup + ' · ' + n + ' rates' + (ref ? ' · ' + ref : ''));
+    var o = { no: no, ev: oB10RfqEv_(db, oB10Rfq_(db, no)) }; if (w) o.warn = w; return o;
+  });
+}
+function officeRfqAward(token, x) {
+  officeGate_(token, null);
+  return oB10W_(token, oB10Can_, function (env, db, L) {
+    x = oB10Obj_(x); var nn = oB10Nonce_(x); if (!oCanSeeMoney_(oAcc_(L))) oFail_('NOACCESS');
+    var r = oB10Rfq_(db, x.no), no = String(r.RFQNo), mine = function () { return db.rows('POs').filter(function (p) { return String(p.Nonce || '').indexOf(nn + ':') === 0; }); };
+    if (String(r.Status) === 'Awarded' && mine().length) return { no: no, pos: oUncell_(r.POs).split(/\s+/).filter(Boolean), again: true };
+    if (!mine().length) { if (typeof x.ev !== 'number' || x.ev !== oB10RfqEv_(db, r)) oFail_('STALE'); var st = String(r.Status || 'Draft'); if (st !== 'Draft' && st !== 'Sent') oFail_('RFQSTATE|' + st); }
+    var d = oCtDay_(x.date, env, 'date'); if (!d) oFail_('BADINPUT|date');
+    var pick = oB10Obj_(x.pick), lines = oB10RLines_(db, no), pr = oB10Prices_(db, no), by = oStMap_(), order = [];
+    Object.keys(pick).forEach(function (id) { var l = lines.filter(function (y) { return String(y.RLineID) === id; })[0], s = pick[id]; if (!l || typeof s !== 'string') oFail_('BADINPUT|pick');
+      var p = pr.filter(function (q) { return String(q.RLineID) === id && String(q.SupID) === s && !blank(q.Rate); })[0]; if (!p) oFail_('NOPRICE|' + id);
+      if (!by[s]) { by[s] = []; order.push(s); } by[s].push({ l: l, rate: num(p.Rate) }); });
+    if (!order.length) oFail_('BADINPUT|pick');
+    order.sort(); oQeRate_(env, L);
+    var made = [], vp = num(S(db, 'VATPct', 0.15));
+    order.forEach(function (s) {
+      var key = nn + ':' + s, ex = find(db.rows('POs'), 'Nonce', key); if (ex) { made.push(String(ex.PONo)); return; }
+      var pno = oChFree_(db, 'POs', 'PONo', function () { return nextId(db, 'PO', d); }), ids = nextIds(db, 'POL', by[s].length);
+      db.insert('POs', { PONo: pno, SupID: s, PODate: d, JobNo: oUncell_(r.JobNo), DeliverTo: String(r.DeliverTo || LOC.YARD), Status: 'Draft', VATPct: isFinite(vp) ? vp : 0.15, Notes: oCell_('From ' + no), RFQNo: no, MadeBy: oCell_(String(L.name || L.email)), Nonce: key, CancelReason: '' });
+      db.insert('POLines', by[s].map(function (y, i) { return { LineID: ids[i], PONo: pno, ItemCode: String(y.l.ItemCode || ''), Description: y.l.Description, Unit: y.l.Unit, Qty: num(y.l.Qty), Rate: y.rate }; }));
+      made.push(pno);
+    });
+    db.update('RFQs', oB10Rfq_(db, no), { Status: 'Awarded', POs: made.join(' ') });
+    var w = oCtLog_(db, 'RFQ awarded', no, made.join(', ')), o = { no: no, pos: made }; if (w) o.warn = w; return o;
+  });
+}
+function officeRfqCancel(token, no, ev, why) {
+  officeGate_(token, null);
+  return oB10W_(token, oB10Head_, function (env, db, L) {
+    var r = oB10Rfq_(db, no), st = String(r.Status || 'Draft'); if (typeof ev !== 'number' || ev !== oB10RfqEv_(db, r)) oFail_('STALE');
+    if (st !== 'Draft' && st !== 'Sent') oFail_('RFQSTATE|' + st); var y = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
+    db.update('RFQs', r, { Status: 'Cancelled', CancelReason: oCell_(y) });
+    var w = oCtLog_(db, 'RFQ cancelled', String(r.RFQNo), y); return w ? { no: String(r.RFQNo), warn: w } : { no: String(r.RFQNo) };
+  });
+}
+function officeRfqEmail(token, no, o) { // one email per supplier on the RFQ (its email on file); a supplier with none is listed back
+  var L0 = officeGate_(token, null); if (!oB10Can_(oAcc_(L0))) oFail_('NOACCESS');
+  o = oB10Obj_(o); var note = o.note == null ? '' : o.note; if (typeof note !== 'string' || note.length > 2000) oFail_('BADINPUT|message');
+  note = note.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
+  var env0 = oEnv_(), db0 = env0.db(); if (!db0) oFail_('BUSY');
+  var r0 = oB10Rfq_(db0, no), st0 = String(r0.Status || 'Draft'); if (st0 !== 'Draft' && st0 !== 'Sent') oFail_('RFQSTATE|' + st0);
+  var ids = oUncell_(r0.Sups).split(/\s+/).filter(Boolean), mail = function (s) { return qf3List_(oUncell_(s.Email)).map(function (e) { return e.toLowerCase(); }).filter(function (e) { return QF3_RE_.test(e); }).slice(0, 5); };
+  if (!ids.some(function (id) { return mail(find(db0.rows('Suppliers'), 'SupID', id) || {}).length; })) oFail_('NOEMAIL');
+  var pdf = officeRfqPdf(token, String(r0.RFQNo)), url = String(pdf && pdf.url || ''); if (!url) oFail_('NOPDF');
+  return oB10W_(token, oB10Can_, function (env, db, L) {
+    var k = 'ODE:RFQ:' + String(r0.RFQNo); if (env.cget(k)) oFail_('SENTNOW');
+    var day = Math.floor((env.now() + 216e5) / 864e5), mk = 'OQM:' + L.email, sent = env.get(mk); if (!sent || sent.d !== day) sent = { d: day, n: 0 };
+    var m = qf3Mail_(), co = co_(db), fr = qf3From_(m), r = oB10Rfq_(db, String(r0.RFQNo)), due = oDay_(r.DueDate), out = { sent: [], none: [] };
+    if (sent.n + ids.filter(function (id) { return mail(find(db.rows('Suppliers'), 'SupID', id) || {}).length; }).length > 30) oFail_('LIMIT'); // the Gmail count shared with quote emails
+    ids.forEach(function (id) {
+      var s = find(db.rows('Suppliers'), 'SupID', id) || {}, to = mail(s); if (!to.length) { out.none.push(id); return; }
+      var who = oUncell_(s.ContactPerson).trim(), body = 'Dear ' + (who || 'Sir / Madam') + ',\n\nPlease find attached our request for quotation ' + no + '. Kindly send us your best prices (excluding VAT), delivery time and price validity' + (due ? ' by ' + oDayTxt_(due) : '') + '.' + (note ? '\n\n' + note : '') + '\n\nBest regards,\n\n' + qf3Sig_(db);
+      var opts = { attachments: [m.blob(url)], name: co.name }; if (fr.from) opts.from = fr.from; if (fr.replyTo) opts.replyTo = fr.replyTo;
+      m.send(to.join(','), 'Request for quotation ' + no + ' — ' + co.name, body, opts); sent.n++; out.sent.push(id);
+    });
+    env.cput(k, 1, 60); env.put(mk, { d: day, n: sent.n });
+    var w; try { if (String(r.Status || 'Draft') === 'Draft') db.update('RFQs', r, { Status: 'Sent' }); w = oCtLog_(db, 'RFQ emailed', no, ('To ' + out.sent.join(', ') + (out.none.length ? ' · no email: ' + out.none.join(', ') : '')).slice(0, 480)); } catch (e) { w = 'LOG'; }
+    out.st = String(oB10Rfq_(db, no).Status); if (w) out.warn = w; return out;
+  });
+}
+function specRfq_(db, no) {
+  var r = must(db, 'RFQs', 'RFQNo', no), ls = db.rows('RFQLines').filter(function (l) { return String(l.RFQNo) === String(no); });
+  if (!ls.length) throw new Error(no + ' has no lines');
+  var items = db.rows('Items'), cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 62 }, { h: 'Description', w: 170 }, { h: 'Unit', w: 38 }, { h: 'Qty', w: 45, al: 'R' }, { h: 'Your rate (BDT)', w: 66, al: 'R' }, { h: 'Amount (BDT)', w: 73, al: 'R' }];
+  var rows = ls.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}; return [String(i + 1), dash(l.ItemCode), blank(l.Description) ? dash(it.Name) : String(l.Description), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), '', '']; });
+  var dl = find(db.rows('Locations'), 'LocID', r.DeliverTo), to = dl ? (dl.LocID === LOC.YARD ? 'Our yard: ' + S(db, 'YardAddress', '') : dl.Type === 'Site' ? 'Site: ' + siteTxt_(db, dl.SiteID) : dl.Name) : dash(r.DeliverTo), co = co_(db);
+  var b = [{ t: 'title', text: 'REQUEST FOR QUOTATION' },
+    { t: 'pairs', rows: [['To', 'Our suppliers (sent by email)', 'RFQ No.', r.RFQNo], ['Reply by', blank(r.DueDate) ? '—' : longDate(r.DueDate), 'Date', longDate(r.RFQDate)], ['Deliver to', to, 'Job ref.', r.JobNo]] },
+    { t: 'p', text: '', after: 6 }, { t: 'grid', cols: cols, rows: rows },
+    { t: 'p', text: 'Please quote your unit prices in BDT excluding VAT, your delivery time and how long the prices are valid' + (blank(r.DueDate) ? '' : ', by ' + longDate(r.DueDate)) + (blank(co.CoEmail) ? '' : ', to ' + co.CoEmail) + '. This request is not an order; an order is placed only by our purchase order.', size: 9, before: 8, after: 4 }];
+  if (!blank(r.Notes)) b.push({ t: 'p', text: [['Notes:  ', { bold: true }], [String(r.Notes), {}]], size: 9, after: 4 });
+  b.push({ t: 'sig', cols: [{ head: 'Supplier quotation', rows: [['Company', ''], ['Quote ref.', ''], ['Delivery time', ''], ['Prices valid until', '']] }, { head: 'Supplier', rows: [['Name', ''], ['Signature', ''], ['Date', ''], ['Seal', '']] }] });
+  return { kind: 'RFQs', key: 'RFQNo', id: String(no), folder: 'RFQs', file: fileName_(r.RFQNo, 'Request for quotation'), docTitle: 'Request for Quotation', docNo: String(r.RFQNo), blocks: b };
+}
+if (typeof PDF_SPECS === 'object' && PDF_SPECS) PDF_SPECS.RFQ = oSgWrap_('RFQ', oCtlWrap_('RFQ', specRfq_));
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {
   var OF_parts0_ = selfTestAllParts_;
