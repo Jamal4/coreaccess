@@ -5572,6 +5572,116 @@ function officeJobClose(token, x) {
 }
 OFFICE_WEB_API_.push('officeJobList', 'officeJobGet', 'officeJobStatus', 'officeJobClose');
 
+// ----------------------------------------------------------------- Batch 15 (29 Nov): HR › Settings — company, bank, taxes / payment, hire defaults, terms text, number series
+// One screen for the Director (HR level 4, like Users & access). Only the business keys below are shown / written (system keys — Drive ids, App*, DBVersion,
+// QrUrl … — stay sheet-only). Percentages are typed as % and kept as fractions (0.15), like the engine reads them. A key missing from the tab is added.
+// The values are company defaults: a quote / customer with its own value keeps it (Terms / QuoteTerms / Customers.PaymentDays). Terms text = the Terms tab:
+// title, wording, Active per clause ({{tokens}} only from the known set; [ ] fill-ins are kept as they are). Number series = Sequences, view only.
+// Every change -> a Log line (Setting / Terms clause, old -> new). Writes under the script lock, version-checked (ev).
+// officeSetGet(token) -> {f, ev, terms, toks, seq, year} · officeSetSave(token, {ev, v: {key: value}}) -> {saved: [keys], f, ev} · officeTermSave(token, {id, ev, title, text, act}) -> {t}
+// Codes: NOACCESS, BUSY, SLOW, STALE, NOTFOUND, BADINPUT|key, BADTOKEN|name, NOTHING.
+var OB15_F_ = [ // [key, group, label, type, min, max, note] — types: t text, a address, em email, no account / routing no., p percent, i whole no., n number, l list, ms stages
+  ['CompanyName', 'co', 'Company name', 't', 1], ['OfficeAddress', 'co', 'Office address', 'a'], ['YardAddress', 'co', 'Yard address', 'a'], ['Phone', 'co', 'Phone', 't'],
+  ['Email', 'co', 'Email', 'em'], ['Website', 'co', 'Website', 't'], ['TradeLicenceNo', 'co', 'Trade licence no.', 't'], ['RegNo', 'co', 'RJSC registration no.', 't'],
+  ['BIN', 'co', 'VAT BIN', 't'], ['eTIN', 'co', 'e-TIN', 't'],
+  ['BankAccountName', 'bank', 'Account name', 't'], ['BankName', 'bank', 'Bank', 't'], ['BankBranch', 'bank', 'Branch', 't'], ['BankAccountNo', 'bank', 'Account no.', 'no'], ['BankRoutingNo', 'bank', 'Routing no.', 'no'],
+  ['VATPct', 'tax', 'VAT %', 'p', 0, 100, 'Default for new quotes, invoices, POs and notes; a quote keeps its own.'], ['ATPct', 'tax', 'AT % (advance tax)', 'p', 0, 100, 'Default for new quotes.'],
+  ['AITPct', 'tax', 'AIT % (advance income tax)', 'p', 0, 100, 'Default for new quotes.'], ['AdvancePct', 'tax', 'Advance on order %', 'p', 0, 100, 'Default for new quotes.'],
+  ['PaymentDaysDefault', 'tax', 'Payment days', 'i', 0, 365, 'Invoice due date = invoice date + these days, unless the customer / quote has its own.'],
+  ['LateInterestPctMonth', 'tax', 'Late interest % per month', 'p', 0, 100, 'Printed in the terms (clause 4.4).'], ['QuoteValidityDays', 'tax', 'Quote valid for (days)', 'i', 1, 365, 'Unless the quote has its own.'],
+  ['HirePeriodDays', 'hire', 'Days in one hire period', 'i', 1, 365, 'Hire billing period (a month = 30).'], ['PartPeriodRule', 'hire', 'Part period charged as', 'l', ['Full period', 'Pro rata']],
+  ['MinHireMonths', 'hire', 'Minimum hire (months)', 'n', 0, 60, 'Unless the quote has its own.'], ['OffHireNoticeDays', 'hire', 'Off-hire notice (days)', 'i', 0, 365, 'Unless the quote has its own.'],
+  ['MilestoneStages', 'hire', 'Default payment stages', 'ms', 0, 0, 'name:% | name:% … adding up to 100 (lump-sum lines billed by stage).'],
+  ['InspectionDays', 'hire', 'Scaffold inspection every (days)', 'i', 1, 365, 'Site app › Inspections.']];
+var OB15_TOK_ = ['AdvancePct', 'MinMonths', 'PeriodDays', 'PartPeriod', 'PaymentDays', 'ValidityDays', 'NoticeDays', 'LateInterest', 'BillingSchedule'];
+var OB15_SEQ_ = { Q: 'Quotes', PI: 'Proforma invoices (advance)', J: 'Jobs', VO: 'Variation orders', OHN: 'Off-hire notices', DC: 'Challans', INV: 'Invoices', CN: 'Credit notes', DN: 'Debit notes',
+  PO: 'Purchase orders', MR: 'Money receipts', PV: 'Payment vouchers', CV: 'Conversions / repairs', GRN: 'Goods received (raw material)', PRD: 'Production orders', SS: 'Scrap sales', RFQ: 'Requests for quotation',
+  CUST: 'Customers', SITE: 'Sites', SUP: 'Suppliers', LOC: 'Site locations', STF: 'Staff', QL: 'Quote lines', CL: 'Challan lines', MV: 'Stock moves', DMG: 'Damage / loss', IL: 'Invoice lines',
+  AL: 'Payment allocations', POL: 'PO lines', BILL: 'Supplier bills', EXP: 'Expenses', TC: 'Terms clauses', MS: 'Payment stages', CVL: 'Conversion lines', KP: 'Kit parts', MEA: 'Measurements',
+  PRL: 'Production lines', RFL: 'RFQ lines', RFP: 'RFQ prices' };
+function oB15Can_(a) { return (a.HR || 0) >= 4; }
+function oB15Row_(db, k) { return find(db.rows('Settings'), 'Key', k); }
+function oB15Raw_(db, k) { var r = oB15Row_(db, k); return r && r.Value != null ? String(r.Value) : ''; }
+function oB15Ev_(db) { return oQHash_(JSON.stringify(OB15_F_.map(function (f) { return oB15Raw_(db, f[0]); }))); }
+function oB15Show_(f, raw) { // sheet value -> what the form shows
+  if (f[3] === 'p') return blank(raw) || !isFinite(num(raw)) ? '' : String(Math.round(num(raw) * 1e6) / 1e4);
+  if (f[3] === 'i' || f[3] === 'n') return blank(raw) || !isFinite(num(raw)) ? '' : String(num(raw));
+  return String(raw == null ? '' : raw);
+}
+function oB15Norm_(f, v) { // typed value -> sheet value ('' = blank); bad -> BADINPUT|key
+  var bad = function () { oFail_('BADINPUT|' + f[0]); }, s = typeof v === 'number' && isFinite(v) ? String(v) : typeof v === 'string' ? v.trim() : bad();
+  if (/[\u0000-\u0008\u000b-\u001f]/.test(s)) bad();
+  if (f[3] === 't' || f[3] === 'a') { s = s.replace(/\s*\n\s*/g, ', '); if (s.length > (f[3] === 'a' ? 300 : 150) || (f[4] === 1 && !s)) bad(); return s; }
+  if (f[3] === 'em') { if (s && !oEmailOk_(s)) bad(); return s; }
+  if (f[3] === 'no') { if (s.length > 40 || (s && !/^[0-9A-Za-z][0-9A-Za-z \-\/]*$/.test(s))) bad(); return s; }
+  if (f[3] === 'l') { if (f[4].indexOf(s) < 0) bad(); return s; }
+  if (f[3] === 'ms') { var p = s.split('|').map(function (x) { var y = x.split(':'); return y.length === 2 ? [y[0].trim(), y[1].trim()] : null; }), t = 0;
+    if (!s || s.length > 300 || p.some(function (y) { return !y || !y[0] || !/^\d+(\.\d+)?$/.test(y[1]) || !(+y[1] > 0); })) bad();
+    p.forEach(function (y) { t += +y[1]; }); if (Math.abs(t - 100) > 0.01) bad(); return p.map(function (y) { return y[0] + ':' + (+y[1]); }).join('|'); }
+  if (!/^\d+(\.\d+)?$/.test(s)) bad(); var n = +s; // p, i, n: a number is needed (the engine reads these)
+  if (n < f[4] || n > f[5] || (f[3] === 'i' && n !== Math.floor(n))) bad();
+  return f[3] === 'p' ? Math.round(n * 1e4) / 1e6 : n;
+}
+function oB15Same_(f, raw, v) { return f[3] === 'p' || f[3] === 'i' || f[3] === 'n' ? !blank(raw) && isFinite(num(raw)) && Math.abs(num(raw) - v) < 1e-9 : String(raw) === String(v); }
+function oB15Fields_(db) { return OB15_F_.map(function (f) { var o = { k: f[0], g: f[1], t: f[2], ty: f[3], v: oB15Show_(f, oB15Raw_(db, f[0])) };
+  if (f[3] === 'l') o.opts = f[4].slice(); else if (typeof f[4] === 'number' && f[3] !== 'ms') { o.min = f[4]; o.max = f[5]; } if (f[6]) o.note = f[6]; if (f[4] === 1 && f[3] === 't') o.req = true; return o; }); }
+function oB15TEv_(t) { return oQHash_(JSON.stringify([oUncell_(t.Title), oUncell_(t.Text), String(t.Active || '')])); }
+function oB15Term_(t) { return { id: String(t.ClauseID), type: oUncell_(t.QuoteType), sec: oUncell_(t.Section), sect: oUncell_(t.SectionTitle), no: oUncell_(t.ClauseNo), title: oUncell_(t.Title),
+  text: oUncell_(t.Text), act: String(t.Active) !== 'No', sort: num(t.SortOrder), ev: oB15TEv_(t) }; }
+function oB15Toks_(db) { var o = OB15_TOK_.slice(); db.rows('Terms').forEach(function (t) { String(t.Text || '').replace(/\{\{(\w+)\}\}/g, function (m, k) { if (o.indexOf(k) < 0) o.push(k); return m; }); }); return o; }
+function oB15Seq_(db, year) { // Sequences -> one row per series: yearly ones show this year's counter (or 001 when this year has none yet)
+  var rows = db.rows('Sequences'), by = {}, out = [];
+  rows.forEach(function (s) { var k = String(s.SeqKey || ''), m = /^(.+)-(\d{4})$/.exec(k), b = m ? m[1] : k; if (!b) return; (by[b] = by[b] || []).push({ r: s, y: m ? m[2] : '' }); });
+  Object.keys(by).sort().forEach(function (b) { var L = by[b], yr = L.some(function (x) { return x.y; }), cur = yr ? L.filter(function (x) { return x.y === year; })[0] : L[0], tp = cur || L[L.length - 1], s = tp.r, p = num(s.Pad) || 3;
+    var last = cur ? num(s.LastNo) : 0, nx = String(s.Prefix || '') + (yr ? year + '/' : '') + pad(last + 1, p);
+    out.push({ key: b, what: OB15_SEQ_[b] || '', last: cur && last > 0 ? (yr ? String(s.Prefix || '') + year + '/' : String(s.Prefix || '')) + pad(last, p) : '', n: last, next: nx, yearly: yr, years: L.filter(function (x) { return x.y; }).map(function (x) { return x.y; }) }); });
+  return out;
+}
+function officeSetGet(token) {
+  var L = officeGate_(token, OFFICE_ADMIN_), env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY'); void L;
+  var year = oDayOf_(env.now()).slice(0, 4);
+  return { f: oB15Fields_(db), ev: oB15Ev_(db), terms: db.rows('Terms').filter(function (t) { return !blank(t.ClauseID); }).map(oB15Term_).sort(function (a, b) { return a.type < b.type ? -1 : a.type > b.type ? 1 : a.sort - b.sort; }),
+    toks: oB15Toks_(db), seq: oB15Seq_(db, year), year: year };
+}
+function officeSetSave(token, x) {
+  officeGate_(token, OFFICE_ADMIN_);
+  return oStW_(token, oB15Can_, function (env, db, L) {
+    x = oAcObj_(x); var v = oAcObj_(x.v), ks = Object.keys(v);
+    if (typeof x.ev !== 'number' || x.ev !== oB15Ev_(db)) oFail_('STALE');
+    var F = {}; OB15_F_.forEach(function (f) { F[f[0]] = f; });
+    if (!ks.length || ks.length > OB15_F_.length) oFail_('BADINPUT|values');
+    var ch = ks.map(function (k) { if (!Object.prototype.hasOwnProperty.call(F, k)) oFail_('BADINPUT|' + String(k).slice(0, 40)); var f = F[k], n = oB15Norm_(f, v[k]), raw = oB15Raw_(db, k); return oB15Same_(f, raw, n) ? null : { f: f, n: n, raw: raw }; }).filter(Boolean);
+    if (!ch.length) return { saved: [], f: oB15Fields_(db), ev: oB15Ev_(db) };
+    oQeRate_(env, L);
+    var who = String(L.name || L.email), w = '';
+    ch.forEach(function (c) { var r = oB15Row_(db, c.f[0]), val = typeof c.n === 'number' ? c.n : /^\d+$/.test(c.n) ? "'" + c.n : oCell_(c.n); // digits only = text (account / routing no.: the sheet would drop a leading 0)
+      if (r) db.update('Settings', r, { Value: val }); else db.insert('Settings', { Key: c.f[0], Value: val });
+      w = oCtLog_(db, 'Setting', c.f[0], (c.raw === '' ? '(blank)' : c.raw) + ' → ' + (c.n === '' ? '(blank)' : String(c.n)) + ' · ' + who) || w; });
+    var o = { saved: ch.map(function (c) { return c.f[0]; }), f: oB15Fields_(db), ev: oB15Ev_(db) }; if (w) o.warn = w; return o;
+  });
+}
+function officeTermSave(token, x) {
+  officeGate_(token, OFFICE_ADMIN_);
+  return oStW_(token, oB15Can_, function (env, db, L) {
+    x = oAcObj_(x); var id = typeof x.id === 'string' ? x.id : '', t = id ? find(db.rows('Terms'), 'ClauseID', id) : null; if (!t || blank(t.ClauseID)) oFail_('NOTFOUND');
+    if (typeof x.ev !== 'number' || x.ev !== oB15TEv_(t)) oFail_('STALE');
+    var s = function (v, n, k) { if (typeof v !== 'string' || /[\u0000-\u0008\u000b-\u001f]/.test(v)) oFail_('BADINPUT|' + k); v = v.replace(/\r\n?/g, '\n').trim(); if (v.length > n) oFail_('BADINPUT|' + k); return v; };
+    var title = s(x.title, 150, 'title'), text = s(x.text, 3000, 'text'), act = x.act === true ? 'Yes' : x.act === false ? 'No' : oFail_('BADINPUT|active');
+    if (!text) oFail_('BADINPUT|text');
+    var tk = oB15Toks_(db), bad = []; text.replace(/\{\{(\w*)\}\}/g, function (m, k) { if (tk.indexOf(k) < 0 && bad.indexOf(k) < 0) bad.push(k); return m; }); if (bad.length) oFail_('BADTOKEN|' + bad.join(',').slice(0, 80));
+    var o0 = { title: oUncell_(t.Title), text: oUncell_(t.Text), act: String(t.Active) === 'No' ? 'No' : 'Yes' }, d = [];
+    if (title !== o0.title) d.push('Title: ' + (o0.title || '(blank)') + ' → ' + (title || '(blank)'));
+    if (text !== o0.text) d.push('Text → ' + (text.length > 200 ? text.slice(0, 200) + '…' : text));
+    if (act !== o0.act) d.push('Active ' + o0.act + ' → ' + act);
+    if (!d.length) return { t: oB15Term_(t) };
+    oQeRate_(env, L);
+    db.update('Terms', t, { Title: oCell_(title), Text: oCell_(text), Active: act });
+    var n = find(db.rows('Terms'), 'ClauseID', id), w = oCtLog_(db, 'Terms clause', id + ' (' + oUncell_(t.QuoteType) + ' ' + oUncell_(t.ClauseNo) + ')', d.join(' · ') + ' · ' + String(L.name || L.email)), o = { t: oB15Term_(n) };
+    if (w) o.warn = w; return o;
+  });
+}
+OFFICE_WEB_API_.push('officeSetGet', 'officeSetSave', 'officeTermSave');
+
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {
   var OF_parts0_ = selfTestAllParts_;
