@@ -4323,10 +4323,10 @@ function oArSubs_(db) { var m = oStMap_(); db.rows('InvoiceLines').forEach(funct
 function oArInvEv_(i) { return oQHash_(JSON.stringify(['InvNo', 'Kind', 'InvDate', 'CustID', 'JobNo', 'AdvanceAdjusted', 'VATPct', 'Mushak63No', 'Status', 'CancelReason'].map(function (k) { var v = i[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }))); }
 function oArInv_(db, no) { var i = typeof no === 'string' && OAR_INV_.test(no) ? find(db.rows('Invoices'), 'InvNo', no) : null; if (!i) oFail_('NOTFOUND'); return i; }
 function oArInvOut_(db, i, SU, NET, X) {
-  var no = String(i.InvNo), inc = vatIncl_(i), sub = r2(SU[no] || 0), vat = vatOf_(sub, i.VATPct, inc), tot = grossOf_(sub, i.VATPct, inc), adv = r2(num(i.AdvanceAdjusted)), paid = r2(NET['INV|' + no] || 0), cx = String(i.Status) === 'Cancelled';
+  var no = String(i.InvNo), inc = vatIncl_(i), sub = r2(SU[no] || 0), vat = vatOf_(sub, i.VATPct, inc), tot = grossOf_(sub, i.VATPct, inc), adv = r2(num(i.AdvanceAdjusted)), paid = r2(NET['INV|' + no] || 0), cx = String(i.Status) === 'Cancelled', cn = r2((X.cnM_ || (X.cnM_ = oB12CnMap_(db)))[no] || 0); // B12: credit notes on it
   var j = X.jobs[String(i.JobNo)], cu = X.cus[String(i.CustID)], pd = cu && !blank(cu.PaymentDays) ? num(cu.PaymentDays) : num(S(db, 'PaymentDaysDefault', 7)), dn = oQDn_(i.InvDate);
   return { no: no, kind: String(i.Kind || ''), d: oDay_(i.InvDate), due: oDay_(i.DueDate) || (dn == null ? '' : oQDay_(dn + pd)), cust: String(i.CustID || ''), job: oUncell_(i.JobNo), quote: j && !blank(j.QuoteNo) ? String(j.QuoteNo) : '',
-    from: oDay_(i.PeriodFrom), to: oDay_(i.PeriodTo), sub: sub, vat: vat, vatPct: r2(num(i.VATPct) * 100), incl: inc, tot: tot, adv: adv, amt: r2(tot - adv), paid: paid, bal: cx ? 0 : r2(tot - adv - paid), st: String(i.Status || 'Draft'),
+    from: oDay_(i.PeriodFrom), to: oDay_(i.PeriodTo), sub: sub, vat: vat, vatPct: r2(num(i.VATPct) * 100), incl: inc, tot: tot, adv: adv, amt: r2(tot - adv), paid: paid, cn: cn, bal: cx ? 0 : r2(tot - adv - paid - cn), st: String(i.Status || 'Draft'),
     m63: oUncell_(i.Mushak63No), pdf: !blank(i.PDF), by: oUncell_(i.MadeBy), reason: oUncell_(i.CancelReason), ev: oArInvEv_(i) };
 }
 function oArRcOut_(db, p, AL) {
@@ -4369,7 +4369,7 @@ function officeArList(token) {
     var j = X.jobs[n], o = { no: n, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: String(j.CustID || ''), name: X.cust(j), type: String(j.JobType || ''), basis: oUncell_(j.HireBasis), st: String(j.Status || '') };
     o.hire = oArHireJob_(j) && !!hs[n]; o.stages = oArStages_(db, j); o.quoteInv = (j.JobType === 'Sale' || j.JobType === 'Service') && !blank(j.QuoteNo) && !oArQuoteDone_(db, n); return o;
   }).filter(function (o) { return o.hire || o.quoteInv || o.stages.some(function (s) { return s.st === 'Pending' || s.st === 'Reached'; }); });
-  return { can: { make: oArCan_(a), head: oArHead_(a) }, today: oDayOf_(env.now()), invs: invs, rcs: rcs, pis: pis, dns: dns, custs: custs, jobs: jobs, methods: OAR_METHODS_.slice() };
+  return { can: { make: oArCan_(a), head: oArHead_(a) }, today: oDayOf_(env.now()), invs: invs, rcs: rcs, pis: pis, dns: dns, nts: oB12Nts_(db, NET), dmg: oB12Dmg_(db, X), custs: custs, jobs: jobs, methods: OAR_METHODS_.slice() };
 }
 function officeInvGet(token, no) {
   var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
@@ -4454,6 +4454,7 @@ function officeInvCancel(token, no, ev, why) {
     if (String(i.Status) === 'Cancelled' && left().length) { back(); return { no: n, again: true }; } // CR AC2 F9: a cancel that stopped half-way: its stages finished now
     oArInvHold_(db, i, ev);
     var paid = r2(oArNet_(db)['INV|' + n] || 0); if (paid > 0.005) oFail_('INVPAID|' + paid);
+    var cnx = cnOn_(db, n); if (cnx > 0.005) oFail_('INVCN|' + cnx); // B12: cancel its credit notes first
     if (i.Kind === 'Hire' || i.Kind === 'Final') { // a gap in the hire periods would never be billed again
       var dn = function (r) { return oQDn_(r.PeriodFrom) || oQDn_(r.InvDate) || 0; }, me = dn(i);
       var later = db.rows('Invoices').filter(function (r) { return String(r.JobNo) === String(i.JobNo) && String(r.InvNo) !== n && r.Status !== 'Cancelled' && (r.Kind === 'Hire' || r.Kind === 'Final') && (dn(r) > me || (dn(r) === me && r.Kind === 'Final' && i.Kind !== 'Final')); })
@@ -4564,7 +4565,7 @@ function oArPdf_(token, what, no) {
   var row = M[2](db, no), key = String(row[M[1]]), pk = 'OARP:' + key, fp = oArFp_(db, what, key), was = env.get(pk);
   if (!blank(row.PDF) && was && was.f === fp && was.p === oPdfIdOf_(row.PDF)) return { url: String(row.PDF), doc: typeof was.d === 'string' ? was.d : '' }; // the linked PDF prints the record as it is now
   if (!can(a)) { if (!blank(row.PDF) && !(was && was.p === oPdfIdOf_(row.PDF) && was.f !== fp)) return { url: String(row.PDF), doc: '' }; oFail_('NOPDF'); } // CR AC2 F5: a linked PDF known to print old data is not given out
-  if ((what === 'Invoice' || what === 'PI') && String(row.Status) === 'Cancelled') oFail_('INVSTATE|Cancelled');
+  if ((what === 'Invoice' || what === 'PI' || what === 'Note') && String(row.Status) === 'Cancelled') oFail_('INVSTATE|Cancelled');
   var bin = [], k0 = OPDF_BIN_, st = QF5_STUB_ || {}, prev = OQ_ACT_, r, ok = false;
   OPDF_BIN_ = bin; OQ_ACT_ = 'office:' + L.email;
   try { r = (st.make || makePdf)(db, what, key, { noLink: true }); } finally { OPDF_BIN_ = k0; OQ_ACT_ = prev; }
@@ -4616,14 +4617,16 @@ function officeDocEmail(token, what, no, o) {
     var k = 'ODE:' + what + ':' + no; if (env.cget(k)) oFail_('SENTNOW');
     var day = Math.floor((env.now() + 216e5) / 864e5), mk = 'OQM:' + L.email, sent = env.get(mk); if (!sent || sent.d !== day) sent = { d: day, n: 0 }; if (sent.n >= 30) oFail_('LIMIT'); // the Gmail count shared with quote emails
     var m = qf3Mail_(), co = co_(db), fr = qf3From_(m), cu = oDeCust_(db, what, no), who = oUncell_(cu.ContactPerson).trim();
-    var body = 'Dear ' + (who || 'Sir / Madam') + ',\n\nPlease find attached our ' + t[0].toLowerCase() + ' ' + no + '.' + (note ? '\n\n' + note : '') + '\n\nBest regards,\n\n' + qf3Sig_(db);
+    var lb = what === 'Note' ? (String((find(db.rows('Notes'), 'NoteNo', no) || {}).Kind) === 'CN' ? 'Credit note' : 'Debit note') : t[0]; // B12
+    var body = 'Dear ' + (who || 'Sir / Madam') + ',\n\nPlease find attached our ' + lb.toLowerCase() + ' ' + no + '.' + (note ? '\n\n' + note : '') + '\n\nBest regards,\n\n' + qf3Sig_(db);
     var opts = { attachments: [m.blob(url)], name: co.name }; if (cc.length) opts.cc = cc.join(','); if (fr.from) opts.from = fr.from; if (fr.replyTo) opts.replyTo = fr.replyTo;
-    m.send(to.join(','), t[0] + ' ' + no + ' — ' + co.name, body, opts);
+    m.send(to.join(','), lb + ' ' + no + ' — ' + co.name, body, opts);
     env.cput(k, 1, 60); env.put(mk, { d: day, n: sent.n + 1 });
     var o2 = { to: to }, w;
     try { if (what === 'PO') { var po = find(db.rows('POs'), 'PONo', no); if (po && String(po.Status || 'Draft') === 'Draft') { db.update('POs', po, { Status: 'Sent' }); o2.st = 'Sent'; } }
       if (what === 'Invoice') { var i = find(db.rows('Invoices'), 'InvNo', no); if (i && String(i.Status) === 'Draft') { db.update('Invoices', i, { Status: 'Sent' }); refreshDoc(db, 'INV', no); o2.st = String(find(db.rows('Invoices'), 'InvNo', no).Status); } }
-      w = oCtLog_(db, t[0] + ' emailed', no, ('To ' + to.join(', ') + (cc.length ? ' · Cc ' + cc.join(', ') : '')).slice(0, 480)); } catch (e) { w = 'LOG'; }
+      if (what === 'Note') { var nt = find(db.rows('Notes'), 'NoteNo', no); if (nt && String(nt.Status || 'Draft') === 'Draft') { db.update('Notes', nt, { Status: 'Sent' }); o2.st = 'Sent'; } }
+      w = oCtLog_(db, lb + ' emailed', no, ('To ' + to.join(', ') + (cc.length ? ' · Cc ' + cc.join(', ') : '')).slice(0, 480)); } catch (e) { w = 'LOG'; }
     if (w) o2.warn = w; return o2;
   });
 }
@@ -5251,6 +5254,106 @@ OFFICE_WEB_API_.push('officeRecvList', 'officeJobPl', 'officeRecvPdf');
 // B11-fix (user 29 Nov 18:30): calls the office page makes that were never on the web list (worked only for the script owner's own login)
 OFFICE_WEB_API_.push('officeItemThumbs', 'officeItemPicPut', 'officeQuotePicPut', 'officePoList', 'officePoSave', 'officePoSend', 'officePoCancel', 'officePoReceive', 'officePoPdf',
   'officeRfqSave', 'officeRfqPrices', 'officeRfqAward', 'officeRfqCancel', 'officeRfqEmail', 'officeRfqPdf');
+
+// ----------------------------------------------------------------- Batch 12 (29 Nov): AC credit notes + damage → debit note (office)
+// Credit note (Mushak-6.7) against one invoice: reason + total credited (incl. VAT at the invoice's VAT %) ≤ what is still owed on it; stored as Notes Kind CN
+// (Amount = before VAT, as the engine keeps notes). From then the invoice owes that much less everywhere (engine docInfo / openDocs, receipts, receivables, job P/L).
+// Debit note from damage / loss: the job's open Damage rows (returned damaged / lost, no note yet), each Charge Yes / No set here, then the engine
+// damageToDebitNote (Yes rows charged at repair / replacement rates, No rows Waived). Both: PDF · Print · Email (Draft -> Sent) · Cancel (head, reason).
+// Cancel: a credit note -> the invoice owes it again; a debit note (nothing received on it) -> its damage rows open again (can be charged again).
+// officeCnMake(token, x)   x = {nonce, inv, date, amt (total credited, incl. VAT), reason} -> {no, again?}
+// officeDnMake(token, x)   x = {nonce, job, date, ch: {DamageID: 'Yes' | 'No'}} -> {no, again?}
+// officeNoteCancel(token, no, why) -> {no} · officeNotePdf(token, no) -> {url, doc} · officeDocEmail(token, 'Note', no, o)
+// Codes: BADINPUT|field, NOTFOUND, INVSTATE|status, OVERPAY|still owed, NOTESTATE|status, NOTEPAID|received, BILLERR|text, INVCN|credited (invoice cancel).
+var OB12_NO_ = /^CAE\/(CN|DN)\/20\d\d\/\d{3,6}$/, OB12_COLS_ = ['Nonce', 'MadeBy', 'CancelReason'];
+ODE_T_.Note = ['Note', 'Notes', 'NoteNo', 'CustID'];
+OAR_PDF_.Note = ['Notes', 'NoteNo', function (db, no) { return oB12Row_(db, no); }];
+function oB12Setup_(env, db) { // Notes + Nonce / MadeBy / CancelReason, Damage + Chargeable (once)
+  if (env.get('OB12SET') === 1 && OB12_COLS_.every(function (c) { return db.headers('Notes').indexOf(c) >= 0; })) return;
+  OB12_COLS_.forEach(function (c) { if (db.ensureColumn('Notes', c) && db.ss) { var s = db.sheet('Notes'), j = db.headers('Notes').indexOf(c) + 1; s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).clearDataValidations(); } });
+  if (db.hasTab('Damage')) db.ensureColumn('Damage', 'Chargeable');
+  env.put('OB12SET', 1);
+}
+function oB12Row_(db, no) { var n = typeof no === 'string' && OB12_NO_.test(no) && db.hasTab('Notes') ? find(db.rows('Notes'), 'NoteNo', no) : null; if (!n || (String(n.Kind) !== 'CN' && String(n.Kind) !== 'DN')) oFail_('NOTFOUND'); return n; }
+function oB12CnMap_(db) { var m = oStMap_(); if (db.hasTab('Notes')) db.rows('Notes').forEach(function (n) { if (String(n.Kind) === 'CN' && !blank(n.InvNo) && String(n.Status) !== 'Cancelled') { var k = String(n.InvNo); m[k] = r2((m[k] || 0) + noteTotal_(n)); } }); return m; }
+function oB12Nts_(db, NET) { // credit + debit notes for the Notes tab (dns stays the AC2 list the receipt form uses)
+  if (!db.hasTab('Notes')) return []; var seen = oStMap_();
+  return db.rows('Notes').filter(function (n) { var k = String(n.NoteNo); if ((String(n.Kind) !== 'CN' && String(n.Kind) !== 'DN') || !OB12_NO_.test(k) || seen[k]) return false; seen[k] = 1; return true; }).map(function (n) {
+    var k = String(n.Kind), t = noteTotal_(n), paid = k === 'DN' ? r2(NET['DN|' + String(n.NoteNo)] || 0) : 0, cx = String(n.Status) === 'Cancelled';
+    return { no: String(n.NoteNo), kind: k, inv: oUncell_(n.InvNo), cust: String(n.CustID || ''), job: oUncell_(n.JobNo), d: oDay_(n.NoteDate), ex: r2(num(n.Amount)), vat: r2(t - num(n.Amount)), tot: t, paid: paid, bal: k === 'DN' && !cx ? r2(t - paid) : 0,
+      st: String(n.Status || 'Draft'), reason: oUncell_(n.Reason), by: oUncell_(n.MadeBy), why: oUncell_(n.CancelReason), pdf: !blank(n.PDF) }; });
+}
+function oB12Dmg_(db, X) { // jobs with damage / loss not on a note yet -> [{job, cust, name, rows: [{id, item, name, ch, dmg, lost, charge, amt}]}]
+  if (!db.hasTab('Damage')) return []; var J = oStMap_(), its = oStMap_(); db.rows('Items').forEach(function (i) { if (!its[String(i.ItemCode)]) its[String(i.ItemCode)] = i; });
+  db.rows('Damage').forEach(function (d) { var jn = String(d.JobNo || ''); if (blank(d.DamageID) || !jn || String(d.Status) !== 'Open' || !blank(d.DNNo) || !X.jobs[jn]) return;
+    var it = its[String(d.ItemCode)] || {}, amt = null; try { amt = damageCharge(db, d); } catch (e) { amt = null; }
+    var o = J[jn] = J[jn] || { job: jn, cust: String(X.jobs[jn].CustID || ''), name: X.cust(X.jobs[jn]), type: String(X.jobs[jn].JobType || ''), rows: [] };
+    o.rows.push({ id: String(d.DamageID), item: String(d.ItemCode || ''), name: oUncell_(it.Name || d.ItemCode), ch: oUncell_(d.ChallanNo), dmg: num(d.QtyDamaged), lost: num(d.QtyLost), charge: String(d.Chargeable || ''),
+      amt: amt, miss: (num(d.QtyDamaged) > 0 && !num(it.RepairRate)) || (num(d.QtyLost) > 0 && !num(it.ReplacementCost)) }); });
+  return Object.keys(J).sort().map(function (k) { return J[k]; });
+}
+function oB12Nonce_(db, nonce) { return db.hasTab('Notes') && db.headers('Notes').indexOf('Nonce') >= 0 ? db.rows('Notes').filter(function (n) { return String(n.Nonce) === nonce; })[0] : null; }
+function oB12Ex_(T, r) { // the before-VAT amount whose total (amount + VAT rounded, as everywhere) is T, else the nearest below
+  var a = r2(T / (1 + r)), best = null; [0, -0.01, 0.01, -0.02].forEach(function (d) { var x = r2(a + d), t = r2(x + r2(x * r)); if (x > 0 && t <= T + 0.0005 && (best === null || t > r2(best + r2(best * r)))) best = x; }); return best;
+}
+function officeCnMake(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oArCan_, function (env, db, L) {
+    x = oAcObj_(x); oArDb_(db); oArSetup_(env, db); oB12Setup_(env, db);
+    if (typeof x.nonce !== 'string' || !OAC_NONCE_.test(x.nonce)) oFail_('BADINPUT|nonce');
+    var was = oB12Nonce_(db, x.nonce); if (was) return { no: String(was.NoteNo), again: true }; // a retry: the note the first try made
+    var i = oArInv_(db, x.inv), n = String(i.InvNo), st = String(i.Status || 'Draft');
+    if (st === 'Cancelled' || st === 'Draft') oFail_('INVSTATE|' + st); // a Draft invoice: change / cancel it instead
+    var date = oCtDay_(x.date, env, 'date'); if (!date || oQDn_(date) > oQDn_(new Date(env.now())) || oQDn_(date) < (oQDn_(i.InvDate) || 0)) oFail_('BADINPUT|date');
+    var T = oQeNum_(x.amt, 0.01, OAC_MAX_, 2, 'amount'), why = oQeTxt_(x.reason, 200, 'reason', true), bal = docInfo(db, 'INV', n).balance;
+    if (T > bal + 0.005) oFail_('OVERPAY|' + bal);
+    var r = num(i.VATPct), a = oB12Ex_(T, r); if (a === null) oFail_('BADINPUT|amount');
+    oQeRate_(env, L);
+    var dc = date, no = oChFree_(db, 'Notes', 'NoteNo', function () { return nextId(db, 'CN', dc); }), row = { NoteNo: no, Kind: 'CN', NoteDate: date, InvNo: n, JobNo: oUncell_(i.JobNo), CustID: String(i.CustID || ''), Reason: oCell_(why), Amount: a, VATPct: r, Status: 'Draft', Nonce: x.nonce, MadeBy: oCell_(String(L.name || L.email)) };
+    db.insert('Notes', row);
+    try { refreshDoc(db, 'INV', n); } catch (e) { /* its status is put right on its next change */ }
+    var w = oCtLog_(db, 'Credit note made', no, n + ' · Tk ' + noteTotal_(row) + ' · ' + why); return w ? { no: no, warn: w } : { no: no };
+  });
+}
+function officeDnMake(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oArCan_, function (env, db, L) {
+    x = oAcObj_(x); oArDb_(db); oArSetup_(env, db); oB12Setup_(env, db);
+    if (typeof x.nonce !== 'string' || !OAC_NONCE_.test(x.nonce)) oFail_('BADINPUT|nonce');
+    var was = oB12Nonce_(db, x.nonce); if (was) return { no: String(was.NoteNo), again: true };
+    var K = 'OB12D:' + x.nonce, op = env.get(K), jn = typeof x.job === 'string' ? x.job : '', j = jn ? find(db.rows('Jobs'), 'JobNo', jn) : null; if (!j || blank(j.JobNo)) oFail_('BADINPUT|job');
+    var mine = function () { return op ? db.rows('Notes').filter(function (n) { return String(n.Kind) === 'DN' && String(n.JobNo) === jn && op.had.indexOf(String(n.NoteNo)) < 0; })[0] : null; };
+    var fin = function (n, again) { var u = { Nonce: x.nonce }; if (blank(n.MadeBy)) u.MadeBy = oCell_(String(L.name || L.email)); db.update('Notes', n, u); env.del(K); var o = { no: String(n.NoteNo) }; if (again) o.again = true; return o; };
+    if (op && op.job === jn && mine()) return fin(mine(), true); // the engine wrote the note, the nonce did not go in: that note
+    var date = oCtDay_(x.date, env, 'date'); if (!date || oQDn_(date) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|date');
+    var open = db.rows('Damage').filter(function (d) { return String(d.JobNo) === jn && String(d.Status) === 'Open' && blank(d.DNNo) && !blank(d.DamageID); });
+    if (!open.length) oFail_('NOTHING');
+    var ch = x.ch == null ? {} : x.ch; if (typeof ch !== 'object' || Array.isArray(ch)) oFail_('BADINPUT|charge');
+    Object.keys(ch).forEach(function (id) { if (!open.some(function (d) { return String(d.DamageID) === id; }) || (ch[id] !== 'Yes' && ch[id] !== 'No')) oFail_('BADINPUT|charge ' + id); });
+    if (!open.some(function (d) { return (ch[String(d.DamageID)] || String(d.Chargeable)) === 'Yes'; })) oFail_('BADINPUT|charge (nothing marked Yes)');
+    oQeRate_(env, L);
+    open.forEach(function (d) { var v = ch[String(d.DamageID)]; if (v && v !== String(d.Chargeable)) db.update('Damage', d, { Chargeable: v }); });
+    op = { job: jn, had: db.rows('Notes').filter(function (n) { return String(n.JobNo) === jn; }).map(function (n) { return String(n.NoteNo); }) }; env.put(K, op); // durable, just before the engine writes
+    var no; try { no = damageToDebitNote(db, jn, { date: date }); } catch (e) { var m = String(e && e.message || e), got = mine(); if (got) return fin(got, false); env.del(K); /* the note went in before the error: that note */ if (/^(BADINPUT|NOTHING|BUSY|SLOW|NOACCESS|STALE)\b/.test(m)) throw e; oFail_('BILLERR|' + m.replace(/[\r\n|]+/g, ' ').slice(0, 200)); }
+    var o = fin(find(db.rows('Notes'), 'NoteNo', no), false), w = oCtLog_(db, 'Debit note made (office)', no, jn); if (w) o.warn = w; return o;
+  });
+}
+function officeNoteCancel(token, no, why) {
+  officeGate_(token, null);
+  return oStW_(token, oArHead_, function (env, db, L) {
+    oArDb_(db); oArSetup_(env, db); oB12Setup_(env, db);
+    var n = oB12Row_(db, no), k = String(n.NoteNo), dn = String(n.Kind) === 'DN', back = function () { return dn ? db.rows('Damage').filter(function (d) { return String(d.DNNo) === k; }) : []; };
+    var free = function () { back().forEach(function (d) { db.update('Damage', d, { DNNo: '', Status: 'Open' }); }); }; // charged again on a new note
+    if (String(n.Status) === 'Cancelled') { if (back().length) { free(); return { no: k, again: true }; } oFail_('NOTESTATE|Cancelled'); } // a cancel that stopped half-way: its damage rows now
+    var paid = dn ? r2(oArNet_(db)['DN|' + k] || 0) : 0; if (paid > 0.005) oFail_('NOTEPAID|' + paid);
+    var r = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
+    db.update('Notes', n, { Status: 'Cancelled', CancelReason: oCell_(r) }); free(); // the note first: a stop after it never leaves damage charged twice
+    if (!dn && !blank(n.InvNo) && find(db.rows('Invoices'), 'InvNo', String(n.InvNo))) try { refreshDoc(db, 'INV', String(n.InvNo)); } catch (e) { /* put right on its next change */ }
+    var w = oCtLog_(db, (dn ? 'Debit' : 'Credit') + ' note cancelled', k, r); return w ? { no: k, warn: w } : { no: k };
+  });
+}
+function officeNotePdf(token, no) { officeGate_(token, null); return oArPdf_(token, 'Note', no); }
+OFFICE_WEB_API_.push('officeCnMake', 'officeDnMake', 'officeNoteCancel', 'officeNotePdf');
 
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {

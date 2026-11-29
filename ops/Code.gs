@@ -689,20 +689,22 @@ function invTotal(db, invNo) {
   var i = must(db, 'Invoices', 'InvNo', invNo), sub = r2(sum(db.rows('InvoiceLines').filter(function (l) { return l.InvNo === invNo; }), lineAmt));
   return grossOf_(sub, i.VATPct, vatIncl_(i));
 }
+function noteTotal_(n) { return r2(num(n.Amount) + r2(num(n.Amount) * num(n.VATPct))); }
+function cnOn_(db, invNo) { return db.hasTab('Notes') ? r2(sum(db.rows('Notes').filter(function (n) { return n.Kind === 'CN' && String(n.InvNo) === String(invNo) && n.Status !== 'Cancelled'; }), noteTotal_)) : 0; } // B12
 function docInfo(db, type, no) {
-  var r, total, date, party;
+  var r, total, date, party, cn = 0;
   if (type === 'PI') { r = must(db, 'Proformas', 'PINo', no); total = num(r.Amount); date = r.PIDate; party = r.CustID; }
-  else if (type === 'INV') { r = must(db, 'Invoices', 'InvNo', no); total = r2(invTotal(db, no) - num(r.AdvanceAdjusted)); date = r.InvDate; party = r.CustID; }
+  else if (type === 'INV') { r = must(db, 'Invoices', 'InvNo', no); cn = cnOn_(db, no); total = r2(invTotal(db, no) - num(r.AdvanceAdjusted) - cn); date = r.InvDate; party = r.CustID; } // B12: credit notes on it are owed no more
   else if (type === 'DN') { r = must(db, 'Notes', 'NoteNo', no); total = r2(num(r.Amount) + r2(num(r.Amount) * num(r.VATPct))); date = r.NoteDate; party = r.CustID; }
   else if (type === 'Bill') { r = must(db, 'Bills', 'BillID', no); total = r2(num(r.Amount) + num(r.VAT)); date = r.BillDate; party = r.SupID; }
   else throw new Error('Unknown document type ' + type);
   var paid = r2(allocSum_(db, type, no));
-  return { row: r, total: total, paid: paid, balance: r2(total - paid), date: dayNum(date) || 0, party: party };
+  return { row: r, total: total, paid: paid, balance: r2(total - paid), date: dayNum(date) || 0, party: party, cn: cn };
 }
 function refreshDoc(db, type, no) {
   var x = docInfo(db, type, no), r = x.row, st = r.Status;
   if (st === 'Cancelled') return st;
-  var done = x.balance <= 0.005 && (x.paid > 0.005 || (type === 'INV' && num(r.AdvanceAdjusted) > 0));
+  var done = x.balance <= 0.005 && (x.paid > 0.005 || (type === 'INV' && (num(r.AdvanceAdjusted) > 0 || x.cn > 0.005))); // B12: settled by a credit note too
   if (type === 'Bill') st = done ? 'Paid' : x.paid > 0.005 ? 'Part paid' : 'Unpaid';
   else if (type !== 'DN') st = done ? 'Paid' : x.paid > 0.005 ? 'Part paid' : (['Paid', 'Part paid'].indexOf(st) >= 0 ? 'Sent' : st);
   var t = { PI: 'Proformas', INV: 'Invoices', Bill: 'Bills' }[type];
