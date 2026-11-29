@@ -754,7 +754,7 @@ var TILES=[
   {d:'PR',k:'pos',t:'Purchase orders / RFQ',x:'Ask prices, order, receive',ic:'cart',l:1,r:1,o:['AC','YW']}, /* Batch 10 */
   {d:'AC',k:'bills',t:'Supplier bills & payments',x:'Vendor invoices, pay suppliers',ic:'cash',l:1,r:1,o:['PR']},
   {d:'AC',k:'invoices',t:'Invoices & receipts',x:'Invoices, money receipts, cheques, VDS',ic:'receipt',l:1,r:1}, /* B2: one tile (the old Customer receipts tile = its Receipts tab) */
-  {d:'AC',k:'receivables',t:'Receivables & job P/L',x:'Who owes, job profit',ic:'chart',l:1},
+  {d:'AC',k:'receivables',t:'Receivables & job P/L',x:'Who owes, job profit',ic:'chart',l:1,r:1}, /* Batch 11 */
   {d:'HR',k:'users',t:'Users & access',x:'Logins, departments, levels',ic:'users',l:4,r:1},
   {d:'HR',k:'settings',t:'Settings',x:'Company, terms, taxes',ic:'gear',l:4},
   {d:'QH',k:'docreg',t:'Document register',x:'Codes, revisions',ic:'folders',l:1,r:1}
@@ -842,9 +842,84 @@ function viewHome(f){
     if(k==='dos'||k==='returns') return viewCh(k);
     if(k==='bills') return viewAc('bills');
     if(k==='pos') return viewPo();
+    if(k==='receivables') return viewRecv();
     if(k==='invoices') return viewAr('inv');
     toast(b.querySelector('b').textContent+' — comes in a later step.');
   };});
+}
+
+/* ======================= AC › Receivables & job P/L (Batch 11) ======================= */
+var RV={d:null,seq:0,tab:'recv',q:''},RV_BK=[['nd','Not due'],['b30','1–30'],['b60','31–60'],['b90','61–90'],['b91','90+']];
+function rvN(x){return typeof x==='number'&&isFinite(x)?x:0;}
+function rvNorm(r){
+  r=poO(r);var n=rvN,dy=function(v){return isDay(v)?v:'';};
+  var cu=function(c){c=poO(c);var o={id:cuS(c.id),name:cuS(c.name)||cuS(c.id),phone:cuS(c.phone),open:n(c.open),onacc:n(c.onacc),adv:n(c.adv),net:n(c.net),
+    docs:cuArr(c.docs).map(function(d){d=poO(d);return {type:cuS(d.type),no:cuS(d.no),job:cuS(d.job),d:dy(d.d),due:dy(d.due),days:n(d.days),tot:n(d.tot),bal:n(d.bal)};})};RV_BK.forEach(function(k){o[k[0]]=n(c[k[0]]);});return o;};
+  var t=cu(r.tot);
+  return {today:isDay(r.today)?r.today:ctToday(),custs:cuArr(r.custs).map(cu).filter(function(c){return c.id;}),tot:t,
+    jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust),name:cuS(j.name),type:cuS(j.type),st:cuS(j.st),quote:cuS(j.quote),inv:n(j.inv),dn:n(j.dn),cn:n(j.cn),inc:n(j.inc),bills:n(j.bills),vrent:n(j.vrent),exp:n(j.exp),cost:n(j.cost),pl:n(j.pl),
+      pct:typeof j.pct==='number'&&isFinite(j.pct)?j.pct:null,pend:stList(j.pend)};}).filter(function(j){return j.no;}),jtot:poO(r.jtot)};
+}
+function rvT(x){return Math.abs(x)<0.005?'—':tk(x);}
+function viewRecv(tab){
+  document.title='Core Access · Receivables & job P/L';RV.d=null;RV.tab=tab||'recv';RV.q='';
+  shell('Accounts · Receivables & job P/L','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="rvb">'+ic('back')+' Home</button>'+
+    '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="rvq" type="search" placeholder="Search customer, job or document no." autocomplete="off" aria-label="Search"></div><span id="rva"></span></div>'+
+    '<div class="chips t-violet" id="rvtb"></div><p class="cnt" id="rvcnt">&nbsp;</p><div id="rvl"><div class="empty">Loading…</div></div>');
+  document.getElementById('rvb').onclick=function(){RV.seq++;viewHome();};
+  document.getElementById('rvq').oninput=function(){RV.q=this.value.trim().toLowerCase();rvDraw();};
+  document.getElementById('rvtb').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){RV.tab=b.getAttribute('data-t');rvDraw();}};
+  document.getElementById('rvl').onclick=function(e){var t=e.target.closest?e.target.closest('tr.go'):null;if(!t)return;var c=t.getAttribute('data-c'),j=t.getAttribute('data-j');if(c)rvCust(c);else if(j)rvJob(j);};
+  var my=++RV.seq;call('officeRecvList',S.token).then(function(r){if(my!==RV.seq)return;RV.d=rvNorm(r);rvDraw();},function(m){if(my!==RV.seq)return;if(srvGate(m))return;var L=document.getElementById('rvl');if(L)L.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
+}
+function rvDraw(){
+  var L=document.getElementById('rvl'),D=RV.d;if(!L||!D)return;
+  document.getElementById('rvtb').innerHTML=[['recv','Who owes'],['pl','Job P/L']].map(function(x){return '<button type="button" class="chip'+(RV.tab===x[0]?' on':'')+'" data-t="'+x[0]+'" aria-pressed="'+(RV.tab===x[0])+'">'+x[1]+'</button>';}).join('');
+  var a=document.getElementById('rva');a.innerHTML=RV.tab==='recv'&&D.custs.length?'<button type="button" class="btn btn-ghost btn-sm" id="rvpr">'+ic('doc')+'Print</button><button type="button" class="btn btn-primary btn-sm" id="rvpdf">'+ic('doc')+'PDF</button>':'';
+  if(a.innerHTML){document.getElementById('rvpdf').onclick=function(){arPdf('officeRecvPdf','',this);};document.getElementById('rvpr').onclick=function(){arPdf('officeRecvPdf','',this,true);};}
+  var q=RV.q,hit=function(p){return !q||p.join(' ').toLowerCase().indexOf(q)>=0;},T=D.tot;
+  if(RV.tab==='recv'){
+    var cs=D.custs.filter(function(c){return hit([c.id,c.name].concat(c.docs.map(function(x){return x.no+' '+x.job;})));});
+    document.getElementById('rvcnt').innerHTML=cs.length+' customer'+(cs.length===1?'':'s')+' · as of '+fmtDay(D.today)+' · Taka incl. VAT · days past the due date';
+    if(!D.custs.length){L.innerHTML='<div class="empty">Nobody owes us anything, and we hold no money for anyone.</div>';return;}
+    var row=function(c,tot){return '<tr'+(tot?'':' class="go" data-c="'+esc(c.id)+'"')+'><td>'+(tot?'<b>Total</b>':esc(c.name))+'</td>'+RV_BK.map(function(k){return '<td class="r">'+rvT(c[k[0]])+'</td>';}).join('')+
+      '<td class="r">'+rvT(c.open)+'</td><td class="r">'+rvT(c.onacc+c.adv)+'</td><td class="r"><b>'+(Math.abs(c.net)<0.005?'—':tk(c.net))+'</b></td></tr>';};
+    L.innerHTML='<div class="meta" style="margin-bottom:10px"><span>Open (invoices + debit notes)</span><b>'+stTk(T.open)+'</b><span>Overdue (1+ days)</span><b>'+stTk(Math.round((T.open-T.nd)*100)/100)+'</b><span>Held (on account + advance)</span><b>'+stTk(Math.round((T.onacc+T.adv)*100)/100)+'</b><span>Net owed</span><b>'+stTk(T.net)+'</b></div>'+
+      '<div class="tblw"><table class="ltab"><thead><tr><th>Customer</th>'+RV_BK.map(function(k){return '<th class="r">'+k[1]+'</th>';}).join('')+'<th class="r">Open</th><th class="r">Held</th><th class="r">Net owed</th></tr></thead><tbody>'+
+      (cs.length?cs.map(function(c){return row(c);}).join(''):'<tr><td colspan="9">No customer matches.</td></tr>')+(q?'':row(T,true))+'</tbody></table></div>';
+  }else{
+    var js=D.jobs.filter(function(j){return hit([j.no,j.name,j.cust,j.quote,j.type,j.st]);}),J=D.jtot;
+    document.getElementById('rvcnt').textContent=js.length+' job'+(js.length===1?'':'s')+' · Taka excl. VAT · income = invoices + debit notes − credit notes; costs = supplier bills + expenses on the job';
+    if(!D.jobs.length){L.innerHTML='<div class="empty">No jobs yet.</div>';return;}
+    L.innerHTML='<div class="meta" style="margin-bottom:10px"><span>Income</span><b>'+stTk(rvN(J.inc))+'</b><span>Costs</span><b>'+stTk(rvN(J.cost))+'</b><span>P/L</span><b>'+stTk(rvN(J.pl))+'</b>'+(rvN(J.pend)?'<span>Vendor rent not billed</span><b>'+rvN(J.pend)+' job'+(rvN(J.pend)===1?'':'s')+'</b>':'')+'</div>'+
+      '<div class="tblw"><table class="ltab"><thead><tr><th>Job</th><th>Customer</th><th>Status</th><th class="r">Income</th><th class="r">Supplier bills</th><th class="r">of which vendor rent</th><th class="r">Expenses</th><th class="r">P/L</th><th class="r">%</th></tr></thead><tbody>'+
+      (js.length?js.map(function(j){return '<tr class="go" data-j="'+esc(j.no)+'"><td><span class="qno">'+esc(j.no)+'</span>'+(j.pend.length?' <small class="tag chg" title="Vendor rent not billed yet">vendor rent not billed</small>':'')+'</td><td>'+esc(j.name)+'</td><td><small>'+esc(j.type)+' · '+esc(j.st)+'</small></td><td class="r">'+rvT(j.inc)+'</td><td class="r">'+rvT(j.bills)+'</td><td class="r">'+rvT(j.vrent)+'</td><td class="r">'+rvT(j.exp)+'</td><td class="r"><b>'+(Math.abs(j.pl)<0.005?'—':tk(j.pl))+'</b></td><td class="r">'+(j.pct==null?'—':stQ(j.pct)+'%')+'</td></tr>';}).join(''):'<tr><td colspan="9">No job matches.</td></tr>')+'</tbody></table></div>';
+  }
+}
+function rvCust(id){
+  var D=RV.d,c=D?D.custs.filter(function(x){return x.id===id;})[0]:null;if(!c)return;
+  var kv=[['Customer',esc(c.name)+' <small>'+esc(c.id)+'</small>'],['Phone',esc(c.phone)],['Open',stTk(c.open)],['Received, not allocated',c.onacc?stTk(c.onacc):''],['Advance paid, not invoiced yet',c.adv?stTk(c.adv):''],['Net owed',stTk(c.net)]];
+  var dt=c.docs.length?'<span class="lbl">Open documents</span><div class="tblw"><table class="ltab"><thead><tr><th>Document</th><th>Job</th><th>Due</th><th class="r">Days late</th><th class="r">Balance</th></tr></thead><tbody>'+c.docs.map(function(x){
+      return '<tr><td><span class="qno">'+esc(x.no)+'</span><small>'+esc(x.type)+' · '+fmtDay(x.d)+'</small></td><td>'+esc(x.job||'—')+'</td><td>'+fmtDay(x.due)+'</td><td class="r">'+(x.days>0?x.days:'<small>not due</small>')+'</td><td class="r">'+tk(x.bal)+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="sub">Nothing open — we hold money for this customer.</p>';
+  openDlg('<h3 id="dlgt">'+esc(c.name)+'</h3>'+cuKv(kv)+dt+'<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
+  document.getElementById('dno').onclick=function(){closeDlg();};
+}
+function rvJob(no){
+  var my=++RV.seq;openDlg('<h3 id="dlgt">'+esc(no)+' · P/L</h3><div id="rvj"><div class="empty">Loading…</div></div><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
+  document.getElementById('dno').onclick=function(){RV.seq++;closeDlg();};
+  call('officeJobPl',S.token,no).then(function(r){if(my!==RV.seq)return;var V=document.getElementById('rvj');if(!V)return;r=poO(r);var j=poO(r.job),n=rvN;
+    var tb=function(t,h,rows){return rows.length?'<span class="lbl">'+t+'</span><div class="tblw"><table class="ltab"><thead><tr>'+h.map(function(x,i){return '<th'+(i>=h.length-1?' class="r"':'')+'>'+x+'</th>';}).join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>':'';};
+    var o=function(x){return poO(x);};
+    var inv=cuArr(r.invs).map(o).map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+esc(cuS(x.kind))+' · '+esc(cuS(x.st))+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.ex))+'</td></tr>';});
+    var nts=cuArr(r.notes).map(o).map(function(x){var cn=cuS(x.kind)==='Credit note';return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+esc(cuS(x.kind))+(x.reason?' · '+esc(cuS(x.reason)):'')+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+(cn?'−':'')+tk(n(x.ex))+'</td></tr>';});
+    var bl=cuArr(r.bills).map(o).map(function(x){return '<tr><td>'+esc(cuS(x.supName))+(x.vrent===true?' <small class="tag chg">vendor rent</small>':'')+'<small> '+esc(cuS(x.id))+(x.inv?' · '+esc(cuS(x.inv)):'')+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.ex))+'</td></tr>';});
+    var ex=cuArr(r.exps).map(o).map(function(x){return '<tr><td>'+esc(cuS(x.cat)||'Expense')+'<small> '+esc(cuS(x.payee))+(x.notes?' · '+esc(cuS(x.notes)):'')+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.amt))+'</td></tr>';});
+    var pend=cuArr(r.pend).map(o);
+    V.innerHTML=cuKv([['Customer',esc(cuS(j.name))],['Job',esc(cuS(j.type))+' · '+esc(cuS(j.st))+(j.quote?' · quote '+esc(cuS(j.quote)):'')],['Income',stTk(n(j.inc))],['Costs',stTk(n(j.cost))],['P/L',stTk(n(j.pl))+(typeof j.pct==='number'?' ('+stQ(j.pct)+'%)':'')]])+
+      (pend.length?'<p class="sub"><b>Vendor rent not billed yet:</b> '+pend.map(function(p){return esc(cuS(p.name))+' <small>('+stList(p.ch).map(esc).join(', ')+')</small>';}).join('; ')+'. Record their bill on this job (Supplier bills &amp; payments) so it counts here.</p>':'')+
+      tb('Invoices (excl. VAT)',['Invoice','Date','Amount'],inv)+tb('Debit / credit notes (excl. VAT)',['Note','Date','Amount'],nts)+tb('Supplier bills (excl. VAT)',['Supplier','Date','Amount'],bl)+tb('Expenses',['Expense','Date','Amount'],ex)+
+      (inv.length+nts.length+bl.length+ex.length?'':'<p class="sub">Nothing invoiced or spent on this job yet.</p>');},
+    function(m){if(my!==RV.seq)return;if(srvGate(m))return;var V=document.getElementById('rvj');if(V)V.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
 }
 
 /* ======================= SC › customers & projects (M1) ======================= */
