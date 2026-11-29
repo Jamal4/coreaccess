@@ -2088,12 +2088,17 @@ function docMailDlg(what,no,after){
 }
 function arShell(title,body){shell('Accounts · '+title,'<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="arvb">'+ic('back')+' Invoices & receipts</button></div><div id="arv">'+body+'</div>');document.getElementById('arvb').onclick=function(){viewAr(AR.tab,true);};}
 function arFresh(fn){AR.d=null;arLoad(fn,function(m){var v=document.getElementById('arv');if(v)v.innerHTML='<div class="empty">Could not load: '+esc(code(m))+'</div>';});}
+/* B5: a download never replaces the page in the tab opened in the click, so that tab stayed blank (live MR/001; the file did download).
+   The app may not write into that tab (Apps Script sandbox) -> say where the file went and close the tab once Chrome has the download. */
+var DOC_DL_CLOSE=10000;
+function docTab(w,u,pr){var d=pr?u:docDl(u);w.location.href=d;
+  if(d!==u){toast('The PDF is downloading — find it in your Downloads.');setTimeout(function(){try{w.close();}catch(x){}},DOC_DL_CLOSE);}}
 function arPdf(fn,no,b,pr){
   var ok=function(u){return /^https:\/\/(docs|drive)\.google\.com\//.test(u);},w=null;if(LIVE)try{w=window.open('','_blank');}catch(x){}
   busyBtn(b,true,'Making PDF…');
   call(fn,S.token,no).then(function(r){busyBtn(b,false);var u=cuS(r&&r.url);
     if(!ok(u)){if(w)try{w.close();}catch(x){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would '+(pr?'open to print':'download')+'.');return;}
-    if(w)w.location.href=pr?u:docDl(u);else toast('Allow pop-ups to open the PDF.');},
+    if(w)docTab(w,u,pr);else toast('Allow pop-ups to open the PDF.');},
     function(m){busyBtn(b,false);if(w)try{w.close();}catch(x){}if(srvGate(m))return;toast(arErr(m).replace(/<[^>]+>/g,''));});
 }
 function arDocRows(a){return '<div class="tblw"><table class="ltab"><tbody>'+a.map(function(x){return '<tr'+(x.type==='INV'?' class="go" data-i="'+esc(x.no)+'"':'')+'><td><span class="qno">'+esc(x.no)+'</span><small>'+esc(AR_DT[x.type]||x.type)+'</small></td><td class="r">'+tk(x.amt)+'</td></tr>';}).join('')+'</tbody></table></div>';}
