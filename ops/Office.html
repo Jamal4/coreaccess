@@ -747,7 +747,7 @@ var TILES=[
   {d:'SC',k:'customers',t:'Customers & projects',x:'Contacts, sites, history',ic:'building',l:1,r:1},
   {d:'SC',k:'contracts',t:'Contracts (PO / WO)',x:'Client orders, advance',ic:'contract',l:1,r:1},
   {d:'SC',k:'track',t:'Track record',x:'Our projects + partner, PDF',ic:'chart',l:1,r:1}, /* Batch 3 */
-  {d:'PS',k:'jobs',t:'Jobs',x:'Status, close + settlement',ic:'brief',l:1},
+  {d:'PS',k:'jobs',t:'Jobs',x:'Status, close + settlement',ic:'brief',l:1,r:1,o:['SC','AC']}, /* Batch 14 */
   {d:'PS',k:'dos',t:'Delivery orders',x:'Prepare, dispatch, confirm',ic:'truck',l:1,s:1,r:1},
   {d:'PS',k:'returns',t:'Returns',x:'Count good / damaged / lost',ic:'ret',l:1,s:1,r:1},
   {d:'YW',k:'stock',t:'Stock',x:'Items and locations',ic:'box',l:1,s:1,r:1,o:['PS','SC','PR','AC']},
@@ -843,6 +843,7 @@ function viewHome(f){
     if(k==='bills') return viewAc('bills');
     if(k==='pos') return viewPo();
     if(k==='receivables') return viewRecv();
+    if(k==='jobs') return viewJobs();
     if(k==='invoices') return viewAr('inv');
     toast(b.querySelector('b').textContent+' — comes in a later step.');
   };});
@@ -922,6 +923,109 @@ function rvJob(no){
     function(m){if(my!==RV.seq)return;if(srvGate(m))return;var V=document.getElementById('rvj');if(V)V.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
 }
 
+/* ======================= PS › Jobs (Batch 14): list, view, status, close + settlement ======================= */
+var JB={d:null,seq:0,f:'open',q:''},JB_T={drafts:'Unfinished documents',bill:'Billing not finished',items:'Items still on site',damage:'Damage / loss not charged',owed:'Money owed',adv:'Advance not set off'};
+function jbErr(m){var k=code(m).split('|');
+  switch(k[0]){
+    case 'CLOSED': return 'This job is <b>'+esc(k[1]||'closed')+'</b> — read only.';
+    case 'DELIVERED': return 'A delivery is already posted for this job, so it can\'t go back to Awaiting order / Mobilising.';
+    case 'FINAL': return 'The final invoice <b>'+esc(k[1]||'')+'</b> is made. Cancel it first to put the job back on hire.';
+    case 'ITEMSOUT': return stQ(+k[1]||0)+' item(s) are still on site (ours or a vendor\'s). Return them first (or close the job and write them off).';
+    case 'HIREON': return 'A hire job goes Off-hire first, then Completed.';
+    case 'OPEN': return 'Still open: <b>'+k[1].split(',').map(function(x){return esc(JB_T[x]||x);}).join(', ')+'</b>. Settle it, or write it off with a reason.';
+    case 'WOMONEY': return 'Only Accounts Head or a Director may write off <b>'+k[1].split(',').map(function(x){return esc(JB_T[x]||x);}).join(', ')+'</b>.';
+    default: return arErr(m);
+  }}
+function jbNorm(r){r=poO(r);var n=rvN;
+  return {can:poO(r.can),money:r.money===true,today:isDay(r.today)?r.today:ctToday(),sts:stList(r.sts),jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust),name:cuS(j.name),project:cuS(j.project),type:cuS(j.type),basis:cuS(j.basis),st:cuS(j.st),quote:cuS(j.quote),order:cuS(j.order),kind:cuS(j.kind),contract:j.contract===true,start:isDay(j.start)?j.start:'',out:n(j.out),owed:typeof j.owed==='number'?j.owed:null,closedOn:cuS(j.closedOn)};}).filter(function(j){return j.no;})};
+}
+function jbDone(st){return st==='Closed'||st==='Cancelled';}
+function jbPill(st){var c=st==='On hire'?'var(--c)':st==='Closed'||st==='Cancelled'?'var(--dim)':st==='Off-hire'||st==='Completed'?'var(--orange)':'var(--text)';return '<span class="tag" style="color:'+c+';border-color:'+c+'">'+esc(st||'Awaiting order')+'</span>';}
+function viewJobs(keep){
+  document.title='Core Access · Jobs';if(!keep){JB.d=null;JB.q='';}
+  shell('Projects & Sites · Jobs','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="jbb">'+ic('back')+' Home</button>'+
+    '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="jbq" type="search" placeholder="Search job, customer, project, quote or order no." autocomplete="off" aria-label="Search"></div></div>'+
+    '<div class="chips t-sky" id="jbf"></div><p class="cnt" id="jbc">&nbsp;</p><div id="jbl"><div class="empty">Loading…</div></div>');
+  document.getElementById('jbb').onclick=function(){JB.seq++;viewHome();};
+  var qi=document.getElementById('jbq');qi.value=JB.q;qi.oninput=function(){JB.q=this.value.trim().toLowerCase();jbDraw();};
+  document.getElementById('jbf').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){JB.f=b.getAttribute('data-f');jbDraw();}};
+  document.getElementById('jbl').onclick=function(e){var t=e.target.closest?e.target.closest('tr.go'):null;if(t)jbView(t.getAttribute('data-j'));};
+  if(keep&&JB.d)return jbDraw();
+  var my=++JB.seq;call('officeJobList',S.token).then(function(r){if(my!==JB.seq)return;JB.d=jbNorm(r);jbDraw();},function(m){if(my!==JB.seq)return;if(srvGate(m))return;var L=document.getElementById('jbl');if(L)L.innerHTML='<div class="empty">'+jbErr(m)+'</div>';});
+}
+function jbDraw(){
+  var L=document.getElementById('jbl'),D=JB.d;if(!L||!D)return;
+  document.getElementById('jbf').innerHTML=[['open','Open'],['onhire','On hire'],['closed','Closed'],['all','All']].map(function(x){return '<button type="button" class="chip'+(JB.f===x[0]?' on':'')+'" data-f="'+x[0]+'" aria-pressed="'+(JB.f===x[0])+'">'+x[1]+'</button>';}).join('');
+  var q=JB.q,js=D.jobs.filter(function(j){var d=jbDone(j.st);if(JB.f==='open'&&d)return false;if(JB.f==='closed'&&!d)return false;if(JB.f==='onhire'&&j.st!=='On hire')return false;
+    return !q||[j.no,j.name,j.project,j.quote,j.order,j.type,j.st].join(' ').toLowerCase().indexOf(q)>=0;});
+  document.getElementById('jbc').textContent=js.length+' job'+(js.length===1?'':'s')+(D.money?' · owed = invoices + debit notes not paid yet, incl. VAT':'');
+  if(!D.jobs.length){L.innerHTML='<div class="empty">No jobs yet. A job is made when a contract is recorded or the first challan is made from a quote.</div>';return;}
+  L.innerHTML='<div class="tblw"><table class="ltab"><thead><tr><th>Job</th><th>Customer · project</th><th>Type</th><th>Status</th><th>Hire from</th><th class="r">On site</th>'+(D.money?'<th class="r">Owed</th>':'')+'</tr></thead><tbody>'+
+    (js.length?js.map(function(j){return '<tr class="go" data-j="'+esc(j.no)+'"><td><span class="qno">'+esc(j.no)+'</span>'+(j.contract?'<small> '+esc(j.kind)+(j.order?' '+esc(j.order):'')+'</small>':'')+'</td><td>'+esc(j.name)+(j.project?'<small> · '+esc(j.project)+'</small>':'')+'</td><td><small>'+esc(j.type)+(j.basis?' · '+esc(j.basis):'')+'</small></td><td>'+jbPill(j.st)+'</td><td>'+(j.start?fmtDay(j.start):'—')+'</td><td class="r">'+(j.out?stQ(j.out):'—')+'</td>'+(D.money?'<td class="r">'+(j.owed?tk(j.owed):'—')+'</td>':'')+'</tr>';}).join(''):'<tr><td colspan="7">No job matches.</td></tr>')+'</tbody></table></div>';
+}
+function jbView(no){
+  document.title='Core Access · Job '+no;
+  shell('Projects & Sites · Job '+no,'<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="jbb">'+ic('back')+' Jobs</button><span class="sp"></span><span id="jba"></span></div><div id="jbv"><div class="empty">Loading…</div></div>');
+  document.getElementById('jbb').onclick=function(){JB.seq++;viewJobs(true);};
+  var my=++JB.seq;call('officeJobGet',S.token,no).then(function(r){if(my!==JB.seq)return;jbShow(poO(r));},function(m){if(my!==JB.seq)return;if(srvGate(m))return;var V=document.getElementById('jbv');if(V)V.innerHTML='<div class="empty">'+jbErr(m)+'</div>';});
+}
+function jbShow(r){
+  var V=document.getElementById('jbv');if(!V)return;var j=poO(r.job),M=r.money===true,can=poO(r.can),set=poO(r.set),its=cuArr(set.items).map(poO),open=its.filter(function(x){return x.open===true;}),n=rvN,jn=cuS(j.no);
+  var a=document.getElementById('jba');a.innerHTML=(can.st===true?'<button type="button" class="btn btn-ghost btn-sm" id="jbst">'+ic('edit')+'Change status</button>':'')+(can.close===true?'<button type="button" class="btn btn-primary btn-sm" id="jbcl">'+ic('check')+'Close job + settle</button>':'');
+  var kv=[['Customer',esc(cuS(j.name))],['Project',esc(cuS(j.project))+(j.site?'<small> · '+esc(cuS(j.site))+'</small>':'')],['Type',esc(cuS(j.type))+(j.basis?' · '+esc(cuS(j.basis)):'')+(j.sc?' · '+esc(cuS(j.sc)):'')],['Status',jbPill(cuS(j.st))],
+    ['Quote',j.quote?'<button type="button" class="btn btn-ghost btn-sm" id="jbq">'+ic('doc')+''+esc(cuS(j.quote))+'</button>'+(j.qst?'<small> · '+esc(cuS(j.qst))+'</small>':''):''],['Contract',j.contract===true?'<button type="button" class="btn btn-ghost btn-sm" id="jbk">'+ic('contract')+''+esc(cuS(j.kind))+(j.order?' '+esc(cuS(j.order)):'')+'</button>'+(isDay(j.orderDate)?'<small> · '+fmtDay(j.orderDate)+'</small>':''):'<small>no client order recorded</small>'],
+    ['PM',esc(cuS(j.pm))],['Hire from',isDay(j.start)?fmtDay(j.start):''],['Off-hire',isDay(j.offHire)?fmtDay(j.offHire):''],['Hire ends',isDay(j.end)?fmtDay(j.end):'']];
+  if(M)kv.push(['Contract value',typeof j.value==='number'?stTk(j.value):''],['Owed now',typeof j.owed==='number'?stTk(j.owed):'']);
+  if(isDay(j.closedOn))kv.push(['Closed',fmtDay(j.closedOn)+(j.closedBy?' · '+esc(cuS(j.closedBy)):'')],['Settlement',esc(cuS(j.closeNotes))]);
+  var h='<div class="box">'+cuKv(kv)+'</div>';
+  if(!jbDone(cuS(j.st)))h+='<div class="box" style="margin-top:12px"><h4>Settlement '+(open.length?'· <span style="color:var(--orange)">'+open.length+' open</span>':'· <span style="color:var(--c)">nothing open</span>')+'</h4>'+
+    its.map(function(x){return '<div class="qrow" style="align-items:flex-start;margin:6px 0"><span class="tag" style="min-width:12em;'+(x.open===true?'color:var(--orange);border-color:var(--orange)':'')+'">'+(x.open===true?'Open':'✓ Clear')+'</span><div><b>'+esc(cuS(x.t))+'</b>'+(x.open===true?'<br><small>'+stList(x.d).map(esc).join('<br>')+'</small>':'')+'</div></div>';}).join('')+
+    '<div class="note">'+ic('alert')+'<span>A job closes only when nothing is open — or each open point is written off with a reason (Close job + settle). Draft challans / invoices are finished or cancelled first.</span></div></div>';
+  var os=cuArr(r.onsite).map(poO);
+  h+='<div class="box" style="margin-top:12px"><h4>On site now ('+os.length+')</h4>'+(os.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Item</th><th>Whose</th><th class="r">Qty</th></tr></thead><tbody>'+os.map(function(x){return '<tr><td>'+esc(cuS(x.name))+'<small> '+esc(cuS(x.code))+'</small></td><td>'+(x.sup?esc(cuS(x.sup))+' <small>(rented)</small>':'Ours')+'</td><td class="r">'+stQ(n(x.qty))+'</td></tr>';}).join('')+'</tbody></table></div>':'<div class="tag">Nothing on site.</div>')+'</div>';
+  if(M){var iv=cuArr(r.invs).map(poO),nt=cuArr(r.notes).map(poO);
+    h+='<div class="box" style="margin-top:12px"><h4>Invoices &amp; notes ('+(iv.length+nt.length)+')</h4>'+(iv.length+nt.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Document</th><th>Date</th><th>Status</th><th class="r">Total</th><th class="r">Owed</th></tr></thead><tbody>'+
+      iv.map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small> '+esc(cuS(x.kind))+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td><small>'+esc(cuS(x.st))+'</small></td><td class="r">'+tk(n(x.tot))+'</td><td class="r">'+(n(x.bal)>0.005&&x.st!=='Draft'?tk(n(x.bal)):'—')+'</td></tr>';}).join('')+
+      nt.map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small> '+esc(cuS(x.kind))+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td><small>'+esc(cuS(x.st))+'</small></td><td class="r">'+(x.kind==='Credit note'?'−':'')+tk(n(x.tot))+'</td><td class="r">'+(n(x.bal)>0.005?tk(n(x.bal)):'—')+'</td></tr>';}).join('')+'</tbody></table></div>':'<div class="tag">Nothing invoiced yet.</div>')+'</div>';}
+  var ch=cuArr(r.ch).map(poO);
+  if(ch.length)h+='<div class="box" style="margin-top:12px"><h4>Challans ('+ch.length+')</h4><div class="qlist" id="jbch">'+ch.map(function(x){
+      return '<button type="button" class="qcard ch-c ch-'+esc(cuS(x.kind))+(x.st==='Cancelled'?' ch-cx':'')+'" data-c="'+esc(cuS(x.no))+'"><div class="qrow"><span class="qno">'+esc(cuS(x.no))+'</span><span class="sp"></span>'+chPill(x)+'</div><div class="qrow"><span class="tag">'+fmtDay(cuS(x.d))+' · '+n(x.n)+' line'+(x.n===1?'':'s')+' · '+stQ(n(x.qty))+' qty</span>'+(x.src==='Vendor'?'<span class="tag">vendor rental</span>':'')+'</div></button>';}).join('')+'</div></div>';
+  V.innerHTML=h;
+  var b=document.getElementById('jbq');if(b)b.onclick=function(){viewQuote(cuS(j.quote));};
+  b=document.getElementById('jbk');if(b)b.onclick=function(){viewContract(jn);};
+  b=document.getElementById('jbch');if(b)b.onclick=function(e){var c=e.target.closest?e.target.closest('.qcard'):null;if(!c)return;var x=ch.filter(function(y){return cuS(y.no)===c.getAttribute('data-c');})[0];CH.tile=x?chTileOf(cuS(x.kind)):'dos';chView(c.getAttribute('data-c'),{t:'Job '+jn,go:function(){jbView(jn);}});};
+  b=document.getElementById('jbst');if(b)b.onclick=function(){jbStDlg(r);};
+  b=document.getElementById('jbcl');if(b)b.onclick=function(){jbCloseDlg(r);};
+}
+function jbStDlg(r){
+  var j=poO(r.job),jn=cuS(j.no),st0=cuS(j.st),sts=stList(r.sts),hire=(j.type==='Rental'||j.type==='Project')&&!!j.basis,needDate=hire&&!isDay(j.offHire);
+  var my=openDlg('<h3 id="dlgt">Status of '+esc(jn)+'</h3><div id="derr"></div><label class="fld"><span>Status</span><select class="inp np" id="jbs1">'+sts.map(function(s){return '<option'+(s===st0?' selected':'')+'>'+esc(s)+'</option>';}).join('')+'</select></label>'+
+    '<div id="jbsd" hidden>'+chFld('jbs2','Off-hire date (hire is billed to it, or to the notice period after today — whichever is later)',r.today||ctToday(),'','date')+'</div>'+
+    '<p class="sub">Awaiting order / Mobilising only before the first delivery. Completed needs nothing on site; a hire job is Off-hire first. Back to On hire withdraws the off-hire notice (not after the final invoice).</p>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('check')+'Save status</button></div>');
+  var s1=document.getElementById('jbs1'),sd=document.getElementById('jbsd'),yes=document.getElementById('dyes'),sh=function(){sd.hidden=!(needDate&&s1.value==='Off-hire');};s1.onchange=sh;sh();
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;dlgErr('');var x={no:jn,ev:j.ev,st:s1.value};if(!sd.hidden){x.date=document.getElementById('jbs2').value;if(!isDay(x.date))return dlgErr('Give the off-hire date.');}
+    DLG.busy=true;busyBtn(yes,true,'Saving…');
+    call('officeJobStatus',S.token,x).then(function(o){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();JB.d=null;jbView(jn);toast('Job '+jn+' is '+cuS(poO(o).st)+'.');},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var c=code(m).split('|')[0];if(c==='STALE'||c==='NOTFOUND'){closeDlg();jbView(jn);toast(jbErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(jbErr(m));});};
+}
+function jbCloseDlg(r){
+  var j=poO(r.job),jn=cuS(j.no),can=poO(r.can),its=cuArr(poO(r.set).items).map(poO).filter(function(x){return x.open===true;}),blk=its.filter(function(x){return x.wo!==true||(x.m===true&&can.wm!==true);});
+  var body=its.length?'<p class="sub">Open points. Each one needs a reason to be written off: items of ours on site go to <b>Lost</b>, damage is <b>waived</b>, money owed gets a <b>credit note</b> per invoice (an unpaid debit note is cancelled); the rest is recorded with the reason.</p>'+
+      its.map(function(x,i){var no=x.wo!==true,nm=x.m===true&&can.wm!==true;return '<div class="box" style="margin:8px 0"><b>'+esc(cuS(x.t))+'</b><br><small>'+stList(x.d).map(esc).join('<br>')+'</small>'+
+        (no?'<div class="msg err" style="margin-top:6px">'+ic('alert')+'<div>'+(x.k==='drafts'?'Finish or cancel these first — they are not written off.':'Can\'t be written off — settle it first.')+'</div></div>':nm?'<div class="msg err" style="margin-top:6px">'+ic('alert')+'<div>Only Accounts Head or a Director may write this off.</div></div>':
+        '<label class="fld"><span>Reason to write it off</span><input class="inp np" id="jbw'+i+'" maxlength="200" placeholder="e.g. agreed with the client on '+fmtDay(r.today||ctToday())+'"></label>')+'</div>';}).join('')
+    :'<p class="sub">Nothing is open: the job is settled. Closing makes it read only (no more billing, challans or notes).</p>';
+  var my=openDlg('<h3 id="dlgt">Close job '+esc(jn)+'</h3><div id="derr"></div>'+body+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-danger" id="dyes"'+(blk.length?' disabled':'')+'>'+ic('check')+(its.length?'Write off + close':'Close job')+'</button></div>');
+  var yes=document.getElementById('dyes');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;dlgErr('');var wo={},miss=[];its.forEach(function(x,i){var e=document.getElementById('jbw'+i);if(!e)return;var v=e.value.replace(/\s+/g,' ').trim();if(!v)miss.push(cuS(x.t));else wo[cuS(x.k)]=v;});
+    if(miss.length)return dlgErr('Give a reason for: '+miss.map(esc).join(', ')+'.');
+    DLG.busy=true;busyBtn(yes,true,'Closing…');
+    call('officeJobClose',S.token,{no:jn,ev:j.ev,wo:wo}).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();JB.d=null;jbView(jn);toast('Job '+jn+' is closed.');},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var c=code(m).split('|')[0];if(c==='STALE'||c==='NOTFOUND'||c==='OPEN'){closeDlg();jbView(jn);toast(jbErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(jbErr(m));});};
+}
 /* ======================= SC › customers & projects (M1) ======================= */
 var CU={rows:[],can:false,loaded:false,q:'',st:'',seq:0,c:null};
 function cuS(v){return v==null?'':String(v);}

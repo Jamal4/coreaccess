@@ -5404,6 +5404,174 @@ function officeNoteCancel(token, no, why) {
 function officeNotePdf(token, no) { officeGate_(token, null); return oArPdf_(token, 'Note', no); }
 OFFICE_WEB_API_.push('officeCnMake', 'officeDnMake', 'officeNoteCancel', 'officeNotePdf');
 
+// ----------------------------------------------------------------- Batch 14 (29 Nov): PS › Jobs — list, view, status, close + settlement
+// One screen over every job (contract or not): status, quote, order, challans, what is on site now, invoices / notes, money owed (money logins only).
+// Status by hand: Awaiting order / Mobilising (only before a posted delivery), On hire, Off-hire (a hire job: date -> an OffHire Full notice, the engine
+// bills to it), Completed (nothing of ours / a vendor's on site; a hire job is Off-hire first). Off-hire -> On hire withdraws the Full notices (no final invoice yet).
+// Close = settlement: unfinished documents (Draft challans / invoices — finish or cancel them, never written off), billing not done (hire to its end — the
+// engine run on a copy, nothing written —, stages, a Sale / Service quote not invoiced), items still on site (ours / a vendor's), damage / loss not charged,
+// money owed (invoices + debit notes), advance not set off. Anything open is refused unless written off with a reason: items of ours -> moved site -> Lost
+// (Write-off), damage -> Waived, money owed -> a credit note per invoice for its balance + an unpaid debit note cancelled (its damage Waived; part paid = no),
+// the rest = the reason only. Then Status Closed + ClosedOn / ClosedBy / CloseNotes. A closed job is read only (billing, challans and notes refuse it already).
+// See: Director, PS / SC / AC 1+ (amounts: money logins). Status: Director, PS / SC 2+. Close: Director, PS / AC 3+; money write-offs: Director / AC 3+.
+// officeJobList(token) -> {can, money, today, jobs} · officeJobGet(token, no) -> {job, onsite, ch, invs, notes, set, can, money}
+// officeJobStatus(token, x) x = {no, ev, st, date} -> {no, st, ev} · officeJobClose(token, x) x = {no, ev, wo: {key: reason}} -> {no, done}
+// Codes: NOACCESS, BUSY, SLOW, NOTFOUND, STALE, BADINPUT|field, CLOSED|status, DELIVERED, FINAL|invoice, ITEMSOUT|qty, HIREON, OPEN|keys, WOMONEY|keys, DNPART|note.
+var OB14_ST_ = ['Awaiting order', 'Mobilising', 'On hire', 'Off-hire', 'Completed'], OB14_COLS_ = ['ClosedOn', 'ClosedBy', 'CloseNotes'], OB14_KEYS_ = ['drafts', 'bill', 'items', 'damage', 'owed', 'adv'];
+var OB14_T_ = { drafts: 'Unfinished documents', bill: 'Billing not finished', items: 'Items still on site', damage: 'Damage / loss not charged', owed: 'Money owed', adv: 'Advance not set off' };
+function oB14See_(a) { return oIsDir_(a) || ['PS', 'SC', 'AC'].some(function (d) { return (a[d] || 0) >= 1; }); }
+function oB14Can_(a) { return oIsDir_(a) || (a.PS || 0) >= 2 || (a.SC || 0) >= 2; }
+function oB14Head_(a) { return oIsDir_(a) || (a.PS || 0) >= 3 || (a.AC || 0) >= 3; }
+function oB14Money_(a) { return oIsDir_(a) || (a.AC || 0) >= 3; }
+function oB14Db_(db) { if (db && !db.w4dX_) db.w4dX_ = OB11_TABS_.concat(['OffHire', 'Milestones', 'Locations']); return db; }
+function oB14Setup_(env, db) { // Jobs + ClosedOn / ClosedBy / CloseNotes; Completed in the Jobs status dropdown, Write-off in StockMoves.RefType (once)
+  if (env.get('OB14SET') === 1 && OB14_COLS_.every(function (c) { return db.headers('Jobs').indexOf(c) >= 0; })) return;
+  OB14_COLS_.forEach(function (c) { if (db.ensureColumn('Jobs', c) && db.ss) { var s = db.sheet('Jobs'), j = db.headers('Jobs').indexOf(c) + 1; s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).clearDataValidations(); } });
+  if (db.ss && typeof ensureAllowed_ === 'function') { try { ensureAllowed_(db, 'Jobs', 'Status', ['Completed', 'Cancelled']); ensureAllowed_(db, 'StockMoves', 'RefType', ['Write-off']); ensureAllowed_(db, 'Damage', 'Status', ['Waived']); } catch (e) { /* no dropdown there */ } }
+  env.put('OB14SET', 1);
+}
+function oB14Row_(db, no) { var n = oQNo_(no), j = n ? find(db.rows('Jobs'), 'JobNo', n) : null; if (!j || blank(j.JobNo)) oFail_('NOTFOUND'); return j; }
+function oB14Ev_(db, j) { var jn = String(j.JobNo), oh = db.hasTab('OffHire') ? db.rows('OffHire').filter(function (x) { return String(x.JobNo) === jn; }).map(function (x) { return String(x.OHNNo) + ':' + String(x.Scope); }).join() : '';
+  return oQHash_(JSON.stringify([String(j.Status || ''), oUncell_(j.ClosedOn), oh])); }
+function oB14Out_(db, jn) { // what is on the job's site now: {own: {item: qty}, ven: {sup: {item: qty}}} (own = ours + loose qty from outside, as hire billing counts)
+  var own = oStMap_(), ev = jobEvents(db, jn); Object.keys(ev).forEach(function (k) { var q = r2(ev[k].reduce(function (t, e) { return t + e.q; }, 0)); if (q > 1e-9) own[k] = q; });
+  var V = (chVendorAll_(db)[jn]) || {}, ven = oStMap_(); Object.keys(V).forEach(function (s) { Object.keys(V[s]).forEach(function (k) { if (V[s][k] > 1e-9) { (ven[s] = ven[s] || oStMap_())[k] = V[s][k]; } }); });
+  return { own: own, ven: ven };
+}
+function oB14Qty_(o) { var t = 0; Object.keys(o.own).forEach(function (k) { t += o.own[k]; }); Object.keys(o.ven).forEach(function (s) { Object.keys(o.ven[s]).forEach(function (k) { t += o.ven[s][k]; }); }); return r2(t); }
+function oB14Hire_(db, j, day) { // hire job: '' = billed to its end, else what is left (the engine runs on a copy: nothing is written)
+  if (!oArHireJob_(j) || hireStartDay(db, String(j.JobNo)) == null) return '';
+  if (db.rows('Invoices').some(function (i) { return String(i.JobNo) === String(j.JobNo) && String(i.Status) !== 'Cancelled' && String(i.Kind) === 'Final'; })) return '';
+  var end = hireEndDay(db, j), now = oQDn_(day);
+  if (end == null) return 'hire still running (items on site or no off-hire yet)';
+  if (end > now) return 'hire runs to ' + fmtDay(end);
+  var P = num(S(db, 'HirePeriodDays', 30)) || 30, rule = S(db, 'PartPeriodRule', 'Full period'), made;
+  try { made = billJob_(new OW4gShadow_(db), j, now, P, rule); } catch (e) { return 'hire billing: ' + String(e && e.message || e).replace(/[\r\n|]+/g, ' ').slice(0, 120); }
+  return made && made.length ? 'hire to ' + fmtDay(end) + ' not fully invoiced (' + made.length + ' more invoice' + (made.length > 1 ? 's' : '') + ')' : '';
+}
+function oB14Set_(db, j, day, M) { // settlement -> {items: [{k, t, open, d: [text], m (money write-off), wo (may be written off)}], open: [keys]}
+  var jn = String(j.JobNo), X = oChCtx_(db), it = function (c) { return oUncell_((X.items[c] || {}).Name || c); }, T = function (x) { return 'Tk ' + tk(x); }, out = [];
+  var add = function (k, d, m, wo) { out.push({ k: k, t: OB14_T_[k], open: d.length > 0, d: d, m: m, wo: wo }); };
+  var dc = db.rows('Challans').filter(function (c) { return String(c.JobNo) === jn && String(c.Status || 'Draft') === 'Draft' && !blank(c.ChallanNo); }).map(function (c) { return 'Draft challan ' + c.ChallanNo; });
+  var di = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && String(i.Status || 'Draft') === 'Draft' && !blank(i.InvNo); }).map(function (i) { return 'Draft invoice ' + i.InvNo; });
+  add('drafts', dc.concat(di), false, false);
+  var b = [], h = oB14Hire_(db, j, day); if (h) b.push(h);
+  oArStages_(db, j).forEach(function (s) { if (s.st === 'Pending' || s.st === 'Reached') b.push('stage ' + s.n + ' ' + s.name + ' (' + s.pct + ' %) ' + s.st.toLowerCase() + ', not invoiced'); });
+  if ((j.JobType === 'Sale' || j.JobType === 'Service') && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
+  add('bill', b, true, true);
+  var O = oB14Out_(db, jn), ii = Object.keys(O.own).sort().map(function (k) { return it(k) + ' × ' + O.own[k] + ' (ours)'; });
+  Object.keys(O.ven).sort().forEach(function (s) { Object.keys(O.ven[s]).sort().forEach(function (k) { ii.push(it(k) + ' × ' + O.ven[s][k] + ' (' + oUncell_((X.sups[s] || {}).Name || s) + ', rented)'); }); });
+  add('items', ii, false, true);
+  var dm = db.rows('Damage').filter(function (d) { return String(d.JobNo) === jn && String(d.Status) === 'Open' && blank(d.DNNo) && !blank(d.DamageID); }).map(function (d) {
+    var c = 0; try { c = damageCharge(db, d); } catch (e) { c = 0; }
+    return it(String(d.ItemCode)) + (num(d.QtyDamaged) ? ' · ' + num(d.QtyDamaged) + ' damaged' : '') + (num(d.QtyLost) ? ' · ' + num(d.QtyLost) + ' lost' : '') + ' (' + d.ChallanNo + ')' + (M && c ? ' · ' + T(c) : ''); });
+  add('damage', dm, true, true);
+  var SU = oArSubs_(db), NET = oArNet_(db), ow = [], part = false;
+  db.rows('Invoices').forEach(function (i) { if (String(i.JobNo) !== jn || !OAR_INV_.test(String(i.InvNo)) || String(i.Status || 'Draft') === 'Draft') return; var v = oArInvOut_(db, i, SU, NET, X); if (v.st !== 'Cancelled' && v.bal > 0.005) ow.push('invoice ' + v.no + (M ? ' · ' + T(v.bal) : '')); });
+  oB11Notes_(db).forEach(function (n) { if (String(n.Kind) !== 'DN' || String(n.JobNo) !== jn || String(n.Status) === 'Cancelled') return; var no = String(n.NoteNo), t = r2(num(n.Amount) + r2(num(n.Amount) * num(n.VATPct))), pd = r2(NET['DN|' + no] || 0), bal = r2(t - pd);
+    if (bal > 0.005) { if (pd > 0.005) part = true; ow.push('debit note ' + no + (M ? ' · ' + T(bal) : '') + (pd > 0.005 ? ' (part paid: receive the rest)' : '')); } });
+  add('owed', ow, true, !part);
+  var adv = 0; try { adv = unadjustedAdvance(db, j); } catch (e) { adv = 0; }
+  add('adv', adv > 0.005 ? ['advance paid, not set off on an invoice' + (M ? ' · ' + T(adv) : '')] : [], true, true);
+  return { items: out, open: out.filter(function (x) { return x.open; }).map(function (x) { return x.k; }) };
+}
+function oB14Head1_(db, X, j, M) { // the card of one job (list + view)
+  var jn = String(j.JobNo), q = blank(j.QuoteNo) ? null : X.quotes[String(j.QuoteNo)] || null, s = X.sites[String(j.SiteID)] || null;
+  var o = { no: jn, cust: String(j.CustID || ''), name: X.cust(j), project: s && !blank(s.Project) ? oUncell_(s.Project) : q ? oUncell_(q.Subject) : '', type: String(j.JobType || ''), basis: oUncell_(j.HireBasis),
+    st: String(j.Status || 'Awaiting order'), quote: q ? String(q.QuoteNo) : '', order: oUncell_(j.ClientWONo), kind: oCtIs_(j) ? oCtKind_(j) : '', contract: oCtIs_(j), sc: oB9Sc_(q), closedOn: oDay_(j.ClosedOn) };
+  var hs = hireStartDay(db, jn); o.start = hs == null ? '' : oQDay_(hs);
+  return o;
+}
+function officeJobList(token) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oB14See_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB14Db_(env.db()); if (!db) oFail_('BUSY');
+  var X = oChCtx_(db), M = oCanSeeMoney_(a), SU = M ? oArSubs_(db) : null, NET = M ? oArNet_(db) : null, owe = oStMap_();
+  if (M) { db.rows('Invoices').forEach(function (i) { if (!OAR_INV_.test(String(i.InvNo))) return; var v = oArInvOut_(db, i, SU, NET, X); if (v.st !== 'Cancelled' && v.st !== 'Draft' && v.bal > 0.005) owe[v.job] = r2((owe[v.job] || 0) + v.bal); });
+    oB11Notes_(db).forEach(function (n) { if (String(n.Kind) !== 'DN' || String(n.Status) === 'Cancelled') return; var t = r2(num(n.Amount) + r2(num(n.Amount) * num(n.VATPct))), bal = r2(t - (NET['DN|' + n.NoteNo] || 0)); if (bal > 0.005) { var k = oUncell_(n.JobNo); owe[k] = r2((owe[k] || 0) + bal); } }); }
+  var jobs = Object.keys(X.jobs).sort().reverse().map(function (n) { var j = X.jobs[n], o = oB14Head1_(db, X, j, M); o.out = oB14Qty_(oB14Out_(db, n)); if (M) o.owed = owe[n] || 0; return o; });
+  return { can: { st: oB14Can_(a), close: oB14Head_(a), wm: oB14Money_(a) }, money: M, today: oDayOf_(env.now()), jobs: jobs, sts: OB14_ST_.slice() };
+}
+function officeJobGet(token, no) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oB14See_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB14Db_(env.db()); if (!db) oFail_('BUSY');
+  var j = oB14Row_(db, no), jn = String(j.JobNo), X = oChCtx_(db), M = oCanSeeMoney_(a), day = oDayOf_(env.now()), o = oB14Head1_(db, X, j, M), pm = blank(j.PM) ? null : find(db.rows('Staff'), 'StaffID', j.PM);
+  o.pm = pm ? oUncell_(pm.Name) : ''; o.orderDate = oDay_(j.ClientWODate); o.closedBy = oUncell_(j.ClosedBy); o.closeNotes = oUncell_(j.CloseNotes); o.ev = oB14Ev_(db, j);
+  var s = X.sites[String(j.SiteID)] || {}; o.site = oUncell_(s.Address); var q = o.quote ? X.quotes[o.quote] : null; o.qst = q ? String(q.Status || '') : ''; o.subject = q ? oUncell_(q.Subject) : '';
+  var oh = db.hasTab('OffHire') ? db.rows('OffHire').filter(function (x) { return String(x.JobNo) === jn && String(x.Scope) === 'Full'; }) : []; o.offHire = oh.length ? oDay_(oh[oh.length - 1].OffHireDate) : '';
+  var hs = hireStartDay(db, jn), he = oArHireJob_(j) && hs != null ? hireEndDay(db, j) : null; o.end = he == null ? '' : oQDay_(he);
+  var O = oB14Out_(db, jn), it = function (c) { return oUncell_((X.items[c] || {}).Name || c); }, onsite = Object.keys(O.own).sort().map(function (k) { return { code: k, name: it(k), qty: O.own[k], sup: '' }; });
+  Object.keys(O.ven).sort().forEach(function (sp) { Object.keys(O.ven[sp]).sort().forEach(function (k) { onsite.push({ code: k, name: it(k), qty: O.ven[sp][k], sup: oUncell_((X.sups[sp] || {}).Name || sp) }); }); });
+  var r = { job: o, onsite: onsite, ch: oStSee_(a) ? oChOfJob_(db, jn) : [], set: oB14Set_(db, j, day, M), money: M, today: day, sts: OB14_ST_.slice(),
+    can: { st: oB14Can_(a) && !oCtClosed_(j), close: oB14Head_(a) && !oCtClosed_(j), wm: oB14Money_(a) } };
+  if (M) { var SU = oArSubs_(db), NET = oArNet_(db);
+    r.invs = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && OAR_INV_.test(String(i.InvNo)); }).map(function (i) { var v = oArInvOut_(db, i, SU, NET, X); return { no: v.no, kind: v.kind, d: v.d, tot: v.tot, bal: v.bal, st: v.st }; });
+    r.notes = oB11Notes_(db).filter(function (n) { return String(n.JobNo) === jn; }).map(function (n) { var dn = String(n.Kind) === 'DN', t = r2(num(n.Amount) + r2(num(n.Amount) * num(n.VATPct))); return { no: String(n.NoteNo), kind: dn ? 'Debit note' : 'Credit note', d: oDay_(n.NoteDate), tot: t, bal: dn && String(n.Status) !== 'Cancelled' ? r2(t - (NET['DN|' + n.NoteNo] || 0)) : 0, st: String(n.Status || '') }; });
+    var cv = null; try { cv = oCtMoney_(db, j, q, o.quote ? oCtPis_(db, o.quote) : []).value; } catch (e) { cv = null; } o.value = cv;
+    o.owed = r2(r.invs.reduce(function (t, x) { return t + (x.st === 'Draft' || x.st === 'Cancelled' ? 0 : x.bal); }, 0) + r.notes.reduce(function (t, x) { return t + x.bal; }, 0)); }
+  return r;
+}
+function officeJobStatus(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oB14Can_, function (env, db, L) {
+    x = oAcObj_(x); oB14Db_(db); oB14Setup_(env, db);
+    var j = oB14Row_(db, x.no), jn = String(j.JobNo), st0 = String(j.Status || 'Awaiting order'); if (oCtClosed_(j)) oFail_('CLOSED|' + st0);
+    if (typeof x.ev !== 'number' || x.ev !== oB14Ev_(db, j)) oFail_('STALE');
+    var st = OB14_ST_.indexOf(x.st) >= 0 ? x.st : oFail_('BADINPUT|status'), hire = oArHireJob_(j);
+    if (st === st0) return { no: jn, st: st, ev: oB14Ev_(db, j) };
+    var posted = db.rows('Challans').some(function (c) { return String(c.JobNo) === jn && String(c.Status) === 'Posted' && (String(c.Kind) === 'Delivery' || String(c.Kind) === 'Sale'); });
+    var fin = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && String(i.Status) !== 'Cancelled' && String(i.Kind) === 'Final'; })[0];
+    var full = db.hasTab('OffHire') ? db.rows('OffHire').filter(function (h) { return String(h.JobNo) === jn && String(h.Scope) === 'Full'; }) : [], date = '';
+    if ((st === 'Awaiting order' || st === 'Mobilising') && posted) oFail_('DELIVERED');
+    if ((st === 'On hire' || st === 'Awaiting order' || st === 'Mobilising') && st0 === 'Off-hire' && fin) oFail_('FINAL|' + String(fin.InvNo));
+    if (st === 'Completed') { if (hire && st0 !== 'Off-hire') oFail_('HIREON'); var n = oB14Qty_(oB14Out_(db, jn)); if (n > 1e-9) oFail_('ITEMSOUT|' + n); }
+    if (st === 'Off-hire' && hire && !full.length) { date = oCtDay_(x.date, env, 'off-hire date'); if (!date) oFail_('BADINPUT|off-hire date'); var hs = hireStartDay(db, jn); if (hs != null && oQDn_(date) < hs) oFail_('BADINPUT|off-hire date'); }
+    oQeRate_(env, L);
+    if (date) db.insert('OffHire', { OHNNo: oChFree_(db, 'OffHire', 'OHNNo', function () { return nextId(db, 'OHN', date); }), JobNo: jn, NoticeDate: oDayCell_(oDayOf_(env.now())), OffHireDate: date, Scope: 'Full', Notes: oCell_('Office (Jobs) · ' + String(L.name || L.email)) });
+    if (st0 === 'Off-hire' && st !== 'Completed') full.forEach(function (h) { db.update('OffHire', h, { Scope: 'Withdrawn' }); }); // back on hire: the notice no longer ends the hire
+    db.update('Jobs', j, { Status: st });
+    var n2 = find(db.rows('Jobs'), 'JobNo', jn), w = oCtLog_(db, 'Job status', jn, st0 + ' → ' + st + (date ? ' · off-hire ' + oDay_(date) : '')), o = { no: jn, st: st, ev: oB14Ev_(db, n2) }; if (w) o.warn = w; return o;
+  });
+}
+function officeJobClose(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oB14Head_, function (env, db, L) {
+    x = oAcObj_(x); oB14Db_(db); oB14Setup_(env, db); oArSetup_(env, db); oB12Setup_(env, db);
+    var a = oAcc_(L), j = oB14Row_(db, x.no), jn = String(j.JobNo); if (oCtClosed_(j)) oFail_('CLOSED|' + String(j.Status));
+    if (typeof x.ev !== 'number' || x.ev !== oB14Ev_(db, j)) oFail_('STALE');
+    var wo = x.wo == null ? {} : x.wo; if (typeof wo !== 'object' || Array.isArray(wo)) oFail_('BADINPUT|write-off');
+    var day = oDayOf_(env.now()), S0 = oB14Set_(db, j, day, true), why = oStMap_(), need = [], money = [];
+    Object.keys(wo).forEach(function (k) { if (OB14_KEYS_.indexOf(k) < 0) oFail_('BADINPUT|write-off ' + k); });
+    S0.items.forEach(function (it) { if (!it.open) return; var r = wo[it.k] == null || wo[it.k] === '' ? '' : oQeTxt_(wo[it.k], 200, 'reason (' + it.t + ')', true);
+      if (!it.wo || !r) need.push(it.k); else { why[it.k] = r; if (it.m) money.push(it.k); } });
+    if (need.length) oFail_('OPEN|' + need.join(','));
+    if (money.length && !oB14Money_(a)) oFail_('WOMONEY|' + money.join(','));
+    oQeRate_(env, L);
+    var now = new Date(env.now()), dc = oDayCell_(day), by = oCell_(String(L.name || L.email)), done = [];
+    if (why.damage) { db.rows('Damage').forEach(function (d) { if (String(d.JobNo) === jn && String(d.Status) === 'Open' && blank(d.DNNo) && !blank(d.DamageID)) { var u = { Status: 'Waived' }; if (db.headers('Damage').indexOf('Chargeable') >= 0) u.Chargeable = 'No'; db.update('Damage', d, u); } }); done.push('damage'); oCtLog_(db, 'Damage waived (job close)', jn, why.damage); }
+    if (why.items) { // ours: site -> Lost, per item / site / owner, only what this job's moves put there and the site still holds
+      var sites = oStMap_(); db.rows('Locations').forEach(function (l) { if (String(l.Type) === 'Site') sites[String(l.LocID)] = 1; });
+      var oc = chOwnCol_(db), net = oStMap_(), sm = stockMap(db); db.rows('StockMoves').forEach(function (v) { if (String(v.JobNo) !== jn) return; var w = oc ? chOwnOf_(v) : '', q = num(v.Qty);
+        if (sites[String(v.ToLoc)]) { var k = v.ItemCode + '|' + v.ToLoc + '|' + w; net[k] = r2((net[k] || 0) + q); } if (sites[String(v.FromLoc)]) { var k2 = v.ItemCode + '|' + v.FromLoc + '|' + w; net[k2] = r2((net[k2] || 0) - q); } });
+      var mv = Object.keys(net).map(function (k) { var p = k.split('|'); return [p[0], Math.min(net[k], sm[p[0] + '|' + p[1]] || 0), p[1], p[2]]; }).filter(function (m) { return m[1] > 1e-9; });
+      if (mv.length) { var ids = nextIds(db, 'MV', mv.length); db.insert('StockMoves', mv.map(function (m, i) { var r = { MoveID: ids[i], MoveDate: dc, ItemCode: m[0], Qty: r2(m[1]), FromLoc: m[2], ToLoc: LOC.LOST, RefType: 'Write-off', RefNo: jn, JobNo: jn, PostedBy: by, PostedAt: now }; if (oc) r.Owner = m[3]; return r; })); }
+      done.push('items'); oCtLog_(db, 'Items written off (job close)', jn, mv.length + ' moves to Lost · ' + why.items); }
+    if (why.owed) { var SU = oArSubs_(db), NET = oArNet_(db), X = oChCtx_(db);
+      db.rows('Invoices').forEach(function (i) { if (String(i.JobNo) !== jn || !OAR_INV_.test(String(i.InvNo)) || String(i.Status || 'Draft') === 'Draft') return; var v = oArInvOut_(db, i, SU, NET, X); if (v.st === 'Cancelled' || v.bal <= 0.005) return;
+        var r = num(i.VATPct), am = oB12Ex_(v.bal, r); if (am === null) return; var n = String(i.InvNo), cn = oChFree_(db, 'Notes', 'NoteNo', function () { return nextId(db, 'CN', dc); });
+        var row = { NoteNo: cn, Kind: 'CN', NoteDate: dc, InvNo: n, JobNo: jn, CustID: String(i.CustID || ''), Reason: oCell_('Written off at job close: ' + why.owed), Amount: am, VATPct: r, Status: 'Draft', Nonce: 'B14:' + jn + ':' + n, MadeBy: by };
+        db.insert('Notes', row); try { refreshDoc(db, 'INV', n); } catch (e) { /* put right on its next change */ } oCtLog_(db, 'Credit note made (job close)', cn, n + ' · Tk ' + noteTotal_(row)); });
+      oB11Notes_(db).forEach(function (n) { if (String(n.Kind) !== 'DN' || String(n.JobNo) !== jn || String(n.Status) === 'Cancelled') return; var k = String(n.NoteNo), t = r2(num(n.Amount) + r2(num(n.Amount) * num(n.VATPct)));
+        if (t - (NET['DN|' + k] || 0) <= 0.005) return; db.update('Notes', n, { Status: 'Cancelled', CancelReason: oCell_('Written off at job close: ' + why.owed) });
+        db.rows('Damage').forEach(function (d) { if (String(d.DNNo) === k) db.update('Damage', d, { DNNo: '', Status: 'Waived' }); }); oCtLog_(db, 'Debit note cancelled (job close)', k, why.owed); });
+      done.push('owed'); }
+    ['bill', 'adv'].forEach(function (k) { if (why[k]) { done.push(k); oCtLog_(db, OB14_T_[k] + ' written off (job close)', jn, why[k]); } });
+    var notes = OB14_KEYS_.filter(function (k) { return why[k]; }).map(function (k) { return OB14_T_[k] + ': ' + why[k]; }).join(' · ');
+    db.update('Jobs', j, { Status: 'Closed', ClosedOn: dc, ClosedBy: by, CloseNotes: oCell_(notes ? notes.slice(0, 900) : 'Settled, nothing open') });
+    var w = oCtLog_(db, 'Job closed', jn, notes || 'nothing open'), o = { no: jn, done: done }; if (w) o.warn = w; return o;
+  });
+}
+OFFICE_WEB_API_.push('officeJobList', 'officeJobGet', 'officeJobStatus', 'officeJobClose');
+
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {
   var OF_parts0_ = selfTestAllParts_;
