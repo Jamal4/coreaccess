@@ -8,9 +8,16 @@
 - `main` = merge of PR #22 from `b5-mrpdf`. Branches `ac2-invoices`, `b3-track`, `b4-cash`, `b5-mrpdf` are finished — don't use them.
 - Live and locked: AC1 supplier bills & payments (PR #16) · AC1b contracts + challan item search (PR #18) · AC2 invoices + customer receipts (C1–C6) · Batch 1 CodeRabbit fixes F1–F13 + document rules + PDF / Print / Email / Cancel buttons · Batch 2 quote-line photos, item codes by class, panel trimmed · **Batch 3 project track record** (SC tile, DB tab TrackRecord with 13 Edipro rows, one-page PDF; PR #20) · **Batch 4 cash + VAT modes** (cash customer receipts, no limit; VAT on top / included / none per quote / contract; Verbal order kind; Aziz CAE/J/2026/001 contract + MR/001; PR #21) · **Batch 5 money receipt / invoice / PI PDF** = download + toast, extra tab closes itself (`docTab`).
 - Tests at lock: server 1624 / 0; pages pg_tr 11, pg_ar 38, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116. A later batch only re-runs these to prove it broke nothing.
-- Open (not built, user asks): quote / challan / track record PDF still leave a blank tab after downloading — one-line change each to `docTab`.
+- Open: quote / challan / track record PDF blank tab → Batch 6 (built, on TEST V87, see NEXT).
 
-## NEXT — nothing queued (Batch 5 live). Batch history below.
+## NEXT — Batch 6 go-live (B6-c) on the user's order
+### Batch 6 state (29 Nov, r43 `e92f2a1`, branch `b6-pdftab`) — quote / challan / track record PDF blank tab
+- [x] B6-a fix (Office.html only, 3 lines): `quotePdf`, `chPdf`, `trPdfDlg` → `docTab` (same as B5): PDF = download + toast, the extra tab closes itself; Print unchanged. Tests: server 1624 / 0, pg_tr **12** (B6e), pg_ch **33** (B6c–d), pg_w4g **79** (B6a–b), pg_ar 38, pg_ac 29, pg_m2 30, pg_f 35, pg_m3_r18 116.
+- [x] B6-b TEST install (29 Nov ~15:37 SGT): editor 16 files sha256 = repo `e92f2a1` after save + reload, TEST deployment **Version 87** (main still V86). Live: Track record › PDF to share → PDF made, extra tab closed by itself ✔ (no DB record; quote Q/001 is locked → no new PDF, existing rule).
+- [ ] B6-c go-live (user order): editor 16 = `e92f2a1` → main deployment new version (rollback = V86), PR `b6-pdftab` → main, merge, move B6 into LOCKED.
+Paste prompt (go-live chat): `Token-saving mode. Read claude/ops/AC_PLAN.md (= ops/AC_PLAN.md in the repo): obey START HERE, do Batch 6 go-live only (B6-c). Repo: Jamal4/coreaccess branch b6-pdftab (add it with push access). Main deployment AKfycbzuf7yk… → new version of the editor (= e92f2a1, check sha256 of all 16 first), then PR b6-pdftab → main and merge. Ask me for any permission straight away.`
+
+## Batch history below.
 ### Batch 5 state (29 Nov, r42b `e62dfb2`) — money receipt PDF blank tab
 - Cause (live TEST, 29 Nov 15:05): **PDF** = the tab opened in the click goes to Drive `uc?export=download`; the file **does** download (3 copies in ~/Downloads), but a download never loads a page, so the tab stays `about:blank`. Print (= the Drive view) was fine. The app may not write into that tab (Apps Script sandbox: r42 tried, the write is refused on live).
 - [x] B5-a fix (Office.html only, `arPdf` → `docTab`): money receipt / invoice / PI **PDF** = download, toast "The PDF is downloading — find it in your Downloads.", the extra tab is closed 10 s later (`DOC_DL_CLOSE`); Print unchanged. Tests: pg_ar **38** (B5a–b fail on main), server 1624 / 0, pg_tr 11, pg_ac 29, pg_m2 30, pg_ch 31, pg_f 35, pg_w4g 77, pg_m3_r18 116.
