@@ -756,7 +756,7 @@ var TILES=[
   {d:'AC',k:'invoices',t:'Invoices & receipts',x:'Invoices, money receipts, cheques, VDS',ic:'receipt',l:1,r:1}, /* B2: one tile (the old Customer receipts tile = its Receipts tab) */
   {d:'AC',k:'receivables',t:'Receivables & job P/L',x:'Who owes, job profit',ic:'chart',l:1,r:1}, /* Batch 11 */
   {d:'HR',k:'users',t:'Users & access',x:'Logins, departments, levels',ic:'users',l:4,r:1},
-  {d:'HR',k:'settings',t:'Settings',x:'Company, terms, taxes',ic:'gear',l:4},
+  {d:'HR',k:'settings',t:'Settings',x:'Company, bank, taxes, terms',ic:'gear',l:4,r:1}, /* Batch 15 */
   {d:'QH',k:'docreg',t:'Document register',x:'Codes, revisions',ic:'folders',l:1,r:1}
 ];
 /* logins made before W2 have only an old role -> departments + level */
@@ -844,6 +844,7 @@ function viewHome(f){
     if(k==='pos') return viewPo();
     if(k==='receivables') return viewRecv();
     if(k==='jobs') return viewJobs();
+    if(k==='settings') return viewSettings();
     if(k==='invoices') return viewAr('inv');
     toast(b.querySelector('b').textContent+' — comes in a later step.');
   };});
@@ -921,6 +922,79 @@ function rvJob(no){
       tb('Invoices (excl. VAT)',['Invoice','Date','Amount'],inv)+tb('Debit / credit notes (excl. VAT)',['Note','Date','Amount'],nts)+tb('Supplier bills (excl. VAT)',['Supplier','Date','Amount'],bl)+tb('Expenses',['Expense','Date','Amount'],ex)+
       (inv.length+nts.length+bl.length+ex.length?'':'<p class="sub">Nothing invoiced or spent on this job yet.</p>');},
     function(m){if(my!==RV.seq)return;if(srvGate(m))return;var V=document.getElementById('rvj');if(V)V.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
+}
+
+/* ======================= HR › Settings (Batch 15): company, bank, taxes / payment, hire defaults, terms text, number series ======================= */
+var SE={d:null,seq:0,tab:'co',q:'',ty:'All'},SE_TABS=[['co','Company'],['bank','Bank details'],['tax','VAT, taxes & payment'],['hire','Hire defaults'],['terms','Terms text'],['seq','Number series']];
+function seErr(m){var k=code(m).split('|');
+  if(k[0]==='BADINPUT'){var f=SE.d?cuArr(SE.d.f).filter(function(x){return x.k===k[1];})[0]:null;if(!f)return 'Check <b>'+esc(k[1]||'the values')+'</b>.';
+    var w={p:'a % from '+f.min+' to '+f.max,i:'a whole number from '+f.min+' to '+f.max,n:'a number from '+f.min+' to '+f.max,em:'a valid email address (or blank)',no:'letters, digits, spaces or - only (max 40)',ms:'name:% | name:% … adding up to 100',l:'one of the list'}[f.ty]||(f.req?'it can\'t be blank (max 150 characters)':'max 150 / 300 characters');
+    return 'Check <b>'+esc(f.t)+'</b>: '+w+'.';}
+  if(k[0]==='BADTOKEN')return 'Unknown field <b>{{'+esc(k[1]||'')+'}}</b>. Use only the fields listed under the text.';
+  if(k[0]==='NOACCESS')return 'Only a Director (HR level 4) can see and change Settings.';
+  return arErr(m);}
+function seNorm(r){r=poO(r);return {f:cuArr(r.f).map(poO),ev:r.ev,terms:cuArr(r.terms).map(poO),toks:stList(r.toks),seq:cuArr(r.seq).map(poO),year:cuS(r.year)};}
+function viewSettings(){
+  document.title='Core Access · Settings';SE.d=null;SE.q='';
+  shell('HR & Admin · Settings','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="seb">'+ic('back')+' Home</button><span class="sp"></span></div>'+
+    '<div class="chips t-red" id="set"></div><div id="sel"><div class="empty">Loading…</div></div>');
+  document.getElementById('seb').onclick=function(){SE.seq++;viewHome();};
+  document.getElementById('set').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){SE.tab=b.getAttribute('data-t');seDraw();}};
+  var my=++SE.seq;call('officeSetGet',S.token).then(function(r){if(my!==SE.seq)return;SE.d=seNorm(r);seDraw();},function(m){if(my!==SE.seq)return;if(srvGate(m))return;var L=document.getElementById('sel');if(L)L.innerHTML='<div class="empty">'+seErr(m)+'</div>';});
+}
+function seDraw(){
+  var L=document.getElementById('sel'),D=SE.d;if(!L||!D)return;
+  document.getElementById('set').innerHTML=SE_TABS.map(function(x){return '<button type="button" class="chip'+(SE.tab===x[0]?' on':'')+'" data-t="'+x[0]+'" aria-pressed="'+(SE.tab===x[0])+'">'+x[1]+'</button>';}).join('');
+  if(SE.tab==='terms')return seTerms();
+  if(SE.tab==='seq')return seSeq();
+  var fs=D.f.filter(function(f){return f.g===SE.tab;}),blank=fs.filter(function(f){return !cuS(f.v);});
+  L.innerHTML='<div class="box">'+fs.map(function(f){var id='sf_'+cuS(f.k),v=cuS(f.v),h=f.note?esc(cuS(f.note)):'';
+      if(f.ty==='l')return '<label class="fld"><span>'+esc(cuS(f.t))+'</span><select class="inp np" id="'+id+'">'+stList(f.opts).map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>'+(h?'<small>'+h+'</small>':'')+'</label>';
+      if(f.ty==='a')return '<label class="fld"><span>'+esc(cuS(f.t))+'</span><textarea class="inp np" id="'+id+'" maxlength="300" rows="2">'+esc(v)+'</textarea>'+(h?'<small>'+h+'</small>':'')+'</label>';
+      var ty=f.ty==='em'?'email':f.ty==='p'||f.ty==='i'||f.ty==='n'?'number':'text';
+      return chFld(id,esc(cuS(f.t)),v,f.ty==='p'?'%':'',ty,h);}).join('')+
+    (SE.tab==='bank'&&blank.length?'<div class="note">'+ic('alert')+'<span>Blank bank details print as <b>[to fill in Settings]</b> on invoices and proforma invoices.</span></div>':'')+
+    (SE.tab==='tax'||SE.tab==='hire'?'<p class="sub">Company defaults: a quote or customer with its own value keeps it. Percentages are typed as % (15 = 15%).</p>':'')+
+    '<div class="dfoot"><span class="sub">Every change is written to the Log tab (who, old → new).</span><button type="button" class="btn btn-primary" id="ses">'+ic('check')+'Save changes</button></div></div>';
+  fs.forEach(function(f){var e=document.getElementById('sf_'+cuS(f.k));if(e&&(f.ty==='p'||f.ty==='n')){e.step='any';e.min=f.min;e.max=f.max;}else if(e&&f.ty==='i'){e.step='1';e.min=f.min;e.max=f.max;}});
+  var sv=document.getElementById('ses');sv.onclick=function(){if(sv.disabled)return;var v={},n=0;
+    fs.forEach(function(f){var e=document.getElementById('sf_'+cuS(f.k));if(!e)return;var x=String(e.value).trim();if(x!==cuS(f.v)){v[cuS(f.k)]=x;n++;}});
+    if(!n){toast('Nothing changed.');return;}
+    busyBtn(sv,true,'Saving…');var my=SE.seq;
+    call('officeSetSave',S.token,{ev:D.ev,v:v}).then(function(r){if(my!==SE.seq)return;r=poO(r);D.f=cuArr(r.f).map(poO);D.ev=r.ev;seDraw();var k=stList(r.saved).length;toast(k?'Saved: '+k+' change'+(k===1?'':'s')+'.':'Nothing changed.');},
+      function(m){if(my!==SE.seq)return;if(srvGate(m))return;busyBtn(sv,false);var c=code(m).split('|')[0];if(c==='STALE'){toast('Settings changed meanwhile — refreshed. Check and save again.');viewSettings();return;}toast(seErr(m).replace(/<[^>]+>/g,''));});};
+}
+function seTerms(){
+  var L=document.getElementById('sel'),D=SE.d,tys=['All'];D.terms.forEach(function(t){var y=cuS(t.type)||'—';if(tys.indexOf(y)<0)tys.push(y);});if(tys.indexOf(SE.ty)<0)SE.ty='All';
+  var q=SE.q,ts=D.terms.filter(function(t){return (SE.ty==='All'||(cuS(t.type)||'—')===SE.ty)&&(!q||[t.id,t.type,t.sect,t.no,t.title,t.text].join(' ').toLowerCase().indexOf(q)>=0);});
+  L.innerHTML='<div class="bar"><div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="seq" type="search" placeholder="Search clause no., title or wording" autocomplete="off" aria-label="Search"></div></div>'+
+    '<div class="chips" id="sey">'+tys.map(function(y){return '<button type="button" class="chip'+(SE.ty===y?' on':'')+'" data-y="'+esc(y)+'">'+esc(y)+'</button>';}).join('')+'</div>'+
+    '<p class="cnt">'+ts.length+' clause'+(ts.length===1?'':'s')+' · the standard terms printed on quotes / POs (a quote\'s own changes stay on that quote)</p>'+
+    (ts.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Type</th><th>No.</th><th>Title</th><th>Wording</th><th>Active</th></tr></thead><tbody>'+ts.map(function(t){var x=cuS(t.text);
+      return '<tr class="go" data-c="'+esc(cuS(t.id))+'"><td>'+esc(cuS(t.type))+'</td><td>'+esc(cuS(t.sec))+(t.no&&cuS(t.no)!==cuS(t.sec)?' · '+esc(cuS(t.no)):'')+'</td><td>'+esc(cuS(t.title))+(t.sect?'<small> · '+esc(cuS(t.sect))+'</small>':'')+'</td><td>'+esc(x.length>140?x.slice(0,140)+'…':x)+'</td><td>'+(t.act===true?'Yes':'<span style="color:var(--orange)">No</span>')+'</td></tr>';}).join('')+'</tbody></table></div>':'<div class="empty">No clause matches.</div>');
+  var qi=document.getElementById('seq');qi.value=SE.q;qi.oninput=function(){SE.q=this.value.trim().toLowerCase();var p=this.selectionStart;seTerms();var n=document.getElementById('seq');n.focus();try{n.setSelectionRange(p,p);}catch(e){}};
+  document.getElementById('sey').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){SE.ty=b.getAttribute('data-y');seTerms();}};
+  L.querySelector('tbody')&&(L.querySelector('tbody').onclick=function(e){var t=e.target.closest?e.target.closest('tr.go'):null;if(t)seTermDlg(t.getAttribute('data-c'));});
+}
+function seTermDlg(id){
+  var D=SE.d,t=D.terms.filter(function(x){return cuS(x.id)===id;})[0];if(!t)return;
+  var my=openDlg('<h3 id="dlgt">'+esc(cuS(t.type))+' · clause '+esc(cuS(t.no)||cuS(t.id))+'</h3><div id="derr"></div>'+chFld('set1','Title',cuS(t.title))+
+    '<label class="fld"><span>Wording</span><textarea class="inp np" id="set2" maxlength="3000" rows="8">'+esc(cuS(t.text))+'</textarea><small>Filled from the quote: '+D.toks.map(function(k){return '{{'+esc(k)+'}}';}).join(' ')+' · [ ] = filled in on each quote.</small></label>'+
+    '<label class="chk"><input type="checkbox" id="set3"'+(t.act===true?' checked':'')+'> Active (printed on new quotes)</label>'+
+    '<p class="sub">Changes reach quotes whose PDF is made after this; an accepted / locked quote keeps its original.</p>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('check')+'Save clause</button></div>');
+  var yes=document.getElementById('dyes');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;dlgErr('');var x={id:id,ev:t.ev,title:document.getElementById('set1').value,text:document.getElementById('set2').value,act:document.getElementById('set3').checked};
+    if(!x.text.trim())return dlgErr('The wording can\'t be blank — untick Active instead.');
+    DLG.busy=true;busyBtn(yes,true,'Saving…');
+    call('officeTermSave',S.token,x).then(function(o){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();var n=poO(poO(o).t);D.terms=D.terms.map(function(y){return cuS(y.id)===id?n:y;});seTerms();toast('Clause '+(cuS(n.no)||id)+' saved.');},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var c=code(m).split('|')[0];if(c==='STALE'||c==='NOTFOUND'){closeDlg();toast(seErr(m).replace(/<[^>]+>/g,''));SE.tab='terms';viewSettings();return;}dlgErr(seErr(m));});};
+}
+function seSeq(){
+  var L=document.getElementById('sel'),D=SE.d;
+  L.innerHTML='<p class="cnt">View only — numbers are taken by the system as documents are made. Yearly series start again at 001 each year ('+esc(D.year)+' now).</p>'+
+    '<div class="tblw"><table class="ltab"><thead><tr><th>Series</th><th>Used for</th><th>Last used</th><th>Next no.</th></tr></thead><tbody>'+D.seq.map(function(s){
+      return '<tr><td>'+esc(cuS(s.key))+(s.yearly===true?'<small> · yearly</small>':'')+'</td><td>'+esc(cuS(s.what))+'</td><td>'+(cuS(s.last)?esc(cuS(s.last)):'<small>none yet</small>')+'</td><td><b>'+esc(cuS(s.next))+'</b></td></tr>';}).join('')+'</tbody></table></div>';
 }
 
 /* ======================= PS › Jobs (Batch 14): list, view, status, close + settlement ======================= */
