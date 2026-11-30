@@ -64,7 +64,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('B11P5 PDF made', calls.indexOf('officeRecvPdf') >= 0 && /PDF/.test(toast()), toast());
   type($('#rvq'), ''); click($$('#rvtb .chip')[1]); await wait(20);
   const jr = $$('#rvl tr.go').find(r => /951/.test(r.textContent));
-  ok('B11P6 job P/L tab: J/951 income 2,000.00, bills 800.00, expenses 200.00, P/L 1,000.00 = 50%', !!jr && jr.children[3].textContent === '2,000.00' && jr.children[4].textContent === '800.00' && jr.children[6].textContent === '200.00' && jr.children[7].textContent === '1,000.00' && jr.children[8].textContent === '50%', jr && jr.textContent);
+  ok('B11P6 job P/L tab: J/951 income 2,000.00, bills 800.00, expenses 200.00, no cost of goods (B20 column), P/L 1,000.00 = 50%', !!jr && jr.children[3].textContent === '2,000.00' && jr.children[4].textContent === '800.00' && jr.children[6].textContent === '200.00' && jr.children[7].textContent === '—' && jr.children[8].textContent === '1,000.00' && jr.children[9].textContent === '50%', jr && jr.textContent);
   click(jr); await wait(150);
   ok('B11P7 job drill-down: invoice, bill, expense listed with P/L', /P\/L/.test($('#rvj').textContent) && /CAE\/INV\/2026\/951/.test($('#rvj').textContent) && /Page Vendor/.test($('#rvj').textContent) && /Labour/.test($('#rvj').textContent), $('#rvj').textContent.slice(0, 300));
   w.closeDlg();

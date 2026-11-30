@@ -2468,10 +2468,11 @@ function oB8Conv_(it, q, u) { // qty bought in unit u -> the item's own unit; nu
 }
 function oB8Cost_(db, code, cache) { // unit cost of an item: GRNs + production outputs (weighted), else AvgCost (POs), else replacement cost
   if (cache && code in cache) return cache[code];
-  var q = 0, v = 0, posted = {};
+  var q = 0, v = 0;
   if (db.hasTab('StockIns')) db.rows('StockIns').forEach(function (r) { if (String(r.ItemCode) === code && String(r.Status) === 'Posted' && num(r.Qty) > 0 && !blank(r.UnitCost)) { q += num(r.Qty); v += num(r.Qty) * num(r.UnitCost); } });
-  if (db.hasTab('Productions')) { db.rows('Productions').forEach(function (p) { if (String(p.Status) === 'Posted') posted[String(p.ProdID)] = 1; });
-    db.rows('ProdLines').forEach(function (l) { if (posted[String(l.ProdID)] && String(l.Dir) === 'Out' && String(l.ItemCode) === code && num(l.Qty) > 0 && !blank(l.UnitCost)) { q += num(l.Qty); v += num(l.Qty) * num(l.UnitCost); } }); }
+  if (db.hasTab('Productions')) { // B20: a production's full unit cost (raw + direct costs − scrap value); made for a job = that job's, not stock
+    var P20 = cache ? (cache.__p20 || (cache.__p20 = oB20Prods_(db))) : oB20Prods_(db);
+    Object.keys(P20).forEach(function (id) { var o = P20[id]; if (o.kind === 'Job') return; o.outs.forEach(function (x) { if (x.code === code && x.q > 0) { q += x.q; v += x.q * x.uc; } }); }); }
   var it = find(db.rows('Items'), 'ItemCode', code) || {}, c = q > 0 ? v / q : num(it.AvgCost) > 0 ? num(it.AvgCost) : num(it.ReplacementCost) > 0 ? num(it.ReplacementCost) : 0;
   c = isFinite(c) ? Math.round(c * 10000) / 10000 : 0;
   if (cache) cache[code] = c; return c;
@@ -2513,13 +2514,14 @@ function officeWsList(token) {
   var dd = function (v) { return oDay_(v); }, last = function (t, k, f) { if (!db.hasTab(t)) return []; return db.rows(t).filter(function (r) { return !blank(r[k]); }).map(f).sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : x.no < y.no ? 1 : -1; }).slice(0, 40); };
   var pl = {}; if (db.hasTab('ProdLines')) db.rows('ProdLines').forEach(function (l) { var k = String(l.ProdID); (pl[k] = pl[k] || []).push({ dir: String(l.Dir), code: String(l.ItemCode), q: num(l.Qty), uc: M && !blank(l.UnitCost) ? num(l.UnitCost) : null }); });
   var rec = {
-    grn: last('StockIns', 'GRNNo', function (r) { var o = { no: String(r.GRNNo), d: dd(r.InDate), code: String(r.ItemCode), q: num(r.Qty), bq: num(r.BuyQty), bu: oUncell_(r.BuyUnit), loc: String(r.LocID), sup: String(r.SupID || ''), bill: String(r.BillID || ''), ref: oUncell_(r.Ref), st: String(r.Status) }; if (M) { o.amt = blank(r.Amount) ? null : num(r.Amount); o.uc = blank(r.UnitCost) ? null : num(r.UnitCost); } return o; }),
-    prod: last('Productions', 'ProdID', function (r) { var o = { no: String(r.ProdID), d: dd(r.ProdDate), loc: String(r.LocID), st: String(r.Status), notes: oUncell_(r.Notes), lines: pl[String(r.ProdID)] || [] }; if (M) o.cost = num(r.InCost); return o; }),
+    grn: last('StockIns', 'GRNNo', function (r) { var o = { fk: oUncell_(r.ForKind), fj: oUncell_(r.ForJob), fq: oUncell_(r.ForQuote), no: String(r.GRNNo), d: dd(r.InDate), code: String(r.ItemCode), q: num(r.Qty), bq: num(r.BuyQty), bu: oUncell_(r.BuyUnit), loc: String(r.LocID), sup: String(r.SupID || ''), bill: String(r.BillID || ''), ref: oUncell_(r.Ref), st: String(r.Status) }; if (M) { o.amt = blank(r.Amount) ? null : num(r.Amount); o.uc = blank(r.UnitCost) ? null : num(r.UnitCost); } return o; }),
+    prod: last('Productions', 'ProdID', function (r) { var o = { no: String(r.ProdID), d: dd(r.ProdDate), loc: String(r.LocID), st: String(r.Status), notes: oUncell_(r.Notes), lines: pl[String(r.ProdID)] || [], fk: oUncell_(r.ForKind), fj: oUncell_(r.ForJob), fq: oUncell_(r.ForQuote), asset: oUncell_(r.AssetID) }; if (M) o.cost = num(r.InCost); return o; }),
     conv: last('Conversions', 'ConvID', function (r) { var cl = db.rows('ConvLines').filter(function (l) { return String(l.ConvID) === String(r.ConvID); }).map(function (l) { return { code: String(l.ToItem), q: num(l.Qty), kind: String(l.Kind || 'Output') }; });
       var o = { no: String(r.ConvID), d: dd(r.ConvDate), code: String(r.FromItem), q: num(r.FromQty), dmg: String(r.DamageID || ''), st: String(r.Status), lines: cl }; if (M && !blank(r.WriteOff)) o.wo = num(r.WriteOff); return o; }),
     ss: last('ScrapSales', 'SSID', function (r) { var o = { no: String(r.SSID), d: dd(r.SaleDate), code: String(r.ItemCode), q: num(r.Qty), buyer: oUncell_(r.Buyer), method: String(r.Method || ''), ref: oUncell_(r.Ref), st: String(r.Status) }; if (M) { o.rate = num(r.Rate); o.amt = num(r.Amount); } return o; })
   };
-  return { can: oStCan_(a), head: oStHead_(a), sale: oB8SaleCan_(a), sx: oB8SaleX_(a), money: M, today: oDayOf_(env.now()), units: uiList_(db, 'Unit'), items: it, locs: yl, sups: so, bills: bills, dmg: dmg, rec: rec, methods: OB8_METHODS_.slice() };
+  var F = oB20Pick_(db), o8 = { can: oStCan_(a), head: oStHead_(a), sale: oB8SaleCan_(a), sx: oB8SaleX_(a), money: M, today: oDayOf_(env.now()), units: uiList_(db, 'Unit'), items: it, locs: yl, sups: so, bills: bills, dmg: dmg, rec: rec, methods: OB8_METHODS_.slice(), jobs: F.jobs, qts: F.qts };
+  if (M) o8.srate = oB20ScrapRate_(db); return o8;
 }
 // x = { nonce, date, item, qty, unit, loc, cost (Tk per bought unit; money logins), sup, bill, ref, notes }
 function officeStockIn(token, x) {
@@ -2537,9 +2539,10 @@ function officeStockIn(token, x) {
     var sup = '', bill = '';
     if (typeof x.sup === 'string' && x.sup) { var s = db.hasTab('Suppliers') ? find(db.rows('Suppliers'), 'SupID', x.sup) : null; if (!s) oFail_('BADINPUT|supplier'); sup = String(s.SupID); }
     if (typeof x.bill === 'string' && x.bill) { var b = db.hasTab('Bills') ? find(db.rows('Bills'), 'BillID', x.bill) : null; if (!b || String(b.Status) === 'Cancelled' || (sup && String(b.SupID) !== sup)) oFail_('BADINPUT|bill'); bill = String(b.BillID); if (!sup) sup = String(b.SupID || ''); }
+    var tg = oB20Tag_(db, x, OB20_GFOR_); oB20Col_(db, 'StockIns', OB20_COLS_.StockIns); // B20: what it is for (required)
     oQeRate_(env, L);
     var no = nextId(db, 'GRN', d), amt = cost === '' ? '' : r2(cost * bq), uc = cost === '' ? '' : Math.round(amt / q * 10000) / 10000;
-    var row = { GRNNo: no, InDate: d, ItemCode: String(it.ItemCode), Qty: q, BuyQty: bq, BuyUnit: u, LocID: x.loc, UnitCost: uc, Amount: amt, SupID: sup, BillID: bill, Ref: oCell_(oQeTxt_(x.ref, 40, 'ref')), Status: 'Draft', Notes: oCell_(oQeTxt_(x.notes, 300, 'note')), MadeBy: oCell_(L.name || L.email), Nonce: x.nonce, CancelReason: '' };
+    var row = { ForKind: tg.ForKind, ForJob: tg.ForJob, ForQuote: tg.ForQuote, GRNNo: no, InDate: d, ItemCode: String(it.ItemCode), Qty: q, BuyQty: bq, BuyUnit: u, LocID: x.loc, UnitCost: uc, Amount: amt, SupID: sup, BillID: bill, Ref: oCell_(oQeTxt_(x.ref, 40, 'ref')), Status: 'Draft', Notes: oCell_(oQeTxt_(x.notes, 300, 'note')), MadeBy: oCell_(L.name || L.email), Nonce: x.nonce, CancelReason: '' };
     db.insert('StockIns', row);
     oB8Moves_(db, no, 'GRN', d, [[row.ItemCode, q, LOC.SUPPLIER, x.loc]]);
     db.update('StockIns', must(db, 'StockIns', 'GRNNo', no), { Status: 'Posted' });
@@ -2564,6 +2567,8 @@ function officeProdSave(token, x) {
     var sc = null; if (x.scrap && x.scrap.qty != null && x.scrap.qty !== '') { var si = oB8Item_(db, x.scrap.item, 'scrap item'); if (!oB8Scrap_(si)) oFail_('BADINPUT|scrap item'); sc = { c: String(si.ItemCode), q: oB8Q_(x.scrap.qty, 'scrap kg') }; }
     var Q = oStQty_(db), short = ins.filter(function (a) { return ((Q[a.c] || {})[x.loc] || 0) < a.q - 1e-9; }).map(function (a) { return a.c + ' ' + r2((Q[a.c] || {})[x.loc] || 0); });
     if (short.length) oFail_('SHORT|' + short.join(', '));
+    var tg = oB20Tag_(db, x, OB20_FOR_), srt = !sc ? '' : x.scrapRate != null && x.scrapRate !== '' && oCanSeeMoney_(oAcc_(L)) ? oQeNum_(x.scrapRate, 0, 1e6, 2, 'scrap rate') : oB20ScrapRate_(db); // B20
+    oB20Col_(db, 'Productions', OB20_COLS_.Productions);
     oQeRate_(env, L);
     var cc = {}, inCost = r2(ins.reduce(function (s, a) { return s + a.q * oB8Cost_(db, a.c, cc); }, 0));
     var byW = outs.every(function (o) { return oB8Wt_(o.it) > 0; }), base = outs.reduce(function (s, o) { return s + o.q * (byW ? oB8Wt_(o.it) : 1); }, 0);
@@ -2571,7 +2576,7 @@ function officeProdSave(token, x) {
     ins.forEach(function (a) { var u = oB8Cost_(db, a.c, cc); pr.push({ ProdLineID: ids[k++], ProdID: no, Dir: 'In', ItemCode: a.c, Qty: a.q, UnitCost: u, Cost: r2(a.q * u) }); });
     outs.forEach(function (o) { var share = base > 0 ? inCost * o.q * (byW ? oB8Wt_(o.it) : 1) / base : 0; pr.push({ ProdLineID: ids[k++], ProdID: no, Dir: 'Out', ItemCode: o.c, Qty: o.q, UnitCost: o.q ? Math.round(share / o.q * 10000) / 10000 : 0, Cost: r2(share) }); });
     if (sc) pr.push({ ProdLineID: ids[k++], ProdID: no, Dir: 'Scrap', ItemCode: sc.c, Qty: sc.q, UnitCost: '', Cost: '' });
-    db.insert('Productions', { ProdID: no, ProdDate: d, LocID: x.loc, Status: 'Draft', InCost: inCost, ScrapKg: sc ? sc.q : '', Notes: oCell_(oQeTxt_(x.notes, 300, 'note')), MadeBy: oCell_(L.name || L.email), Nonce: x.nonce, CancelReason: '' });
+    db.insert('Productions', { ForKind: tg.ForKind, ForJob: tg.ForJob, ForQuote: tg.ForQuote, ScrapRate: srt, AssetID: '', ProdID: no, ProdDate: d, LocID: x.loc, Status: 'Draft', InCost: inCost, ScrapKg: sc ? sc.q : '', Notes: oCell_(oQeTxt_(x.notes, 300, 'note')), MadeBy: oCell_(L.name || L.email), Nonce: x.nonce, CancelReason: '' });
     db.insert('ProdLines', pr);
     oB8Moves_(db, no, 'Production', d, oB8ProdMv_(db, no, x.loc));
     db.update('Productions', must(db, 'Productions', 'ProdID', no), { Status: 'Posted' });
@@ -2589,6 +2594,7 @@ function officeProdCancel(token, id, reason) {
   return oB8W_(token, oStHead_, function (env, db, L) {
     var p = typeof id === 'string' && db.hasTab('Productions') ? find(db.rows('Productions'), 'ProdID', id) : null; if (!p) oFail_('NOTFOUND');
     if (String(p.Status) !== 'Posted') oFail_('STATE|' + String(p.Status)); var why = oB8Reason_(reason);
+    var fa = oB20Fa_(db, id); if (fa) oFail_('FAPROD|' + String(fa.AssetID)); // B20: made into a fixed asset — cancel the asset first
     oQeRate_(env, L); oB8Back_(db, id, 'Production', p.ProdDate, why);
     db.update('Productions', p, { Status: 'Cancelled', CancelReason: oCell_(why) });
     var w = oCtLog_(db, 'Production cancelled', id, why); return w ? { no: id, warn: w } : { no: id };
@@ -5237,21 +5243,23 @@ function oB11Vch_(db) { // job -> {supId: [challan nos]} (posted vendor-rental d
 }
 function oB11Pl_(db, only, vf) { // -> {jobNo: {inv, dn, cn, inc, bills, vrent, exp, cost, pl, pct, pend, D (details)}}  (B18: vf = that kind only)
   var TG = vf ? oB18Tags_(db) : null, X = oChCtx_(db), SU = oArSubs_(db), NET = oArNet_(db), V = oB11Vch_(db), P = oAcPaid_(db), out = oStMap_(), seen = oStMap_();
-  var J = function (n) { if (!n || (only && n !== only) || !X.jobs[n]) return null; return out[n] = out[n] || { inv: 0, dn: 0, cn: 0, bills: 0, vrent: 0, exp: 0, sups: oStMap_(), D: { invs: [], notes: [], bills: [], exps: [] } }; };
+  var P20 = oB20Prods_(db), BX = oB20BillX_(db, P20); // B20: raw-material / production bills are carried in stock / production cost (cost of goods), not job bills
+  var J = function (n) { if (!n || (only && n !== only) || !X.jobs[n]) return null; return out[n] = out[n] || { inv: 0, dn: 0, cn: 0, bills: 0, vrent: 0, exp: 0, cogs: 0, sups: oStMap_(), D: { invs: [], notes: [], bills: [], exps: [], cogs: [] } }; };
   db.rows('Invoices').forEach(function (i) { var n = String(i.InvNo); if (!OAR_INV_.test(n) || seen[n]) return; seen[n] = 1; var o = J(oUncell_(i.JobNo)); if (!o || (TG && TG['INV|' + n] !== vf)) return; var v = oArInvOut_(db, i, SU, NET, X); if (v.st === 'Cancelled') return;
     var ex = r2(v.tot - v.vat); o.inv = r2(o.inv + ex); o.D.invs.push({ no: n, kind: v.kind, d: v.d, ex: ex, vat: v.vat, tot: v.tot, bal: v.bal, st: v.st }); });
   oB11Notes_(db).forEach(function (n) { var k = String(n.Kind) + '|' + n.NoteNo; if (seen[k] || String(n.Status) === 'Cancelled') return; seen[k] = 1; var o = J(oUncell_(n.JobNo)); if (!o || (TG && TG[k] !== vf)) return; var a = oB11NoteEx_(n), dn = String(n.Kind) === 'DN';
     if (dn) o.dn = r2(o.dn + a); else o.cn = r2(o.cn + a); o.D.notes.push({ no: String(n.NoteNo), kind: dn ? 'Debit note' : 'Credit note', d: oDay_(n.NoteDate), ex: a, reason: oUncell_(n.Reason), st: String(n.Status || '') }); });
   db.rows('Bills').forEach(function (b) { var id = String(b.BillID); if (blank(b.BillID) || seen['B|' + id] || String(b.Status) === 'Cancelled') return; seen['B|' + id] = 1; var jn = oUncell_(b.JobNo), o = J(jn); if (!o || (vf && oB18T_(num(b.VAT) > 0.005 ? 1 : 0) !== vf)) return;
-    var a = r2(num(b.Amount)), s = String(b.SupID || ''), vr = !!(V[jn] && V[jn][s]); o.bills = r2(o.bills + a); if (vr) o.vrent = r2(o.vrent + a); o.sups[s] = 1;
-    var x = oAcBillOut_(b, P); o.D.bills.push({ id: id, sup: s, supName: oUncell_((X.sups[s] || {}).Name || s), inv: x.inv, d: x.d, ex: a, vat: x.vat, bal: x.bal, st: x.st, vrent: vr }); });
-  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { var id = String(e.ExpID); if (blank(e.ExpID) || seen['E|' + id] || /^(Draft|Cancelled)$/.test(String(e.Status || '').trim())) return; seen['E|' + id] = 1; var o = J(oUncell_(e.JobNo)); if (!o || (vf && oB18T_(num(e.VAT) > 0.005 ? 1 : 0) !== vf)) return; // B17: a recurring draft / cancelled expense is not a cost
+    var x20 = BX[id], a = r2(num(b.Amount) - (x20 ? x20.amt : 0)), s = String(b.SupID || ''), vr = !!(V[jn] && V[jn][s]); o.bills = r2(o.bills + a); if (vr) o.vrent = r2(o.vrent + a); o.sups[s] = 1;
+    var x = oAcBillOut_(b, P), bo = { id: id, sup: s, supName: oUncell_((X.sups[s] || {}).Name || s), inv: x.inv, d: x.d, ex: a, vat: x.vat, bal: x.bal, st: x.st, vrent: vr }; if (x20) { bo.stk = x20.amt; bo.stkWhy = x20.why; } o.D.bills.push(bo); });
+  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { var id = String(e.ExpID); if (blank(e.ExpID) || seen['E|' + id] || /^(Draft|Cancelled)$/.test(String(e.Status || '').trim())) return; seen['E|' + id] = 1; if (!blank(e.ProdID) && P20[String(e.ProdID)]) return; var o = J(oUncell_(e.JobNo)); if (!o || (vf && oB18T_(num(e.VAT) > 0.005 ? 1 : 0) !== vf)) return; // B17: a recurring draft / cancelled expense is not a cost; B20: one on a production order is in its cost
     var a = r2(num(e.Amount)); o.exp = r2(o.exp + a); o.D.exps.push({ id: id, d: oDay_(e.ExpDate), cat: oUncell_(e.Category), payee: oUncell_(e.Payee), notes: oUncell_(e.Notes), amt: a }); });
   Object.keys(V).forEach(function (jn) { J(jn); }); // a job with only vendor-rental challans still shows (vendor rent not billed yet)
-  Object.keys(out).forEach(function (jn) { var o = out[jn]; o.inc = r2(o.inv + o.dn - o.cn); o.cost = r2(o.bills + o.exp); o.pl = r2(o.inc - o.cost); o.pct = o.inc > 0.005 ? Math.round(o.pl / o.inc * 1000) / 10 : null;
+  if (!vf) { var CG = oB20Cogs_(db, P20, { __p20: P20 }); Object.keys(CG).forEach(function (jn) { var o = J(jn); if (o) { o.cogs = CG[jn].amt; o.D.cogs = CG[jn].lines; } }); } // B20: cost of goods (not a VAT document: left out of the VAT / no-VAT views)
+  Object.keys(out).forEach(function (jn) { var o = out[jn]; o.inc = r2(o.inv + o.dn - o.cn); o.cost = r2(o.bills + o.exp + o.cogs); o.pl = r2(o.inc - o.cost); o.pct = o.inc > 0.005 ? Math.round(o.pl / o.inc * 1000) / 10 : null;
     o.pend = Object.keys(V[jn] || {}).filter(function (s) { return !o.sups[s]; }).sort().map(function (s) { return { sup: s, name: oUncell_((X.sups[s] || {}).Name || s), ch: V[jn][s].map(function (c) { return c.no; }) }; });
     o.vch = Object.keys(V[jn] || {}).sort().map(function (s) { return { sup: s, name: oUncell_((X.sups[s] || {}).Name || s), ch: V[jn][s] }; }); delete o.sups; });
-  return { X: X, pl: out };
+  return { X: X, pl: out, P20: P20, BX: BX };
 }
 function oB11JobHead_(X, n) { var j = X.jobs[n]; return { no: n, cust: String(j.CustID || ''), name: X.cust(j), type: String(j.JobType || ''), st: String(j.Status || ''), quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), order: oUncell_(j.ClientWONo) }; }
 function officeRecvList(token, vf) {
@@ -5259,8 +5267,8 @@ function officeRecvList(token, vf) {
   var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY'); vf = oB18Vf_(vf);
   var day = oDayOf_(env.now()), R = oB11Recv_(db, day, vf), Q = oB11Pl_(db, null, vf), tot = { inc: 0, cost: 0, pl: 0, vrent: 0, pend: 0 };
   var jobs = Object.keys(Q.X.jobs).filter(function (n) { return String(Q.X.jobs[n].Status) !== 'Cancelled' || Q.pl[n]; }).sort().reverse().map(function (n) {
-    var h = oB11JobHead_(Q.X, n), o = Q.pl[n] || { inv: 0, dn: 0, cn: 0, inc: 0, bills: 0, vrent: 0, exp: 0, cost: 0, pl: 0, pct: null, pend: [] };
-    ['inv', 'dn', 'cn', 'inc', 'bills', 'vrent', 'exp', 'cost', 'pl', 'pct'].forEach(function (k) { h[k] = o[k]; }); h.pend = (o.pend || []).map(function (p) { return p.name; });
+    var h = oB11JobHead_(Q.X, n), o = Q.pl[n] || { inv: 0, dn: 0, cn: 0, inc: 0, bills: 0, vrent: 0, exp: 0, cogs: 0, cost: 0, pl: 0, pct: null, pend: [] };
+    ['inv', 'dn', 'cn', 'inc', 'bills', 'vrent', 'exp', 'cogs', 'cost', 'pl', 'pct'].forEach(function (k) { h[k] = o[k]; }); h.pend = (o.pend || []).map(function (p) { return p.name; });
     tot.inc = r2(tot.inc + h.inc); tot.cost = r2(tot.cost + h.cost); tot.pl = r2(tot.pl + h.pl); tot.vrent = r2(tot.vrent + h.vrent); if (h.pend.length) tot.pend++; return h; });
   R.custs.forEach(function (c) { c.docs = c.docs.slice(0, 200); });
   return { today: day, vf: vf, custs: R.custs, tot: R.tot, jobs: jobs, jtot: tot };
@@ -5270,10 +5278,10 @@ function officeJobPl(token, job, vf) {
   var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY');
   if (typeof job !== 'string' || !job || job.length > 40) oFail_('BADINPUT|job'); vf = oB18Vf_(vf);
   var Q = oB11Pl_(db, job, vf); if (!Q.X.jobs[job]) oFail_('NOTFOUND');
-  var h = oB11JobHead_(Q.X, job), o = Q.pl[job] || { inv: 0, dn: 0, cn: 0, inc: 0, bills: 0, vrent: 0, exp: 0, cost: 0, pl: 0, pct: null, pend: [], vch: [], D: { invs: [], notes: [], bills: [], exps: [] } };
-  ['inv', 'dn', 'cn', 'inc', 'bills', 'vrent', 'exp', 'cost', 'pl', 'pct'].forEach(function (k) { h[k] = o[k]; });
+  var h = oB11JobHead_(Q.X, job), o = Q.pl[job] || { inv: 0, dn: 0, cn: 0, inc: 0, bills: 0, vrent: 0, exp: 0, cogs: 0, cost: 0, pl: 0, pct: null, pend: [], vch: [], D: { invs: [], notes: [], bills: [], exps: [], cogs: [] } };
+  ['inv', 'dn', 'cn', 'inc', 'bills', 'vrent', 'exp', 'cogs', 'cost', 'pl', 'pct'].forEach(function (k) { h[k] = o[k]; });
   var by = function (k) { return function (x, y) { return x[k] < y[k] ? -1 : x[k] > y[k] ? 1 : 0; }; };
-  return { today: oDayOf_(env.now()), job: h, invs: o.D.invs.sort(by('d')), notes: o.D.notes.sort(by('d')), bills: o.D.bills.sort(by('d')), exps: o.D.exps.sort(by('d')), vch: o.vch || [], pend: o.pend || [] };
+  return { today: oDayOf_(env.now()), job: h, invs: o.D.invs.sort(by('d')), notes: o.D.notes.sort(by('d')), bills: o.D.bills.sort(by('d')), exps: o.D.exps.sort(by('d')), cogs: o.D.cogs || [], vch: o.vch || [], pend: o.pend || [] };
 }
 function oB11N_(x) { return tk(Math.round(num(x)), 0); }
 function specRecv_(db) {
@@ -6194,22 +6202,23 @@ function officeFaUndispose(token, id, ev, why) {
 }
 function oB19Pl_(db, to) { // 12 months ending `to` -> {rows, jobs (month `to`), cap}
   var mons = []; for (var i = 11; i >= 0; i--) mons.push(oB17MonAdd_(to, -i));
-  var M = oStMap_(), Z = function (m) { return M[m] = M[m] || { mon: m, inc: 0, jobc: 0, off: 0, dep: 0, gain: 0, cap: 0 }; }, ad = function (m, k, v) { if (mons.indexOf(m) >= 0) { var o = Z(m); o[k] = r2(o[k] + v); } };
+  var M = oStMap_(), Z = function (m) { return M[m] = M[m] || { mon: m, inc: 0, jobc: 0, cogs: 0, off: 0, dep: 0, gain: 0, cap: 0, stk: 0 }; }, ad = function (m, k, v) { if (mons.indexOf(m) >= 0) { var o = Z(m); o[k] = r2(o[k] + v); } };
   mons.forEach(Z);
   var CB = oB19Cap_(db), P = oB11Pl_(db), J = oStMap_(), seen = oStMap_();
   Object.keys(P.pl).forEach(function (jn) { var D = P.pl[jn].D, jm = J[jn] = { no: jn, cust: P.X.jobs[jn] ? P.X.cust(P.X.jobs[jn]) : '', inc: 0, cost: 0 }, inTo = function (d) { return oB19Mon_(d) === to; };
     D.invs.forEach(function (x) { ad(oB19Mon_(x.d), 'inc', x.ex); if (inTo(x.d)) jm.inc = r2(jm.inc + x.ex); });
     D.notes.forEach(function (x) { var v = x.kind === 'Credit note' ? -x.ex : x.ex; ad(oB19Mon_(x.d), 'inc', v); if (inTo(x.d)) jm.inc = r2(jm.inc + v); });
-    D.bills.forEach(function (x) { seen[x.id] = 1; if (CB[x.id]) return; ad(oB19Mon_(x.d), 'jobc', x.ex); if (inTo(x.d)) jm.cost = r2(jm.cost + x.ex); });
-    D.exps.forEach(function (x) { ad(oB19Mon_(x.d), 'jobc', x.amt); if (inTo(x.d)) jm.cost = r2(jm.cost + x.amt); }); });
+    D.bills.forEach(function (x) { seen[x.id] = 1; if (CB[x.id]) return; ad(oB19Mon_(x.d), 'jobc', x.ex); if (x.stk) ad(oB19Mon_(x.d), 'stk', x.stk); if (inTo(x.d)) jm.cost = r2(jm.cost + x.ex); });
+    D.exps.forEach(function (x) { ad(oB19Mon_(x.d), 'jobc', x.amt); if (inTo(x.d)) jm.cost = r2(jm.cost + x.amt); });
+    (D.cogs || []).forEach(function (x) { ad(oB19Mon_(x.d), 'cogs', x.amt); if (inTo(x.d)) jm.cost = r2(jm.cost + x.amt); }); }); // B20: cost of goods by the challan month
   var cap = [];
   db.rows('Bills').forEach(function (b) { var id = String(b.BillID); if (blank(b.BillID) || String(b.Status) === 'Cancelled') return; var d = oDay_(b.BillDate), a = r2(num(b.Amount));
     if (CB[id]) { ad(oB19Mon_(d), 'cap', a); if (oB19Mon_(d) === to) cap.push({ id: id, d: d, sup: oUncell_((P.X.sups[String(b.SupID)] || {}).Name || b.SupID), ex: a }); return; }
-    if (seen[id] || !blank(b.JobNo) && P.X.jobs[oUncell_(b.JobNo)]) return; ad(oB19Mon_(d), 'off', a); });
-  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { if (blank(e.ExpID) || oB17St_(e) !== 'Confirmed' || !blank(e.JobNo) && P.X.jobs[oUncell_(e.JobNo)]) return; ad(oB19Mon_(oDay_(e.ExpDate)), 'off', r2(num(e.Amount))); });
+    if (seen[id] || !blank(b.JobNo) && P.X.jobs[oUncell_(b.JobNo)]) return; var x20 = P.BX[id]; if (x20) { ad(oB19Mon_(d), 'stk', x20.amt); a = r2(a - x20.amt); } ad(oB19Mon_(d), 'off', a); }); // B20: the stock part is not a cost
+  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { if (blank(e.ExpID) || oB17St_(e) !== 'Confirmed' || !blank(e.JobNo) && P.X.jobs[oUncell_(e.JobNo)] || !blank(e.ProdID) && P.P20[String(e.ProdID)]) return; ad(oB19Mon_(oDay_(e.ExpDate)), 'off', r2(num(e.Amount))); });
   var R = oB19Runs_(db); Object.keys(R.P).forEach(function (k) { ad(oUncell_(R.P[k].Month), 'dep', r2(num(R.P[k].Total))); });
   oB19Rows_(db, 'Assets').forEach(function (a) { if (oB19St_(a) === 'Disposed') ad(oB19Mon_(oDay_(a.DispDate)), 'gain', r2(num(a.DispGain))); });
-  var rows = mons.map(function (m) { var o = M[m]; o.gross = r2(o.inc - o.jobc); o.net = r2(o.gross - o.off - o.dep + o.gain); return o; });
+  var rows = mons.map(function (m) { var o = M[m]; o.gross = r2(o.inc - o.jobc - o.cogs); o.net = r2(o.gross - o.off - o.dep + o.gain); return o; });
   var jobs = Object.keys(J).map(function (k) { var j = J[k]; j.pl = r2(j.inc - j.cost); return j; }).filter(function (j) { return Math.abs(j.inc) > 0.004 || Math.abs(j.cost) > 0.004; }).sort(function (x, y) { return x.no < y.no ? -1 : 1; });
   return { rows: rows, jobs: jobs, cap: cap };
 }
@@ -6248,6 +6257,226 @@ function officeFaPdf(token) {
   return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
 }
 OFFICE_WEB_API_.push('officeFaList', 'officeFaGet', 'officeFaSave', 'officeFaCancel', 'officeFaRun', 'officeFaUndo', 'officeFaDispose', 'officeFaUndispose', 'officeFaPl', 'officeFaPdf');
+
+// ----------------------------------------------------------------- Batch 20 (30 Nov): production traced end to end
+// Every production order says what it is for (required): Job (a job, or a quote that has no job yet — it follows the quote to its job) or own stock
+// (Sale stock / Rental fleet). Raw material receipts (GRN) carry Job / Own stock the same way; POs and supplier bills for raw material can be tagged
+// from the trace screen (Untraced). Columns (made on first use): Productions ForKind / ForJob / ForQuote / ScrapRate / AssetID, StockIns ForKind / ForJob /
+// ForQuote, POs ForKind, Bills ForKind / ProdID, Expenses ProdID, Assets ProdID.
+// Cost of a production order (posted) = raw material used (its InCost, fixed at posting from GRN / earlier production / PO costs) + direct costs linked to
+//   it (expenses Confirmed, supplier bills not cancelled: labour, power, gas, consumables, cutting / painting sub-contract) − scrap kg × scrap rate (typed
+//   at posting, else the average rate of posted scrap sales, kept on the row) → unit cost per made item by weight (all weighed) else by qty, as B8.
+// Made for a job: the units go to that job's Sale challans first (cost of goods at the production's unit cost); made for stock: the unit cost goes into
+//   the item's stock cost (oB8Cost_), and a sale from stock on any job's Sale challan = cost of goods at that stock cost. Cost of goods = per job, by the
+//   challan month: Sale / sale-job delivery moves to LOC-SOLD net of their cancellations.
+// Not counted twice: a bill linked from a posted GRN, a bill / expense linked to a posted production, and the raw-material share of a PO bill
+//   (RM lines / all lines) are carried in stock / production cost → left out of job bills (B11) and office costs (B19, shown as "stock bought").
+// Rental fleet made: one button "Add to fixed assets (SCF)" → a B19 asset at the production cost (once; the production can't be cancelled or re-costed
+//   while that asset stands). Overheads stay in the company P/L (B19), not spread onto items.
+// Trace (AC / PS / YW / PR 1+ and Directors see; amounts only to money logins): officeTrList, officeTrJob (job → quote → contract → RFQ / PO → GRN →
+//   production → challans → invoices → receipts, with cost and profit), officeTrProd (made items ← raw material ← GRN / PO ← supplier / bill, direct
+//   costs, scrap, where the units went). Fixes: officeTrTag (YW / AC / PR 2+, Director), officeTrLink (AC 2+, Director), officeTrAsset (B19 rights).
+var OB20_FOR_ = ['Job', 'Sale stock', 'Rental fleet'], OB20_GFOR_ = ['Job', 'Own stock'];
+var OB20_COLS_ = { Productions: ['ForKind', 'ForJob', 'ForQuote', 'ScrapRate', 'AssetID'], StockIns: ['ForKind', 'ForJob', 'ForQuote'], POs: ['ForKind'], Bills: ['ForKind', 'ProdID'], Expenses: ['ProdID'], Assets: ['ProdID'] };
+function oB20Col_(db, t, cs) { if (!db.hasTab(t)) return; (Array.isArray(cs) ? cs : [cs]).forEach(function (c) { if (db.headers(t).indexOf(c) >= 0) return;
+  if (db.ensureColumn(t, c) && db.ss) { var s = db.sheet(t), j = db.headers(t).indexOf(c) + 1; s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).clearDataValidations(); } }); }
+function oB20See_(a) { return oIsDir_(a) || ['AC', 'PS', 'YW', 'PR'].some(function (d) { return (a[d] || 0) >= 1; }); }
+function oB20Fix_(a) { return oIsDir_(a) || ['AC', 'YW', 'PR'].some(function (d) { return (a[d] || 0) >= 2; }); }
+function oB20Lnk_(a) { return oIsDir_(a) || (a.AC || 0) >= 2; }
+function oB20Tag_(db, x, kinds) { // x = {for, job | quote} -> {ForKind, ForJob, ForQuote}; required
+  var k = typeof x.for === 'string' && kinds.indexOf(x.for) >= 0 ? x.for : oFail_('BADINPUT|for'), J = db.rows('Jobs'), jn = '', qn = '';
+  if (k !== 'Job') return { ForKind: k, ForJob: '', ForQuote: '' };
+  if (typeof x.job === 'string' && x.job) { var j = x.job.length <= 40 ? find(J, 'JobNo', x.job) : null; if (!j || /^(Cancelled|Closed)$/.test(String(j.Status))) oFail_('BADINPUT|job'); jn = String(j.JobNo); }
+  else if (typeof x.quote === 'string' && x.quote) { var q = x.quote.length <= 40 && db.hasTab('Quotes') ? find(db.rows('Quotes'), 'QuoteNo', x.quote) : null; if (!q || String(q.Status) === 'Cancelled') oFail_('BADINPUT|quote'); qn = String(q.QuoteNo);
+    var jq = J.filter(function (r) { return String(r.QuoteNo) === qn && String(r.Status) !== 'Cancelled'; })[0]; if (jq) { if (String(jq.Status) === 'Closed') oFail_('BADINPUT|job'); jn = String(jq.JobNo); } }
+  else oFail_('BADINPUT|job');
+  return { ForKind: 'Job', ForJob: jn, ForQuote: qn };
+}
+function oB20QJ_(db) { var m = oStMap_(); db.rows('Jobs').forEach(function (j) { if (!blank(j.QuoteNo) && !blank(j.JobNo) && String(j.Status) !== 'Cancelled' && !m[String(j.QuoteNo)]) m[String(j.QuoteNo)] = String(j.JobNo); }); return m; }
+function oB20EJ_(r, QJ) { return !blank(r.ForJob) ? oUncell_(r.ForJob) : !blank(r.ForQuote) ? QJ[String(r.ForQuote)] || '' : ''; } // the job a tagged row is for
+function oB20Pick_(db) { // the For pickers: open jobs + quotes without a job
+  var X = oChCtx_(db), QJ = oB20QJ_(db), jobs = [], qts = [];
+  Object.keys(X.jobs).sort().reverse().forEach(function (n) { var j = X.jobs[n]; if (!/^(Cancelled|Closed)$/.test(String(j.Status))) jobs.push({ no: n, cust: X.cust(j), st: String(j.Status || '') }); });
+  Object.keys(X.quotes).sort().reverse().forEach(function (n) { var q = X.quotes[n]; if (QJ[n] || /^(Cancelled|Lost|Expired)$/.test(String(q.Status))) return; qts.push({ no: n, cust: oUncell_((X.cus[String(q.CustID)] || {}).Name || q.CustID || '') }); });
+  return { jobs: jobs.slice(0, 300), qts: qts.slice(0, 300) };
+}
+function oB20ScrapRate_(db) { var q = 0, a = 0; if (db.hasTab('ScrapSales')) db.rows('ScrapSales').forEach(function (s) { if (String(s.Status) === 'Posted' && num(s.Qty) > 0) { q += num(s.Qty); a += num(s.Amount); } }); return q > 0 ? Math.round(a / q * 100) / 100 : 0; }
+function oB20Fa_(db, id) { return db.hasTab('Assets') ? db.rows('Assets').filter(function (a) { return String(a.ProdID || '') === id && oB19St_(a) !== 'Cancelled'; })[0] || null : null; } // the asset made from a production
+function oB20Prods_(db) { // posted productions: ProdID -> {id, d, loc, kind, job, quote, mat, dir [], dsum, kg, rate, sval, tot, ins [], outs [{code, q, uc, cost}], scrap}
+  var out = oStMap_(); if (!db.hasTab('Productions')) return out;
+  var QJ = oB20QJ_(db), IT = oStMap_();
+  db.rows('Productions').forEach(function (p) { var id = String(p.ProdID); if (blank(p.ProdID) || out[id] || String(p.Status) !== 'Posted') return;
+    out[id] = { id: id, d: oDay_(p.ProdDate), loc: String(p.LocID || ''), kind: oUncell_(p.ForKind), job: oB20EJ_(p, QJ), quote: oUncell_(p.ForQuote), mat: r2(num(p.InCost)), dir: [], dsum: 0, kg: num(p.ScrapKg) || 0, rate: num(p.ScrapRate) || 0, ins: [], outs: [], scrap: null }; });
+  if (!Object.keys(out).length) return out;
+  db.rows('Items').forEach(function (i) { if (!blank(i.ItemCode) && !IT[String(i.ItemCode)]) IT[String(i.ItemCode)] = i; });
+  db.rows('ProdLines').forEach(function (l) { var o = out[String(l.ProdID)]; if (!o) return; var d = String(l.Dir), c = String(l.ItemCode);
+    if (d === 'In') o.ins.push({ code: c, q: num(l.Qty), uc: num(l.UnitCost), cost: r2(num(l.Cost)) }); else if (d === 'Out') o.outs.push({ code: c, q: num(l.Qty), w: oB8Wt_(IT[c] || {}) }); else o.scrap = { code: c, q: num(l.Qty) }; });
+  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { var o = blank(e.ProdID) ? null : out[String(e.ProdID)]; if (!o || blank(e.ExpID) || oB17St_(e) !== 'Confirmed') return; var a = r2(num(e.Amount));
+    o.dir.push({ t: 'E', id: String(e.ExpID), d: oDay_(e.ExpDate), what: oUncell_(e.Category) + (blank(e.Payee) ? '' : ' · ' + oUncell_(e.Payee)), amt: a }); o.dsum = r2(o.dsum + a); });
+  if (db.hasTab('Bills')) db.rows('Bills').forEach(function (b) { var o = blank(b.ProdID) ? null : out[String(b.ProdID)]; if (!o || blank(b.BillID) || String(b.Status) === 'Cancelled') return; var a = r2(num(b.Amount));
+    o.dir.push({ t: 'B', id: String(b.BillID), d: oDay_(b.BillDate), what: oUncell_(b.SupID) + (blank(b.SupplierInvNo) ? '' : ' · ' + oUncell_(b.SupplierInvNo)), amt: a }); o.dsum = r2(o.dsum + a); });
+  Object.keys(out).forEach(function (id) { var o = out[id]; o.sval = r2(o.kg * o.rate); o.tot = r2(Math.max(0, o.mat + o.dsum - o.sval));
+    var byW = o.outs.length && o.outs.every(function (x) { return x.w > 0; }), base = o.outs.reduce(function (s, x) { return s + x.q * (byW ? x.w : 1); }, 0);
+    o.outs.forEach(function (x) { var c = base > 0 ? o.tot * x.q * (byW ? x.w : 1) / base : 0; x.cost = r2(c); x.uc = x.q ? Math.round(c / x.q * 10000) / 10000 : 0; delete x.w; }); });
+  return out;
+}
+function oB20Sold_(db) { // sales to jobs: [{job, ch, code, q, d}] net of cancellations (moves to / from LOC-SOLD with a job, challan moves only)
+  var net = oStMap_();
+  db.rows('StockMoves').forEach(function (v) { var jn = oUncell_(v.JobNo), t = String(v.ToLoc) === LOC.SOLD ? 1 : String(v.FromLoc) === LOC.SOLD ? -1 : 0; if (!jn || !t || !/^Challan/.test(String(v.RefType))) return;
+    var k = jn + '\u0001' + String(v.RefNo) + '\u0001' + String(v.ItemCode), o = net[k] = net[k] || { job: jn, ch: String(v.RefNo), code: String(v.ItemCode), q: 0, d: '' }, dd = oDay_(v.MoveDate);
+    o.q += t * num(v.Qty); if (t > 0 && (!o.d || dd < o.d)) o.d = dd; });
+  return Object.keys(net).map(function (k) { return net[k]; }).filter(function (o) { return o.q > 1e-9; }).sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.ch < b.ch ? -1 : a.ch > b.ch ? 1 : a.code < b.code ? -1 : 1; });
+}
+function oB20Cogs_(db, P20, cc) { // jobNo -> {amt, lines: [{ch, d, code, q, uc, amt, src: ProdID | 'Stock'}]}; P20 outs get .sold (units gone to their job)
+  var pool = oStMap_(), out = oStMap_();
+  Object.keys(P20).sort(function (a, b) { return P20[a].d < P20[b].d ? -1 : P20[a].d > P20[b].d ? 1 : a < b ? -1 : 1; }).forEach(function (id) { var o = P20[id];
+    o.outs.forEach(function (x) { x.sold = 0; if (o.kind === 'Job' && o.job) (pool[o.job + '|' + x.code] = pool[o.job + '|' + x.code] || []).push({ id: id, x: x, left: x.q }); }); });
+  oB20Sold_(db).forEach(function (s) { var pl = pool[s.job + '|' + s.code] || [], left = s.q, o = out[s.job] = out[s.job] || { amt: 0, lines: [] };
+    var put = function (q, uc, src) { var a = r2(q * uc); o.lines.push({ ch: s.ch, d: s.d, code: s.code, q: Math.round(q * 1000) / 1000, uc: uc, amt: a, src: src }); o.amt = r2(o.amt + a); };
+    pl.forEach(function (p) { if (left <= 1e-9 || p.left <= 1e-9) return; var t = Math.min(left, p.left); p.left -= t; p.x.sold = Math.round((p.x.sold + t) * 1000) / 1000; left -= t; put(t, p.x.uc, p.id); });
+    if (left > 1e-9) put(left, oB8Cost_(db, s.code, cc), 'Stock'); });
+  return out;
+}
+function oB20PoRm_(db) { // PONo -> {rm, all} line values (Qty × Rate), RM = raw-material items
+  var R = oStMap_(); if (db.hasTab('POLines')) db.rows('POLines').forEach(function (l) { if (blank(l.PONo)) return; var p = String(l.PONo), o = R[p] = R[p] || { rm: 0, all: 0 }, a = num(l.Qty) * num(l.Rate); if (!isFinite(a)) return; o.all += a; if (/^RM-/.test(String(l.ItemCode))) o.rm += a; }); return R;
+}
+function oB20BillX_(db, P20) { // BillID -> {amt left out of the P/L (carried in stock / production cost), why, ref}
+  var m = oStMap_(), B = oStMap_(); if (!db.hasTab('Bills')) return m;
+  db.rows('Bills').forEach(function (b) { if (!blank(b.BillID) && !B[String(b.BillID)]) B[String(b.BillID)] = b; });
+  var put = function (id, why, ref, part) { var b = B[id]; if (!b || m[id] || String(b.Status) === 'Cancelled') return; var a = r2(num(b.Amount)); m[id] = { amt: part == null ? a : r2(a * part), why: why, ref: ref }; };
+  if (db.hasTab('StockIns')) db.rows('StockIns').forEach(function (g) { if (String(g.Status) === 'Posted' && !blank(g.BillID)) put(String(g.BillID), 'GRN', String(g.GRNNo)); });
+  Object.keys(B).forEach(function (id) { var b = B[id]; if (!blank(b.ProdID) && P20[String(b.ProdID)]) put(id, 'Production', String(b.ProdID)); });
+  var R = oB20PoRm_(db); Object.keys(B).forEach(function (id) { var b = B[id], o = blank(b.PONo) ? null : R[String(b.PONo)]; if (o && o.rm > 0.004 && o.all > 0.004) put(id, 'PO raw material', String(b.PONo), Math.min(1, o.rm / o.all)); });
+  return m;
+}
+function oB20Untr_(db, P20, BX) { // records without a job / stock link: [{t, id, d, what, why}]
+  var u = [], QJ = oB20QJ_(db), R = oB20PoRm_(db), J = oStMap_(), G = oStMap_(), PO = oStMap_();
+  db.rows('Jobs').forEach(function (j) { if (!blank(j.JobNo)) J[String(j.JobNo)] = j; });
+  var tagged = function (r) { var k = oUncell_(r.ForKind); return k === 'Job' ? !!oB20EJ_(r, QJ) || !blank(r.ForQuote) : !!k; };
+  if (db.hasTab('Productions')) db.rows('Productions').forEach(function (p) { var o = P20[String(p.ProdID)]; if (!o || tagged(p)) return;
+    u.push({ t: 'PRD', id: o.id, d: o.d, what: o.outs.map(function (x) { return x.q + ' × ' + x.code; }).join(', ').slice(0, 120), why: 'Production order without a job or stock tag' }); });
+  if (db.hasTab('StockIns')) db.rows('StockIns').forEach(function (g) { if (blank(g.GRNNo) || String(g.Status) !== 'Posted') return; G[String(g.GRNNo)] = g; if (tagged(g)) return;
+    u.push({ t: 'GRN', id: String(g.GRNNo), d: oDay_(g.InDate), what: num(g.Qty) + ' × ' + String(g.ItemCode) + (blank(g.SupID) ? '' : ' · ' + String(g.SupID)), why: 'Raw material received without a job or stock tag' }); });
+  if (db.hasTab('POs')) db.rows('POs').forEach(function (p) { if (blank(p.PONo) || PO[String(p.PONo)]) return; PO[String(p.PONo)] = p; var r = R[String(p.PONo)];
+    if (String(p.Status) === 'Cancelled' || !r || !(r.rm > 0.004) || !blank(p.JobNo) || !blank(p.ForKind)) return;
+    u.push({ t: 'PO', id: String(p.PONo), d: oDay_(p.PODate), what: String(p.SupID || ''), why: 'Raw-material PO without a job or stock tag' }); });
+  if (db.hasTab('Bills')) db.rows('Bills').forEach(function (b) { var id = String(b.BillID), x = BX[id]; if (!x || !blank(b.JobNo) || !blank(b.ForKind)) return;
+    var ok = x.why === 'GRN' ? G[x.ref] && tagged(G[x.ref]) : x.why === 'Production' ? !!(P20[x.ref] && P20[x.ref].kind) : PO[x.ref] && (!blank(PO[x.ref].JobNo) || !blank(PO[x.ref].ForKind)); if (ok) return;
+    u.push({ t: 'BILL', id: id, d: oDay_(b.BillDate), what: String(b.SupID || '') + (blank(b.SupplierInvNo) ? '' : ' · ' + oUncell_(b.SupplierInvNo)), why: 'Raw-material bill without a job or stock tag (' + x.why + ' ' + x.ref + ')' }); });
+  return u.sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : a.id < b.id ? -1 : 1; });
+}
+function oB20Ctx_(db) { var P20 = oB20Prods_(db), cc = { __p20: P20 }, CG = oB20Cogs_(db, P20, cc), BX = oB20BillX_(db, P20); return { P20: P20, CG: CG, BX: BX, cc: cc }; }
+function oB20R_(L) { var a = oAcc_(L); if (!oB20See_(a)) oFail_('NOACCESS'); var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY'); return { L: L, a: a, env: env, db: db, M: oCanSeeMoney_(a) }; }
+function oB20ProdOut_(o, M, X) { var r = { no: o.id, d: o.d, kind: o.kind, job: o.job, quote: o.quote, cust: o.job && X.jobs[o.job] ? X.cust(X.jobs[o.job]) : '', asset: '', outs: o.outs.map(function (x) { var y = { code: x.code, q: x.q, sold: x.sold || 0 }; if (M) { y.uc = x.uc; y.cost = x.cost; } return y; }) };
+  if (M) { r.mat = o.mat; r.dsum = o.dsum; r.sval = o.sval; r.tot = o.tot; } return r; }
+function officeTrList(token) {
+  var L = officeGate_(token, null), R = oB20R_(L), db = R.db, M = R.M, C = oB20Ctx_(db), X = oChCtx_(db), n = oStMap_();
+  Object.keys(C.P20).forEach(function (id) { var j = C.P20[id].job; if (j) (n[j] = n[j] || { p: 0, g: 0 }).p++; });
+  var QJ = oB20QJ_(db); if (db.hasTab('StockIns')) db.rows('StockIns').forEach(function (g) { var j = String(g.Status) === 'Posted' ? oB20EJ_(g, QJ) : ''; if (j) (n[j] = n[j] || { p: 0, g: 0 }).g++; });
+  var Q = M ? oB11Pl_(db).pl : null;
+  var jobs = Object.keys(X.jobs).filter(function (k) { return String(X.jobs[k].Status) !== 'Cancelled'; }).sort().reverse().map(function (k) { var j = X.jobs[k], o = { no: k, cust: X.cust(j), st: String(j.Status || ''), type: String(j.JobType || ''), quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), np: (n[k] || {}).p || 0, ng: (n[k] || {}).g || 0 };
+    if (M) { var p = Q[k] || {}; o.inc = p.inc || 0; o.cogs = p.cogs || 0; o.cost = p.cost || 0; o.pl = p.pl || 0; } return o; });
+  var FA = oStMap_(); if (db.hasTab('Assets')) db.rows('Assets').forEach(function (a) { if (!blank(a.ProdID) && oB19St_(a) !== 'Cancelled') FA[String(a.ProdID)] = String(a.AssetID); });
+  var prods = Object.keys(C.P20).map(function (id) { var r = oB20ProdOut_(C.P20[id], M, X); r.asset = FA[id] || ''; return r; }).sort(function (a, b) { return a.d < b.d ? 1 : a.d > b.d ? -1 : a.no < b.no ? 1 : -1; });
+  return { today: oDayOf_(R.env.now()), money: M, can: { tag: oB20Fix_(R.a), link: oB20Lnk_(R.a), fa: oB19Can_(R.a) }, jobs: jobs, prods: prods, untr: oB20Untr_(db, C.P20, C.BX), kinds: OB20_FOR_.slice(), gkinds: OB20_GFOR_.slice(), pick: oB20Pick_(db) };
+}
+function officeTrJob(token, job) {
+  var L = officeGate_(token, null), R = oB20R_(L), db = R.db, M = R.M; if (typeof job !== 'string' || !job || job.length > 40) oFail_('BADINPUT|job');
+  var X = oChCtx_(db), j = X.jobs[job]; if (!j) oFail_('NOTFOUND');
+  var C = oB20Ctx_(db), QJ = oB20QJ_(db), qn = blank(j.QuoteNo) ? '' : String(j.QuoteNo), q = qn ? X.quotes[qn] : null, mo = function (v) { return M ? r2(num(v)) : undefined; };
+  var head = { no: job, cust: X.cust(j), st: String(j.Status || ''), type: String(j.JobType || ''), quote: qn, qst: q ? String(q.Status || '') : '', qsub: q ? oUncell_(q.Subject) : '', order: oUncell_(j.ClientWONo), okind: oUncell_(j.OrderKind), odate: oDay_(j.ClientWODate) };
+  if (M && q) head.qtot = r2(num(q.Total));
+  var pos = !db.hasTab('POs') ? [] : db.rows('POs').filter(function (p) { return !blank(p.PONo) && (oUncell_(p.JobNo) === job); }).map(function (p) { return { no: String(p.PONo), d: oDay_(p.PODate), sup: oUncell_((X.sups[String(p.SupID)] || {}).Name || p.SupID), rfq: oUncell_(p.RFQNo), st: String(p.Status || ''), tot: mo(p.Total) }; });
+  var grns = !db.hasTab('StockIns') ? [] : db.rows('StockIns').filter(function (g) { return !blank(g.GRNNo) && String(g.Status) === 'Posted' && oB20EJ_(g, QJ) === job; }).map(function (g) { return { no: String(g.GRNNo), d: oDay_(g.InDate), code: String(g.ItemCode), q: num(g.Qty), sup: oUncell_((X.sups[String(g.SupID)] || {}).Name || g.SupID), bill: oUncell_(g.BillID), amt: blank(g.Amount) ? undefined : mo(g.Amount) }; });
+  var prods = Object.keys(C.P20).filter(function (id) { return C.P20[id].job === job; }).map(function (id) { return oB20ProdOut_(C.P20[id], M, X); });
+  var cg = (C.CG[job] || { lines: [] }).lines, chc = oStMap_(); cg.forEach(function (l) { chc[l.ch] = r2((chc[l.ch] || 0) + l.amt); });
+  var chs = db.rows('Challans').filter(function (c) { return String(c.JobNo) === job && !blank(c.ChallanNo); }).map(function (c) { var o = { no: String(c.ChallanNo), kind: String(c.Kind || ''), d: oDay_(c.ChallanDate), st: String(c.Status || ''), src: oUncell_(c.MatSource) }; if (M && chc[o.no] != null) o.cogs = chc[o.no]; return o; });
+  var P = oB11Pl_(db, job), pl = P.pl[job] || null, invs = pl ? pl.D.invs.map(function (i) { return { no: i.no, d: i.d, kind: i.kind, st: i.st, tot: mo(i.tot), bal: mo(i.bal) }; }) : [];
+  var docs = oStMap_(); invs.forEach(function (i) { docs['INV|' + i.no] = 1; }); if (pl) pl.D.notes.forEach(function (x) { if (x.kind === 'Debit note') docs['DN|' + x.no] = 1; });
+  if (qn) db.rows('Proformas').forEach(function (p) { if (String(p.QuoteNo) === qn && !blank(p.PINo)) docs['PI|' + String(p.PINo)] = 1; });
+  var rc = oStMap_(); db.rows('Allocations').forEach(function (a) { var k = String(a.DocType) + '|' + String(a.DocNo); if (!docs[k] || blank(a.PayID)) return; var o = rc[String(a.PayID)] = rc[String(a.PayID)] || { no: String(a.PayID), docs: [], amt: 0 }; if (o.docs.indexOf(String(a.DocNo)) < 0) o.docs.push(String(a.DocNo)); o.amt = r2(o.amt + num(a.Amount)); });
+  var PM = oStMap_(); db.rows('Payments').forEach(function (p) { if (!blank(p.PayID)) PM[String(p.PayID)] = p; });
+  var rcs = Object.keys(rc).map(function (k) { var o = rc[k], p = PM[k] || {}; return { no: k, d: oDay_(p.PayDate), method: String(p.Method || ''), docs: o.docs, amt: mo(o.amt) }; }).filter(function (o) { return !M || Math.abs(o.amt) > 0.004; }).sort(function (a, b) { return a.d < b.d ? -1 : 1; });
+  var out = { today: oDayOf_(R.env.now()), money: M, job: head, pos: pos, grns: grns, prods: prods, chs: chs, invs: invs, rcs: rcs };
+  if (M) { var z = pl || { inc: 0, bills: 0, exp: 0, cogs: 0, cost: 0, pl: 0, pct: null }; out.pl = { inc: z.inc, bills: z.bills, exp: z.exp, cogs: z.cogs, cost: z.cost, pl: z.pl, pct: z.pct }; out.cogs = cg; }
+  return out;
+}
+function officeTrProd(token, id) {
+  var L = officeGate_(token, null), R = oB20R_(L), db = R.db, M = R.M; if (typeof id !== 'string' || !id || id.length > 40) oFail_('BADINPUT|id');
+  var C = oB20Ctx_(db), o = C.P20[id]; if (!o) oFail_('NOTFOUND'); var X = oChCtx_(db), r = oB20ProdOut_(o, M, X), p = find(db.rows('Productions'), 'ProdID', id), fa = oB20Fa_(db, id);
+  r.asset = fa ? String(fa.AssetID) : ''; r.canFa = oB19Can_(R.a); r.loc = o.loc; r.notes = oUncell_(p.Notes); r.kg = o.kg; if (M) r.rate = o.rate;
+  var sup = function (s) { return oUncell_((X.sups[String(s)] || {}).Name || s || ''); };
+  var G = db.hasTab('StockIns') ? db.rows('StockIns').filter(function (g) { return String(g.Status) === 'Posted'; }) : [];
+  var POM = oStMap_(); if (db.hasTab('POs')) db.rows('POs').forEach(function (x) { if (!blank(x.PONo)) POM[String(x.PONo)] = x; });
+  var PL = db.hasTab('POLines') ? db.rows('POLines') : [];
+  r.ins = o.ins.map(function (x) { var y = { code: x.code, q: x.q }; if (M) { y.uc = x.uc; y.cost = x.cost; }
+    y.src = G.filter(function (g) { return String(g.ItemCode) === x.code && oDay_(g.InDate) <= o.d; }).sort(function (a, b) { return oDay_(a.InDate) < oDay_(b.InDate) ? 1 : -1; }).slice(0, 5).map(function (g) { var s = { t: 'GRN', no: String(g.GRNNo), d: oDay_(g.InDate), q: num(g.Qty), sup: sup(g.SupID), bill: oUncell_(g.BillID) }; if (M && !blank(g.UnitCost)) s.uc = num(g.UnitCost); return s; })
+      .concat(Object.keys(C.P20).filter(function (k) { return k !== id && C.P20[k].d <= o.d && C.P20[k].outs.some(function (z) { return z.code === x.code; }); }).slice(-3).map(function (k) { var z = C.P20[k].outs.filter(function (w) { return w.code === x.code; })[0], s = { t: 'PRD', no: k, d: C.P20[k].d, q: z.q }; if (M) s.uc = z.uc; return s; }))
+      .concat(PL.filter(function (l) { var po = POM[String(l.PONo)]; return String(l.ItemCode) === x.code && num(l.QtyReceived) > 0 && po && String(po.Status) !== 'Cancelled'; }).slice(-3).map(function (l) { var po = POM[String(l.PONo)], s = { t: 'PO', no: String(l.PONo), d: oDay_(po.PODate), q: num(l.QtyReceived), sup: sup(po.SupID) }; if (M) s.uc = num(l.Rate); return s; }));
+    return y; });
+  if (M) r.dir = o.dir;
+  var sold = []; Object.keys(C.CG).forEach(function (jn) { C.CG[jn].lines.forEach(function (l) { if (l.src === id) { var s = { job: jn, ch: l.ch, d: l.d, code: l.code, q: l.q }; if (M) s.amt = l.amt; sold.push(s); } }); }); r.sold = sold;
+  if (M && oB20Lnk_(R.a) && !fa) { // what can be linked as a direct cost (not on another production, not a GRN bill)
+    r.cand = { exps: !db.hasTab('Expenses') ? [] : db.rows('Expenses').filter(function (e) { return !blank(e.ExpID) && oB17St_(e) === 'Confirmed' && blank(e.ProdID); }).slice(-200).map(function (e) { return { id: String(e.ExpID), d: oDay_(e.ExpDate), what: oUncell_(e.Category) + (blank(e.Payee) ? '' : ' · ' + oUncell_(e.Payee)), job: oUncell_(e.JobNo), amt: r2(num(e.Amount)) }; }),
+      bills: db.rows('Bills').filter(function (b) { return !blank(b.BillID) && String(b.Status) !== 'Cancelled' && blank(b.ProdID) && !C.BX[String(b.BillID)]; }).slice(-200).map(function (b) { return { id: String(b.BillID), d: oDay_(b.BillDate), what: sup(b.SupID) + (blank(b.SupplierInvNo) ? '' : ' · ' + oUncell_(b.SupplierInvNo)), job: oUncell_(b.JobNo), amt: r2(num(b.Amount)) }; }) };
+  }
+  return r;
+}
+// x = {t: 'PRD' | 'GRN' | 'PO' | 'BILL', id, for, job, quote}  (PO / BILL: Job = the PO's / bill's own job, set only when blank)
+function officeTrTag(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oB20Fix_, function (env, db, L) {
+    x = oAcObj_(x); var T = { PRD: ['Productions', 'ProdID', OB20_FOR_], GRN: ['StockIns', 'GRNNo', OB20_GFOR_], PO: ['POs', 'PONo', OB20_GFOR_], BILL: ['Bills', 'BillID', OB20_GFOR_] }[x.t]; if (!T) oFail_('BADINPUT|kind');
+    var r = typeof x.id === 'string' && x.id.length <= 40 && db.hasTab(T[0]) ? find(db.rows(T[0]), T[1], x.id) : null; if (!r) oFail_('NOTFOUND');
+    var st = String(r.Status || ''); if (x.t === 'PRD' || x.t === 'GRN' ? st !== 'Posted' : st === 'Cancelled') oFail_('STATE|' + st);
+    if (x.t === 'PRD' && oB20Fa_(db, x.id)) oFail_('FALOCK');
+    var was, now, set;
+    if (x.t === 'PRD' || x.t === 'GRN') { var tg = oB20Tag_(db, x, T[2]); oB20Col_(db, T[0], OB20_COLS_[T[0]]); r = find(db.rows(T[0]), T[1], x.id);
+      was = [oUncell_(r.ForKind), oUncell_(r.ForJob), oUncell_(r.ForQuote)].filter(Boolean).join(' '); set = tg; now = [tg.ForKind, tg.ForJob, tg.ForQuote].filter(Boolean).join(' '); }
+    else { var k = typeof x.for === 'string' && T[2].indexOf(x.for) >= 0 ? x.for : oFail_('BADINPUT|for'), cur = oUncell_(r.JobNo); oB20Col_(db, T[0], 'ForKind'); r = find(db.rows(T[0]), T[1], x.id); was = (oUncell_(r.ForKind) + ' ' + cur).trim();
+      if (k === 'Job') { var jn = oB17Job_(db, typeof x.job === 'string' ? x.job : ''); if (!jn) oFail_('BADINPUT|job'); if (cur && cur !== jn) oFail_('BADINPUT|job (on ' + cur + ')'); set = { ForKind: 'Job', JobNo: jn }; }
+      else { if (cur) oFail_('BADINPUT|for (on job ' + cur + ')'); set = { ForKind: 'Own stock' }; }
+      now = (set.ForKind + ' ' + (set.JobNo || '')).trim(); }
+    oQeRate_(env, L); db.update(T[0], r, set);
+    var w = oCtLog_(db, 'Trace tag', x.id, (was || '—') + ' → ' + now); return w ? { id: x.id, warn: w } : { id: x.id };
+  });
+}
+// x = {prod, t: 'E' | 'B', id, on: true | false} — a direct cost of a production order (or taken off it)
+function officeTrLink(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oB20Lnk_, function (env, db, L) {
+    x = oAcObj_(x); var P20 = oB20Prods_(db), p = typeof x.prod === 'string' ? P20[x.prod] : null; if (!p) oFail_('NOTFOUND');
+    if (oB20Fa_(db, x.prod)) oFail_('FALOCK');
+    var T = x.t === 'E' ? ['Expenses', 'ExpID'] : x.t === 'B' ? ['Bills', 'BillID'] : oFail_('BADINPUT|kind');
+    oB20Col_(db, T[0], 'ProdID'); var r = typeof x.id === 'string' && x.id.length <= 40 && db.hasTab(T[0]) ? find(db.rows(T[0]), T[1], x.id) : null; if (!r) oFail_('NOTFOUND');
+    var cur = oUncell_(r.ProdID);
+    if (x.on === true) { if (cur === x.prod) return { id: x.id, again: true }; if (cur) oFail_('LINKED|' + cur);
+      if (x.t === 'E' ? oB17St_(r) !== 'Confirmed' : String(r.Status) === 'Cancelled') oFail_('STATE|' + String(r.Status || ''));
+      if (x.t === 'B' && oB20BillX_(db, P20)[x.id]) oFail_('LINKED|stock'); }
+    else if (x.on === false) { if (cur !== x.prod) return { id: x.id, again: true }; }
+    else oFail_('BADINPUT|on');
+    oQeRate_(env, L); db.update(T[0], r, { ProdID: x.on ? x.prod : '' });
+    var w = oCtLog_(db, x.on ? 'Production cost linked' : 'Production cost unlinked', x.prod, x.id + ' · Tk ' + r2(num(r.Amount))); return w ? { id: x.id, warn: w } : { id: x.id };
+  });
+}
+// rental fleet made -> one B19 asset (class SCF) at the production cost
+function officeTrAsset(token, id) {
+  officeGate_(token, null);
+  return oB19W_(token, oB19Can_, function (env, db, L) {
+    var P20 = oB20Prods_(db), o = typeof id === 'string' ? P20[id] : null; if (!o) oFail_('NOTFOUND');
+    var had = oB20Fa_(db, id); if (had) return { id: String(had.AssetID), again: true };
+    if (o.kind !== 'Rental fleet') oFail_('NOTFLEET'); if (!(o.tot > 0.004)) oFail_('NOCOST');
+    oB20Col_(db, 'Assets', 'ProdID'); oB20Col_(db, 'Productions', OB20_COLS_.Productions);
+    var one = o.outs.length === 1 ? o.outs[0] : null, nm = ('Made in ' + id + ': ' + o.outs.map(function (x) { return x.q + ' × ' + x.code; }).join(', ')).slice(0, 120);
+    oQeRate_(env, L);
+    var aid = oChFree_(db, 'Assets', 'AssetID', function () { return nextId(db, 'FASCF'); });
+    db.insert('Assets', { AssetID: aid, Class: 'SCF', Name: oCell_(nm), Serial: '', PurchDate: oDayCell_(o.d), Cost: o.tot, Salvage: 0, OpenDep: 0, BillID: '', Location: o.loc, JobNo: '', ItemCode: one ? one.code : '', Qty: one && one.q === Math.floor(one.q) ? one.q : '',
+      Notes: 'From production ' + id, Status: 'Active', MadeBy: oCell_(String(L.name || L.email)), Nonce: '', UpdatedAt: new Date(env.now()), ProdID: id });
+    db.update('Productions', must(db, 'Productions', 'ProdID', id), { AssetID: aid });
+    var w = oCtLog_(db, 'Asset added', aid, 'Scaffold (rental stock) · from ' + id + ' · Tk ' + o.tot); return w ? { id: aid, warn: w } : { id: aid };
+  });
+}
+OFFICE_WEB_API_.push('officeTrList', 'officeTrJob', 'officeTrProd', 'officeTrTag', 'officeTrLink', 'officeTrAsset');
 
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {
