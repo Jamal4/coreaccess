@@ -5209,20 +5209,20 @@ function oB11Db_(db) { if (db && !db.w4dX_) db.w4dX_ = OB11_TABS_; return db; }
 function oB11Bk_(days) { return days <= 0 ? 'nd' : days <= 30 ? 'b30' : days <= 60 ? 'b60' : days <= 90 ? 'b90' : 'b91'; }
 function oB11Notes_(db) { return db.hasTab('Notes') ? db.rows('Notes').filter(function (n) { return !blank(n.NoteNo) && (String(n.Kind) === 'DN' || String(n.Kind) === 'CN'); }) : []; }
 function oB11NoteEx_(n) { return r2(num(n.Amount)); }
-function oB11Recv_(db, day) { // -> {custs, tot}
-  var X = oChCtx_(db), SU = oArSubs_(db), NET = oArNet_(db), now = oQDn_(day), C = oStMap_(), seen = oStMap_(), dnDays = num(S(db, 'PaymentDaysDefault', 7));
+function oB11Recv_(db, day, vf) { // -> {custs, tot}  (B18: vf 'VAT' | 'NOVAT' = documents of that kind only)
+  var TG = vf ? oB18Tags_(db) : null, X = oChCtx_(db), SU = oArSubs_(db), NET = oArNet_(db), now = oQDn_(day), C = oStMap_(), seen = oStMap_(), dnDays = num(S(db, 'PaymentDaysDefault', 7));
   var cu = function (id) { if (!C[id]) { var r = X.cus[id] || {}, o = C[id] = { id: id, name: oUncell_(r.Name || id), phone: oUncell_(r.Phone), open: 0, onacc: 0, adv: 0, docs: [] }; OB11_BK_.forEach(function (k) { o[k] = 0; }); } return C[id]; };
   var put = function (id, d) { var o = cu(id), dd = oQDn_(d.due), days = dd == null || now == null ? 0 : now - dd; d.days = days; o[oB11Bk_(days)] = r2(o[oB11Bk_(days)] + d.bal); o.open = r2(o.open + d.bal); o.docs.push(d); };
   var invoiced = oStMap_();
   db.rows('Invoices').forEach(function (i) { var n = String(i.InvNo); if (!OAR_INV_.test(n) || seen[n]) return; seen[n] = 1; var v = oArInvOut_(db, i, SU, NET, X); if (v.st !== 'Cancelled') invoiced[v.job] = 1;
-    if (v.bal > 0.005 && v.cust) put(v.cust, { type: 'Invoice', no: n, job: v.job, d: v.d, due: v.due, tot: v.tot, bal: v.bal }); });
+    if (v.bal > 0.005 && v.cust && (!TG || TG['INV|' + n] === vf)) put(v.cust, { type: 'Invoice', no: n, job: v.job, d: v.d, due: v.due, tot: v.tot, bal: v.bal }); });
   oB11Notes_(db).forEach(function (n) { if (String(n.Kind) !== 'DN' || String(n.Status) === 'Cancelled' || seen['DN|' + n.NoteNo]) return; seen['DN|' + n.NoteNo] = 1;
     var no = String(n.NoteNo), t = r2(num(n.Amount) + r2(num(n.Amount) * num(n.VATPct))), bal = r2(t - (NET['DN|' + no] || 0)), c = X.cus[String(n.CustID)], pd = c && !blank(c.PaymentDays) ? num(c.PaymentDays) : dnDays, dn = oQDn_(n.NoteDate);
-    if (bal > 0.005 && !blank(n.CustID)) put(String(n.CustID), { type: 'Debit note', no: no, job: oUncell_(n.JobNo), d: oDay_(n.NoteDate), due: dn == null ? '' : oQDay_(dn + pd), tot: t, bal: bal }); });
+    if (bal > 0.005 && !blank(n.CustID) && (!TG || TG['DN|' + no] === vf)) put(String(n.CustID), { type: 'Debit note', no: no, job: oUncell_(n.JobNo), d: oDay_(n.NoteDate), due: dn == null ? '' : oQDay_(dn + pd), tot: t, bal: bal }); });
   var qj = oStMap_(); Object.keys(X.jobs).forEach(function (n) { var q = X.jobs[n].QuoteNo; if (!blank(q) && !qj[String(q)]) qj[String(q)] = n; });
   var ps = oStMap_(); db.rows('Proformas').forEach(function (p) { var n = String(p.PINo); if (blank(p.PINo) || ps[n] || String(p.Status) === 'Cancelled' || blank(p.CustID)) return; ps[n] = 1; // advance paid on a PI whose job is not invoiced yet = money we hold
-    var jn = qj[String(p.QuoteNo)] || '', paid = r2(NET['PI|' + n] || 0); if (jn && invoiced[jn]) return; if (paid > 0.005) { var o = cu(String(p.CustID)); o.adv = r2(o.adv + paid); } });
-  var AL = oArRcAl_(db), rs = oStMap_(); db.rows('Payments').forEach(function (p) { var n = String(p.PayID); if (!OAR_MR_.test(n) || rs[n] || String(p.Direction) !== 'In' || String(p.PartyType) !== 'Customer' || blank(p.PartyID)) return; rs[n] = 1;
+    var jn = qj[String(p.QuoteNo)] || '', paid = r2(NET['PI|' + n] || 0); if (jn && invoiced[jn]) return; if (TG && TG['PI|' + n] !== vf) return; if (paid > 0.005) { var o = cu(String(p.CustID)); o.adv = r2(o.adv + paid); } });
+  var AL = oArRcAl_(db), rs = oStMap_(); db.rows('Payments').forEach(function (p) { var n = String(p.PayID); if (!OAR_MR_.test(n) || rs[n] || String(p.Direction) !== 'In' || String(p.PartyType) !== 'Customer' || blank(p.PartyID)) return; rs[n] = 1; if (TG && oB18RcTag_(AL[n], TG) !== vf) return;
     var f = oArRcOut_(db, p, AL).free; if (f > 0.005) { var o = cu(String(p.PartyID)); o.onacc = r2(o.onacc + f); } });
   var tot = { open: 0, onacc: 0, adv: 0, net: 0 }; OB11_BK_.forEach(function (k) { tot[k] = 0; });
   var custs = Object.keys(C).map(function (k) { var o = C[k]; o.net = r2(o.open - o.onacc - o.adv); o.docs.sort(function (a, b) { return b.days - a.days || (a.no < b.no ? -1 : 1); }); return o; })
@@ -5235,17 +5235,17 @@ function oB11Vch_(db) { // job -> {supId: [challan nos]} (posted vendor-rental d
     var j = m[String(c.JobNo)] = m[String(c.JobNo)] || oStMap_(), s = j[String(c.SupID)] = j[String(c.SupID)] || []; s.push({ no: String(c.ChallanNo), kind: String(c.Kind), d: oDay_(c.ChallanDate), sref: oUncell_(c.SupplierRef) }); });
   return m;
 }
-function oB11Pl_(db, only) { // -> {jobNo: {inv, dn, cn, inc, bills, vrent, exp, cost, pl, pct, pend, D (details)}}
-  var X = oChCtx_(db), SU = oArSubs_(db), NET = oArNet_(db), V = oB11Vch_(db), P = oAcPaid_(db), out = oStMap_(), seen = oStMap_();
+function oB11Pl_(db, only, vf) { // -> {jobNo: {inv, dn, cn, inc, bills, vrent, exp, cost, pl, pct, pend, D (details)}}  (B18: vf = that kind only)
+  var TG = vf ? oB18Tags_(db) : null, X = oChCtx_(db), SU = oArSubs_(db), NET = oArNet_(db), V = oB11Vch_(db), P = oAcPaid_(db), out = oStMap_(), seen = oStMap_();
   var J = function (n) { if (!n || (only && n !== only) || !X.jobs[n]) return null; return out[n] = out[n] || { inv: 0, dn: 0, cn: 0, bills: 0, vrent: 0, exp: 0, sups: oStMap_(), D: { invs: [], notes: [], bills: [], exps: [] } }; };
-  db.rows('Invoices').forEach(function (i) { var n = String(i.InvNo); if (!OAR_INV_.test(n) || seen[n]) return; seen[n] = 1; var o = J(oUncell_(i.JobNo)); if (!o) return; var v = oArInvOut_(db, i, SU, NET, X); if (v.st === 'Cancelled') return;
+  db.rows('Invoices').forEach(function (i) { var n = String(i.InvNo); if (!OAR_INV_.test(n) || seen[n]) return; seen[n] = 1; var o = J(oUncell_(i.JobNo)); if (!o || (TG && TG['INV|' + n] !== vf)) return; var v = oArInvOut_(db, i, SU, NET, X); if (v.st === 'Cancelled') return;
     var ex = r2(v.tot - v.vat); o.inv = r2(o.inv + ex); o.D.invs.push({ no: n, kind: v.kind, d: v.d, ex: ex, vat: v.vat, tot: v.tot, bal: v.bal, st: v.st }); });
-  oB11Notes_(db).forEach(function (n) { var k = String(n.Kind) + '|' + n.NoteNo; if (seen[k] || String(n.Status) === 'Cancelled') return; seen[k] = 1; var o = J(oUncell_(n.JobNo)); if (!o) return; var a = oB11NoteEx_(n), dn = String(n.Kind) === 'DN';
+  oB11Notes_(db).forEach(function (n) { var k = String(n.Kind) + '|' + n.NoteNo; if (seen[k] || String(n.Status) === 'Cancelled') return; seen[k] = 1; var o = J(oUncell_(n.JobNo)); if (!o || (TG && TG[k] !== vf)) return; var a = oB11NoteEx_(n), dn = String(n.Kind) === 'DN';
     if (dn) o.dn = r2(o.dn + a); else o.cn = r2(o.cn + a); o.D.notes.push({ no: String(n.NoteNo), kind: dn ? 'Debit note' : 'Credit note', d: oDay_(n.NoteDate), ex: a, reason: oUncell_(n.Reason), st: String(n.Status || '') }); });
-  db.rows('Bills').forEach(function (b) { var id = String(b.BillID); if (blank(b.BillID) || seen['B|' + id] || String(b.Status) === 'Cancelled') return; seen['B|' + id] = 1; var jn = oUncell_(b.JobNo), o = J(jn); if (!o) return;
+  db.rows('Bills').forEach(function (b) { var id = String(b.BillID); if (blank(b.BillID) || seen['B|' + id] || String(b.Status) === 'Cancelled') return; seen['B|' + id] = 1; var jn = oUncell_(b.JobNo), o = J(jn); if (!o || (vf && oB18T_(num(b.VAT) > 0.005 ? 1 : 0) !== vf)) return;
     var a = r2(num(b.Amount)), s = String(b.SupID || ''), vr = !!(V[jn] && V[jn][s]); o.bills = r2(o.bills + a); if (vr) o.vrent = r2(o.vrent + a); o.sups[s] = 1;
     var x = oAcBillOut_(b, P); o.D.bills.push({ id: id, sup: s, supName: oUncell_((X.sups[s] || {}).Name || s), inv: x.inv, d: x.d, ex: a, vat: x.vat, bal: x.bal, st: x.st, vrent: vr }); });
-  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { var id = String(e.ExpID); if (blank(e.ExpID) || seen['E|' + id] || /^(Draft|Cancelled)$/.test(String(e.Status || '').trim())) return; seen['E|' + id] = 1; var o = J(oUncell_(e.JobNo)); if (!o) return; // B17: a recurring draft / cancelled expense is not a cost
+  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { var id = String(e.ExpID); if (blank(e.ExpID) || seen['E|' + id] || /^(Draft|Cancelled)$/.test(String(e.Status || '').trim())) return; seen['E|' + id] = 1; var o = J(oUncell_(e.JobNo)); if (!o || (vf && oB18T_(num(e.VAT) > 0.005 ? 1 : 0) !== vf)) return; // B17: a recurring draft / cancelled expense is not a cost
     var a = r2(num(e.Amount)); o.exp = r2(o.exp + a); o.D.exps.push({ id: id, d: oDay_(e.ExpDate), cat: oUncell_(e.Category), payee: oUncell_(e.Payee), notes: oUncell_(e.Notes), amt: a }); });
   Object.keys(V).forEach(function (jn) { J(jn); }); // a job with only vendor-rental challans still shows (vendor rent not billed yet)
   Object.keys(out).forEach(function (jn) { var o = out[jn]; o.inc = r2(o.inv + o.dn - o.cn); o.cost = r2(o.bills + o.exp); o.pl = r2(o.inc - o.cost); o.pct = o.inc > 0.005 ? Math.round(o.pl / o.inc * 1000) / 10 : null;
@@ -5254,22 +5254,22 @@ function oB11Pl_(db, only) { // -> {jobNo: {inv, dn, cn, inc, bills, vrent, exp,
   return { X: X, pl: out };
 }
 function oB11JobHead_(X, n) { var j = X.jobs[n]; return { no: n, cust: String(j.CustID || ''), name: X.cust(j), type: String(j.JobType || ''), st: String(j.Status || ''), quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), order: oUncell_(j.ClientWONo) }; }
-function officeRecvList(token) {
+function officeRecvList(token, vf) {
   var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
-  var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY');
-  var day = oDayOf_(env.now()), R = oB11Recv_(db, day), Q = oB11Pl_(db, null), tot = { inc: 0, cost: 0, pl: 0, vrent: 0, pend: 0 };
+  var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY'); vf = oB18Vf_(vf);
+  var day = oDayOf_(env.now()), R = oB11Recv_(db, day, vf), Q = oB11Pl_(db, null, vf), tot = { inc: 0, cost: 0, pl: 0, vrent: 0, pend: 0 };
   var jobs = Object.keys(Q.X.jobs).filter(function (n) { return String(Q.X.jobs[n].Status) !== 'Cancelled' || Q.pl[n]; }).sort().reverse().map(function (n) {
     var h = oB11JobHead_(Q.X, n), o = Q.pl[n] || { inv: 0, dn: 0, cn: 0, inc: 0, bills: 0, vrent: 0, exp: 0, cost: 0, pl: 0, pct: null, pend: [] };
     ['inv', 'dn', 'cn', 'inc', 'bills', 'vrent', 'exp', 'cost', 'pl', 'pct'].forEach(function (k) { h[k] = o[k]; }); h.pend = (o.pend || []).map(function (p) { return p.name; });
     tot.inc = r2(tot.inc + h.inc); tot.cost = r2(tot.cost + h.cost); tot.pl = r2(tot.pl + h.pl); tot.vrent = r2(tot.vrent + h.vrent); if (h.pend.length) tot.pend++; return h; });
   R.custs.forEach(function (c) { c.docs = c.docs.slice(0, 200); });
-  return { today: day, custs: R.custs, tot: R.tot, jobs: jobs, jtot: tot };
+  return { today: day, vf: vf, custs: R.custs, tot: R.tot, jobs: jobs, jtot: tot };
 }
-function officeJobPl(token, job) {
+function officeJobPl(token, job, vf) {
   var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
   var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY');
-  if (typeof job !== 'string' || !job || job.length > 40) oFail_('BADINPUT|job');
-  var Q = oB11Pl_(db, job); if (!Q.X.jobs[job]) oFail_('NOTFOUND');
+  if (typeof job !== 'string' || !job || job.length > 40) oFail_('BADINPUT|job'); vf = oB18Vf_(vf);
+  var Q = oB11Pl_(db, job, vf); if (!Q.X.jobs[job]) oFail_('NOTFOUND');
   var h = oB11JobHead_(Q.X, job), o = Q.pl[job] || { inv: 0, dn: 0, cn: 0, inc: 0, bills: 0, vrent: 0, exp: 0, cost: 0, pl: 0, pct: null, pend: [], vch: [], D: { invs: [], notes: [], bills: [], exps: [] } };
   ['inv', 'dn', 'cn', 'inc', 'bills', 'vrent', 'exp', 'cost', 'pl', 'pct'].forEach(function (k) { h[k] = o[k]; });
   var by = function (k) { return function (x, y) { return x[k] < y[k] ? -1 : x[k] > y[k] ? 1 : 0; }; };
@@ -5277,8 +5277,8 @@ function officeJobPl(token, job) {
 }
 function oB11N_(x) { return tk(Math.round(num(x)), 0); }
 function specRecv_(db) {
-  var o = OB11_OPT_ || {}, day = o.day || oDayOf_(Date.now()), R = oB11Recv_(db, day), T = R.tot, n = function (x) { return Math.abs(x) < 0.5 ? '—' : oB11N_(x); };
-  var b = [{ t: 'title', text: 'RECEIVABLES — WHO OWES US', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as of ' + longDate(oDayCell_(day)) + ' · Taka, incl. VAT' }];
+  var o = OB11_OPT_ || {}, day = o.day || oDayOf_(Date.now()), R = oB11Recv_(db, day, o.vf || ''), T = R.tot, n = function (x) { return Math.abs(x) < 0.5 ? '—' : oB11N_(x); };
+  var b = [{ t: 'title', text: 'RECEIVABLES — WHO OWES US', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as of ' + longDate(oDayCell_(day)) + ' · Taka, incl. VAT' + (o.vf === 'VAT' ? ' · VAT documents only' : o.vf === 'NOVAT' ? ' · documents without VAT only' : '') }];
   var cols = [{ h: 'No.', w: 26, al: 'C' }, { h: 'Customer', w: 112 }, { h: 'Not due', w: 42, al: 'R' }, { h: '1–30 days', w: 42, al: 'R' }, { h: '31–60', w: 42, al: 'R' }, { h: '61–90', w: 42, al: 'R' }, { h: '90+', w: 42, al: 'R' },
     { h: 'Open', w: 44, al: 'R' }, { h: 'Held', w: 46, al: 'R' }, { h: 'Net owed', w: 44, al: 'R' }]; // live 29 Nov: one-line headings
   var rows = R.custs.map(function (c, i) { return [String(i + 1), c.name].concat(OB11_BK_.map(function (k) { return n(c[k]); })).concat([n(c.open), n(r2(c.onacc + c.adv)), n(c.net)]); });
@@ -5288,14 +5288,14 @@ function specRecv_(db) {
   if (det.length) { b.push({ t: 'h', text: 'Open documents · ' + det.length });
     b.push({ t: 'grid', size: 7.5, cols: [{ h: 'No.', w: 26, al: 'C' }, { h: 'Customer', w: 102 }, { h: 'Document', w: 112 }, { h: 'Job', w: 66 }, { h: 'Date', w: 46, al: 'C' }, { h: 'Due', w: 46, al: 'C' }, { h: 'Days late', w: 38, al: 'C' }, { h: 'Balance', w: 46, al: 'R' }], rows: det }); }
   b.push({ t: 'p', text: 'Open = invoices and debit notes not paid yet (after receipts allocated). Held = receipts not allocated yet + advance paid on proforma invoices not invoiced yet; net owed = open − held.', size: 7.5, after: 4 });
-  return { kind: 'Jobs', key: 'JobNo', id: '', folder: 'Receivables', file: 'CAE Receivables ' + day, docTitle: 'Receivables', docNo: 'AR-' + day, blocks: b };
+  return { kind: 'Jobs', key: 'JobNo', id: '', folder: 'Receivables', file: 'CAE Receivables ' + day + (o.vf === 'VAT' ? ' VAT' : o.vf === 'NOVAT' ? ' no VAT' : ''), docTitle: 'Receivables', docNo: 'AR-' + day, blocks: b };
 }
 function oQDayTxt_(d) { var p = String(d).split('-'); return p.length === 3 ? p[2] + '-' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(p[1]) - 1] + '-' + p[0].slice(2) : String(d); }
 if (typeof PDF_SPECS === 'object' && PDF_SPECS) PDF_SPECS.Recv = oSgWrap_('Recv', oCtlWrap_('Recv', specRecv_));
-function officeRecvPdf(token) {
+function officeRecvPdf(token, vf) {
   var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
-  var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY');
-  var st = QF5_STUB_ || {}, prev = OQ_ACT_, k = OB11_OPT_, r; OB11_OPT_ = { day: oDayOf_(env.now()) }; OQ_ACT_ = 'office:' + L.email;
+  var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY'); vf = oB18Vf_(vf);
+  var st = QF5_STUB_ || {}, prev = OQ_ACT_, k = OB11_OPT_, r; OB11_OPT_ = { day: oDayOf_(env.now()), vf: vf }; OQ_ACT_ = 'office:' + L.email;
   try { r = (st.make || makePdf)(db, 'Recv', '', { noLink: true }); } finally { OB11_OPT_ = k; OQ_ACT_ = prev; }
   return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
 }
@@ -5893,6 +5893,104 @@ function officeExpPdf(token, month) {
   return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
 }
 OFFICE_WEB_API_.push('officeExpList', 'officeExpSave', 'officeExpConfirm', 'officeExpCancel', 'officeExpPicPut', 'officeExpClaim', 'officeRecSave', 'officeRecRun', 'officeExpPdf');
+
+// ----------------------------------------------------------------- Batch 18 (30 Nov): AC › VAT / no-VAT books
+// Every money record is tagged VAT or No VAT (worked out, nothing written): invoices + debit / credit notes by their own VAT % (stamped from the quote's
+// VAT mode, B4); a PI by its quote's VAT %; supplier bills and expenses by the input VAT on them (VAT > 0). Money received / paid is split by the documents
+// it is allocated to (VAT part, No-VAT part, not allocated yet). One month (yyyy-mm, by document date):
+//   Sales with VAT (output VAT, Mushak-6.3 no.) · Sales without VAT · Purchases + expenses with input VAT · without VAT · money in / out · VDS (Mushak-6.6).
+//   Summary = output VAT (invoices + debit notes − credit notes) − input VAT (bills + expenses) − VDS credit (VDS on receipts of the month with the
+//   Mushak-6.6 certificate received) = net VAT payable (negative = carried forward): the working sheet for the Mushak-9.1 return.
+// Cancelled documents, recurring drafts and dishonoured / cancelled payments are left out. Read only (except the PDF). See: AC 1+ / Director (oArSee_).
+// Receivables & job P/L (B11) take a filter vf = '' (all) | 'VAT' | 'NOVAT' (documents of that kind only; held money: on-account receipts whose
+// allocations are all of that kind, advance on PIs of that kind).
+// officeVatList(token, month) -> {today, month, sales, rcpts, buys, pays, sum};  officeVatPdf(token, month) -> {url, doc} (PDF › VAT books, "CAE VAT books <yyyy-mm>", VAT-<yyyy-mm>)
+var OB18_OPT_ = null; // officeVatPdf -> specVat_ (the month)
+function oB18Vf_(v) { if (v == null || v === '') return ''; if (v === 'VAT' || v === 'NOVAT') return v; return oFail_('BADINPUT|filter'); }
+function oB18T_(pct) { return num(pct) > 0.000001 ? 'VAT' : 'NOVAT'; }
+function oB18Tags_(db) { // 'INV|no' 'DN|no' 'CN|no' 'PI|no' 'Bill|id' -> 'VAT' | 'NOVAT'
+  var m = oStMap_(), q = oStMap_();
+  db.rows('Invoices').forEach(function (i) { if (!blank(i.InvNo)) m['INV|' + i.InvNo] = oB18T_(i.VATPct); });
+  oB11Notes_(db).forEach(function (n) { m[String(n.Kind) + '|' + n.NoteNo] = oB18T_(n.VATPct); });
+  db.rows('Quotes').forEach(function (x) { if (!blank(x.QuoteNo)) q[String(x.QuoteNo)] = oB18T_(x.VATPct); });
+  db.rows('Proformas').forEach(function (p) { if (!blank(p.PINo)) m['PI|' + p.PINo] = q[String(p.QuoteNo)] || 'NOVAT'; });
+  db.rows('Bills').forEach(function (b) { if (!blank(b.BillID)) m['Bill|' + b.BillID] = num(b.VAT) > 0.005 ? 'VAT' : 'NOVAT'; });
+  return m;
+}
+function oB18RcTag_(m, T) { // a payment's allocations -> 'VAT' | 'NOVAT' | 'Both' | '' (never allocated)
+  var s = oStMap_(); Object.keys(m || {}).forEach(function (k) { if (m[k].p > 0.005) s[T[k] || 'NOVAT'] = 1; });
+  return s.VAT && s.NOVAT ? 'Both' : s.VAT ? 'VAT' : s.NOVAT ? 'NOVAT' : '';
+}
+function oB18Split_(m, T) { var o = { vat: 0, nov: 0 }; Object.keys(m || {}).forEach(function (k) { var v = m[k].n; if (Math.abs(v) < 0.005) return; if ((T[k] || 'NOVAT') === 'VAT') o.vat = r2(o.vat + v); else o.nov = r2(o.nov + v); }); return o; }
+function oB18Book_(db, mon) {
+  var X = oChCtx_(db), SU = oArSubs_(db), NET = oArNet_(db), T = oB18Tags_(db), AL = oArRcAl_(db), seen = oStMap_(), inM = function (d) { return String(d).slice(0, 7) === mon; };
+  var sales = [], rcpts = [], buys = [], pays = [];
+  db.rows('Invoices').forEach(function (i) { var n = String(i.InvNo); if (!OAR_INV_.test(n) || seen[n]) return; seen[n] = 1; var v = oArInvOut_(db, i, SU, NET, X); if (v.st === 'Cancelled' || !inM(v.d)) return;
+    sales.push({ k: 'INV', no: n, d: v.d, cust: oUncell_((X.cus[v.cust] || {}).Name || v.cust), job: v.job, ex: r2(v.tot - v.vat), vat: v.vat, tot: v.tot, pct: v.vatPct, incl: v.incl, m63: v.m63, tag: T['INV|' + n], st: v.st }); });
+  oB11Notes_(db).forEach(function (n) { var k = String(n.Kind) + '|' + n.NoteNo, d = oDay_(n.NoteDate); if (seen[k] || String(n.Status) === 'Cancelled' || !inM(d)) return; seen[k] = 1;
+    var s = String(n.Kind) === 'CN' ? -1 : 1, ex = r2(num(n.Amount)), vat = r2(ex * num(n.VATPct));
+    sales.push({ k: String(n.Kind), no: String(n.NoteNo), d: d, cust: oUncell_((X.cus[String(n.CustID)] || {}).Name || n.CustID), job: oUncell_(n.JobNo), ex: s * ex, vat: s * vat, tot: s * r2(ex + vat), pct: r2(num(n.VATPct) * 100), incl: false, m63: oUncell_(n.InvNo), tag: T[k], st: String(n.Status || '') }); });
+  db.rows('Payments').forEach(function (p) { var n = String(p.PayID), d = oDay_(p.PayDate), cu = String(p.Direction) === 'In' && String(p.PartyType) === 'Customer' && OAR_MR_.test(n), su = String(p.Direction) === 'Out' && String(p.PartyType) === 'Supplier' && OAC_PV_.test(n);
+    if (!(cu || su) || seen['P|' + n] || !inM(d) || payVoid_(String(p.ChequeStatus))) return; seen['P|' + n] = 1;
+    var sp = oB18Split_(AL[n], T), amt = r2(num(p.Amount)), vds = cu ? r2(num(p.VDSDeducted)) : 0, un = r2(amt + vds - sp.vat - sp.nov); if (un < 0.005) un = 0;
+    var o = { no: n, d: d, method: String(p.Method || ''), ref: oUncell_(p.RefNo), amt: amt, vat: sp.vat, nov: sp.nov, un: un, tag: oB18RcTag_(AL[n], T) };
+    if (cu) { o.cust = oUncell_((X.cus[String(p.PartyID)] || {}).Name || p.PartyID); o.vds = vds; o.m66 = String(p.Mushak66Received) === 'Yes'; rcpts.push(o); }
+    else { o.party = oUncell_((X.sups[String(p.PartyID)] || {}).Name || p.PartyID); pays.push(o); } });
+  db.rows('Bills').forEach(function (b) { var id = String(b.BillID), d = oDay_(b.BillDate); if (blank(b.BillID) || seen['B|' + id] || String(b.Status) === 'Cancelled' || !inM(d)) return; seen['B|' + id] = 1;
+    var ex = r2(num(b.Amount)), vat = r2(num(b.VAT)); buys.push({ k: 'Bill', no: id, d: d, party: oUncell_((X.sups[String(b.SupID)] || {}).Name || b.SupID), ref: oUncell_(b.SupplierInvNo), job: oUncell_(b.JobNo), ex: ex, vat: vat, tot: r2(ex + vat), tag: vat > 0.005 ? 'VAT' : 'NOVAT' }); });
+  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { var id = String(e.ExpID), d = oDay_(e.ExpDate); if (blank(e.ExpID) || seen['E|' + id] || oB17St_(e) !== 'Confirmed' || !inM(d)) return; seen['E|' + id] = 1;
+    var ex = r2(num(e.Amount)), vat = r2(num(e.VAT)); buys.push({ k: 'Exp', no: id, d: d, party: oUncell_(e.Payee), ref: oUncell_(e.Category), job: oUncell_(e.JobNo), ex: ex, vat: vat, tot: r2(ex + vat), tag: vat > 0.005 ? 'VAT' : 'NOVAT' }); });
+  var by = function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.no < b.no ? -1 : a.no > b.no ? 1 : 0; }; [sales, rcpts, buys, pays].forEach(function (a) { a.sort(by); });
+  var S0 = { sv: 0, so: 0, sn: 0, pv: 0, pi: 0, pn: 0, vds: 0, vdsWait: 0, rv: 0, rn: 0, ru: 0, yv: 0, yn: 0, yu: 0, m63: 0 }, add = function (k, v) { S0[k] = r2(S0[k] + v); };
+  sales.forEach(function (x) { if (x.tag === 'VAT') { add('sv', x.ex); add('so', x.vat); if (x.k === 'INV' && !x.m63) S0.m63++; } else add('sn', x.ex); });
+  buys.forEach(function (x) { if (x.tag === 'VAT') { add('pv', x.ex); add('pi', x.vat); } else add('pn', x.ex); });
+  rcpts.forEach(function (x) { add('rv', x.vat); add('rn', x.nov); add('ru', x.un); if (x.vds > 0.005) add(x.m66 ? 'vds' : 'vdsWait', x.vds); });
+  pays.forEach(function (x) { add('yv', x.vat); add('yn', x.nov); add('yu', x.un); });
+  S0.net = r2(S0.so - S0.pi - S0.vds);
+  return { sales: sales, rcpts: rcpts, buys: buys, pays: pays, sum: S0 };
+}
+function officeVatList(token, month) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY');
+  var today = oDayOf_(env.now()), mon = month == null || month === '' ? oB17Mon_(today) : month; if (typeof mon !== 'string' || !OB17_MON_.test(mon)) oFail_('BADINPUT|month');
+  var B = oB18Book_(db, mon); return { today: today, month: mon, sales: B.sales, rcpts: B.rcpts, buys: B.buys, pays: B.pays, sum: B.sum };
+}
+function specVat_(db) {
+  var o = OB18_OPT_ || {}, mon = o.month || oB17Mon_(oDayOf_(Date.now())), B = oB18Book_(db, mon), U = B.sum, N = function (x) { return Math.abs(x) < 0.005 ? '—' : tk(x); }, D = function (d) { return oQDayTxt_(d); };
+  var KN = { INV: 'Invoice', DN: 'Debit note', CN: 'Credit note', Bill: 'Bill', Exp: 'Expense' };
+  var b = [{ t: 'title', text: 'VAT BOOKS — ' + oB17MonName_(mon).toUpperCase(), sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + (blank(S(db, 'BIN', '')) ? '' : ' · BIN ' + oUncell_(S(db, 'BIN', ''))) + ' · Taka' }];
+  b.push({ t: 'h', text: 'Summary · working sheet for the Mushak-9.1 return' });
+  b.push({ t: 'grid', size: 8, cols: [{ h: 'Line', w: 300 }, { h: 'Value (excl. VAT)', w: 100, al: 'R' }, { h: 'VAT', w: 90, al: 'R' }], rows: [
+    ['Sales with VAT (invoices + debit notes − credit notes)', N(U.sv), N(U.so)], ['Sales without VAT', N(U.sn), '—'],
+    ['Purchases + expenses with input VAT', N(U.pv), N(U.pi)], ['Purchases + expenses without VAT', N(U.pn), '—'],
+    ['VDS credit (Mushak-6.6 received)', '', N(U.vds)], ['Net VAT payable = output − input − VDS' + (U.net < 0 ? ' (negative: carried forward)' : ''), '', N(U.net)]] });
+  var sec = function (title, rows, cols) { b.push({ t: 'h', text: title + ' · ' + rows.length }); b.push(rows.length ? { t: 'grid', size: 7.5, cols: cols, rows: rows } : { t: 'p', text: 'None in this month.', size: 8.5 }); };
+  var sv = B.sales.filter(function (x) { return x.tag === 'VAT'; }), sn = B.sales.filter(function (x) { return x.tag !== 'VAT'; }), pv = B.buys.filter(function (x) { return x.tag === 'VAT'; }), pn = B.buys.filter(function (x) { return x.tag !== 'VAT'; });
+  var tot = function (a, k) { return a.reduce(function (s, x) { return r2(s + x[k]); }, 0); };
+  var rS = function (a, vat) { var r = a.map(function (x) { return [D(x.d), KN[x.k] + ' ' + x.no, x.cust].concat(vat ? [x.k === 'INV' ? (x.m63 || '—') : (x.m63 ? 'on ' + x.m63 : '—'), N(x.ex), N(x.vat), N(x.tot)] : [x.job || '—', N(x.ex)]); });
+    if (r.length) r.push(vat ? ['', 'Total', '', '', N(tot(a, 'ex')), N(tot(a, 'vat')), N(tot(a, 'tot'))] : ['', 'Total', '', '', N(tot(a, 'ex'))]); return r; };
+  sec('Sales with VAT (output VAT)', rS(sv, true), [{ h: 'Date', w: 44, al: 'C' }, { h: 'Document', w: 122 }, { h: 'Customer', w: 100 }, { h: 'Mushak-6.3', w: 64 }, { h: 'Value', w: 56, al: 'R' }, { h: 'VAT', w: 50, al: 'R' }, { h: 'Total', w: 56, al: 'R' }]);
+  sec('Sales without VAT', rS(sn, false), [{ h: 'Date', w: 44, al: 'C' }, { h: 'Document', w: 132 }, { h: 'Customer', w: 140 }, { h: 'Job', w: 96 }, { h: 'Value', w: 80, al: 'R' }]);
+  var rP = function (a, vat) { var r = a.map(function (x) { return [D(x.d), KN[x.k] + ' ' + x.no, x.party, x.ref || '—'].concat(vat ? [N(x.ex), N(x.vat), N(x.tot)] : [N(x.ex)]); });
+    if (r.length) r.push(vat ? ['', 'Total', '', '', N(tot(a, 'ex')), N(tot(a, 'vat')), N(tot(a, 'tot'))] : ['', 'Total', '', '', N(tot(a, 'ex'))]); return r; };
+  sec('Purchases + expenses with input VAT', rP(pv, true), [{ h: 'Date', w: 44, al: 'C' }, { h: 'Record', w: 100 }, { h: 'Supplier / payee', w: 120 }, { h: 'Their inv. / category', w: 72 }, { h: 'Value', w: 56, al: 'R' }, { h: 'VAT', w: 50, al: 'R' }, { h: 'Total', w: 50, al: 'R' }]);
+  sec('Purchases + expenses without VAT', rP(pn, false), [{ h: 'Date', w: 44, al: 'C' }, { h: 'Record', w: 110 }, { h: 'Supplier / payee', w: 150 }, { h: 'Their inv. / category', w: 108 }, { h: 'Value', w: 80, al: 'R' }]);
+  var rM = function (a, vds) { return a.map(function (x) { return [D(x.d), x.no, vds ? x.cust : x.party, x.method, N(x.vat), N(x.nov), N(x.un)].concat(vds ? [x.vds > 0.005 ? tk(x.vds) + (x.m66 ? ' ✓' : ' (6.6 due)') : '—'] : []); }); };
+  sec('Money received (split by the documents it pays)', rM(B.rcpts, true), [{ h: 'Date', w: 44, al: 'C' }, { h: 'Receipt', w: 90 }, { h: 'Customer', w: 96 }, { h: 'Method', w: 56 }, { h: 'VAT part', w: 50, al: 'R' }, { h: 'No-VAT part', w: 50, al: 'R' }, { h: 'Not alloc.', w: 46, al: 'R' }, { h: 'VDS', w: 56, al: 'R' }]);
+  sec('Money paid to suppliers (split by the bills it pays)', rM(B.pays, false), [{ h: 'Date', w: 44, al: 'C' }, { h: 'Payment', w: 96 }, { h: 'Supplier', w: 130 }, { h: 'Method', w: 66 }, { h: 'VAT part', w: 56, al: 'R' }, { h: 'No-VAT part', w: 56, al: 'R' }, { h: 'Not alloc.', w: 50, al: 'R' }]);
+  b.push({ t: 'p', text: 'VAT / No VAT: invoices and notes by their own VAT % (from the quote), bills and expenses by the input VAT on them. Cancelled documents, recurring drafts and dishonoured / cancelled payments are left out.' + (U.vdsWait > 0.005 ? ' VDS Tk ' + tk(U.vdsWait) + ' deducted this month is not credited until its Mushak-6.6 arrives.' : '') + ' Check against the VAT returns before filing.', size: 7.5, after: 4 });
+  return { kind: 'Jobs', key: 'JobNo', id: '', folder: 'VAT books', file: 'CAE VAT books ' + mon, docTitle: 'VAT books', docNo: 'VAT-' + mon, blocks: b };
+}
+if (typeof PDF_SPECS === 'object' && PDF_SPECS) PDF_SPECS.Vat = oSgWrap_('Vat', oCtlWrap_('Vat', specVat_));
+function officeVatPdf(token, month) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB11Db_(env.db()); if (!db) oFail_('BUSY');
+  if (typeof month !== 'string' || !OB17_MON_.test(month)) oFail_('BADINPUT|month');
+  var st = QF5_STUB_ || {}, prev = OQ_ACT_, k = OB18_OPT_, r; OB18_OPT_ = { month: month }; OQ_ACT_ = 'office:' + L.email;
+  try { r = (st.make || makePdf)(db, 'Vat', '', { noLink: true }); } finally { OB18_OPT_ = k; OQ_ACT_ = prev; }
+  return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
+}
+OFFICE_WEB_API_.push('officeVatList', 'officeVatPdf');
 
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {

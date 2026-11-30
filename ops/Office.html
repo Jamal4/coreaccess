@@ -149,6 +149,7 @@ textarea.inp{height:auto;min-height:84px;padding:10px 14px;resize:vertical;line-
 .bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
 .bar .grow{flex:1;min-width:180px}
 .bar .inp.sm{padding-left:40px}
+.bar .inp.sm.fit{width:auto;flex:0 1 auto;max-width:280px;padding-left:12px} /* B17 cosmetic (30 Nov): month box + filter selects take their own width */
 .cnt{color:var(--muted);font-size:13px;margin:10px 0 12px}
 .ulist{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:12px}
 .ucard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 14px 12px;display:flex;flex-direction:column;gap:10px}
@@ -756,6 +757,7 @@ var TILES=[
   {d:'AC',k:'invoices',t:'Invoices & receipts',x:'Invoices, money receipts, cheques, VDS',ic:'receipt',l:1,r:1}, /* B2: one tile (the old Customer receipts tile = its Receipts tab) */
   {d:'AC',k:'receivables',t:'Receivables & job P/L',x:'Who owes, job profit',ic:'chart',l:1,r:1}, /* Batch 11 */
   {d:'AC',k:'expenses',t:'Expenses',x:'Daily + monthly, recurring, site claims',ic:'cash',l:1,r:1}, /* Batch 17 */
+  {d:'AC',k:'vat',t:'VAT / no-VAT books',x:'Output, input, VDS, Mushak-9.1 sheet',ic:'receipt',l:1,r:1}, /* Batch 18 */
   {d:'HR',k:'users',t:'Users & access',x:'Logins, departments, levels',ic:'users',l:4,r:1},
   {d:'HR',k:'settings',t:'Settings',x:'Company, bank, taxes, terms',ic:'gear',l:4,r:1}, /* Batch 15 */
   {d:'QH',k:'docreg',t:'Document register',x:'Codes, revisions',ic:'folders',l:1,r:1}
@@ -845,6 +847,7 @@ function viewHome(f){
     if(k==='pos') return viewPo();
     if(k==='receivables') return viewRecv();
     if(k==='expenses') return viewExp();
+    if(k==='vat') return viewVat();
     if(k==='jobs') return viewJobs();
     if(k==='settings') return viewSettings();
     if(k==='invoices') return viewAr('inv');
@@ -853,7 +856,7 @@ function viewHome(f){
 }
 
 /* ======================= AC › Receivables & job P/L (Batch 11) ======================= */
-var RV={d:null,seq:0,tab:'recv',q:''},RV_BK=[['nd','Not due'],['b30','1–30'],['b60','31–60'],['b90','61–90'],['b91','90+']];
+var RV={d:null,seq:0,tab:'recv',q:'',vf:''},RV_BK=[['nd','Not due'],['b30','1–30'],['b60','31–60'],['b90','61–90'],['b91','90+']];
 function rvN(x){return typeof x==='number'&&isFinite(x)?x:0;}
 function rvNorm(r){
   r=poO(r);var n=rvN,dy=function(v){return isDay(v)?v:'';};
@@ -868,23 +871,28 @@ function rvT(x){return Math.abs(x)<0.005?'—':tk(x);}
 function viewRecv(tab){
   document.title='Core Access · Receivables & job P/L';RV.d=null;RV.tab=tab||'recv';RV.q='';
   shell('Accounts · Receivables & job P/L','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="rvb">'+ic('back')+' Home</button>'+
+    '<select class="inp sm fit" id="rvvf" aria-label="VAT filter"><option value="">VAT + no VAT</option><option value="VAT">VAT documents only</option><option value="NOVAT">Without VAT only</option></select>'+
     '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="rvq" type="search" placeholder="Search customer, job or document no." autocomplete="off" aria-label="Search"></div><span id="rva"></span></div>'+
     '<div class="chips t-violet" id="rvtb"></div><p class="cnt" id="rvcnt">&nbsp;</p><div id="rvl"><div class="empty">Loading…</div></div>');
   document.getElementById('rvb').onclick=function(){RV.seq++;viewHome();};
   document.getElementById('rvq').oninput=function(){RV.q=this.value.trim().toLowerCase();rvDraw();};
   document.getElementById('rvtb').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){RV.tab=b.getAttribute('data-t');rvDraw();}};
   document.getElementById('rvl').onclick=function(e){var t=e.target.closest?e.target.closest('tr.go'):null;if(!t)return;var c=t.getAttribute('data-c'),j=t.getAttribute('data-j');if(c)rvCust(c);else if(j)rvJob(j);};
-  var my=++RV.seq;call('officeRecvList',S.token).then(function(r){if(my!==RV.seq)return;RV.d=rvNorm(r);rvDraw();},function(m){if(my!==RV.seq)return;if(srvGate(m))return;var L=document.getElementById('rvl');if(L)L.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
+  var vs=document.getElementById('rvvf');vs.value=RV.vf;vs.onchange=function(){RV.vf=this.value;rvLoad();};
+  rvLoad();
+}
+function rvLoad(){var my=++RV.seq,L=document.getElementById('rvl');if(L&&RV.d)L.innerHTML='<div class="empty">Loading…</div>';
+  call('officeRecvList',S.token,RV.vf).then(function(r){if(my!==RV.seq)return;RV.d=rvNorm(r);rvDraw();},function(m){if(my!==RV.seq)return;if(srvGate(m))return;var L=document.getElementById('rvl');if(L)L.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
 }
 function rvDraw(){
   var L=document.getElementById('rvl'),D=RV.d;if(!L||!D)return;
   document.getElementById('rvtb').innerHTML=[['recv','Who owes'],['pl','Job P/L']].map(function(x){return '<button type="button" class="chip'+(RV.tab===x[0]?' on':'')+'" data-t="'+x[0]+'" aria-pressed="'+(RV.tab===x[0])+'">'+x[1]+'</button>';}).join('');
   var a=document.getElementById('rva');a.innerHTML=RV.tab==='recv'&&D.custs.length?'<button type="button" class="btn btn-ghost btn-sm" id="rvpr">'+ic('doc')+'Print</button><button type="button" class="btn btn-primary btn-sm" id="rvpdf">'+ic('doc')+'PDF</button>':'';
-  if(a.innerHTML){document.getElementById('rvpdf').onclick=function(){arPdf('officeRecvPdf','',this);};document.getElementById('rvpr').onclick=function(){arPdf('officeRecvPdf','',this,true);};}
+  if(a.innerHTML){document.getElementById('rvpdf').onclick=function(){arPdf('officeRecvPdf',RV.vf,this);};document.getElementById('rvpr').onclick=function(){arPdf('officeRecvPdf',RV.vf,this,true);};}
   var q=RV.q,hit=function(p){return !q||p.join(' ').toLowerCase().indexOf(q)>=0;},T=D.tot;
   if(RV.tab==='recv'){
     var cs=D.custs.filter(function(c){return hit([c.id,c.name].concat(c.docs.map(function(x){return x.no+' '+x.job;})));});
-    document.getElementById('rvcnt').innerHTML=cs.length+' customer'+(cs.length===1?'':'s')+' · as of '+fmtDay(D.today)+' · Taka incl. VAT · days past the due date';
+    document.getElementById('rvcnt').innerHTML=cs.length+' customer'+(cs.length===1?'':'s')+' · as of '+fmtDay(D.today)+' · Taka incl. VAT · days past the due date'+(RV.vf==='VAT'?' · <b>VAT documents only</b>':RV.vf==='NOVAT'?' · <b>without VAT only</b>':'');
     if(!D.custs.length){L.innerHTML='<div class="empty">Nobody owes us anything, and we hold no money for anyone.</div>';return;}
     var row=function(c,tot){return '<tr'+(tot?'':' class="go" data-c="'+esc(c.id)+'"')+'><td>'+(tot?'<b>Total</b>':esc(c.name))+'</td>'+RV_BK.map(function(k){return '<td class="r">'+rvT(c[k[0]])+'</td>';}).join('')+
       '<td class="r">'+rvT(c.open)+'</td><td class="r">'+rvT(c.onacc+c.adv)+'</td><td class="r"><b>'+(Math.abs(c.net)<0.005?'—':tk(c.net))+'</b></td></tr>';};
@@ -893,7 +901,7 @@ function rvDraw(){
       (cs.length?cs.map(function(c){return row(c);}).join(''):'<tr><td colspan="9">No customer matches.</td></tr>')+(q?'':row(T,true))+'</tbody></table></div>';
   }else{
     var js=D.jobs.filter(function(j){return hit([j.no,j.name,j.cust,j.quote,j.type,j.st]);}),J=D.jtot;
-    document.getElementById('rvcnt').textContent=js.length+' job'+(js.length===1?'':'s')+' · Taka excl. VAT · income = invoices + debit notes − credit notes; costs = supplier bills + expenses on the job';
+    document.getElementById('rvcnt').textContent=js.length+' job'+(js.length===1?'':'s')+' · Taka excl. VAT · income = invoices + debit notes − credit notes; costs = supplier bills + expenses on the job'+(RV.vf==='VAT'?' · VAT documents only':RV.vf==='NOVAT'?' · without VAT only':'');
     if(!D.jobs.length){L.innerHTML='<div class="empty">No jobs yet.</div>';return;}
     L.innerHTML='<div class="meta" style="margin-bottom:10px"><span>Income</span><b>'+stTk(rvN(J.inc))+'</b><span>Costs</span><b>'+stTk(rvN(J.cost))+'</b><span>P/L</span><b>'+stTk(rvN(J.pl))+'</b>'+(rvN(J.pend)?'<span>Vendor rent not billed</span><b>'+rvN(J.pend)+' job'+(rvN(J.pend)===1?'':'s')+'</b>':'')+'</div>'+
       '<div class="tblw"><table class="ltab"><thead><tr><th>Job</th><th>Customer</th><th>Status</th><th class="r">Income</th><th class="r">Supplier bills</th><th class="r">of which vendor rent</th><th class="r">Expenses</th><th class="r">P/L</th><th class="r">%</th></tr></thead><tbody>'+
@@ -911,7 +919,7 @@ function rvCust(id){
 function rvJob(no){
   var my=++RV.seq;openDlg('<h3 id="dlgt">'+esc(no)+' · P/L</h3><div id="rvj"><div class="empty">Loading…</div></div><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
   document.getElementById('dno').onclick=function(){RV.seq++;closeDlg();};
-  call('officeJobPl',S.token,no).then(function(r){if(my!==RV.seq)return;var V=document.getElementById('rvj');if(!V)return;r=poO(r);var j=poO(r.job),n=rvN;
+  call('officeJobPl',S.token,no,RV.vf).then(function(r){if(my!==RV.seq)return;var V=document.getElementById('rvj');if(!V)return;r=poO(r);var j=poO(r.job),n=rvN;
     var tb=function(t,h,rows){return rows.length?'<span class="lbl">'+t+'</span><div class="tblw"><table class="ltab"><thead><tr>'+h.map(function(x,i){return '<th'+(i>=h.length-1?' class="r"':'')+'>'+x+'</th>';}).join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>':'';};
     var o=function(x){return poO(x);};
     var inv=cuArr(r.invs).map(o).map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+esc(cuS(x.kind))+' · '+esc(cuS(x.st))+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.ex))+'</td></tr>';});
@@ -924,6 +932,73 @@ function rvJob(no){
       tb('Invoices (excl. VAT)',['Invoice','Date','Amount'],inv)+tb('Debit / credit notes (excl. VAT)',['Note','Date','Amount'],nts)+tb('Supplier bills (excl. VAT)',['Supplier','Date','Amount'],bl)+tb('Expenses',['Expense','Date','Amount'],ex)+
       (inv.length+nts.length+bl.length+ex.length?'':'<p class="sub">Nothing invoiced or spent on this job yet.</p>');},
     function(m){if(my!==RV.seq)return;if(srvGate(m))return;var V=document.getElementById('rvj');if(V)V.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
+}
+
+/* ======================= AC › VAT / no-VAT books (Batch 18): one month, sales / purchases with and without VAT, money in / out, Mushak-9.1 working sheet ======================= */
+var VT={d:null,seq:0,tab:'sum',q:'',mon:''},VT_TABS=[['sum','Summary'],['sv','Sales with VAT'],['sn','Sales without VAT'],['pv','Purchases with VAT'],['pn','Purchases without VAT'],['mi','Money in'],['mo','Money out']],VT_K={INV:'Invoice',DN:'Debit note',CN:'Credit note',Bill:'Bill',Exp:'Expense'};
+function vtNorm(r){r=poO(r);var n=chN,dy=function(v){return isDay(v)?v:'';},tg=function(v){return v==='VAT'||v==='NOVAT'||v==='Both'?v:'';};
+  var doc=function(x){x=poO(x);return {k:cuS(x.k),no:cuS(x.no),d:dy(x.d),cust:cuS(x.cust),party:cuS(x.party),ref:cuS(x.ref),job:cuS(x.job),ex:n(x.ex),vat:n(x.vat),tot:n(x.tot),pct:n(x.pct),incl:x.incl===true,m63:cuS(x.m63),tag:tg(x.tag),st:cuS(x.st)};};
+  var pay=function(x){x=poO(x);return {no:cuS(x.no),d:dy(x.d),cust:cuS(x.cust),party:cuS(x.party),method:cuS(x.method),ref:cuS(x.ref),amt:n(x.amt),vat:n(x.vat),nov:n(x.nov),un:n(x.un),vds:n(x.vds),m66:x.m66===true,tag:tg(x.tag)};};
+  var s=poO(r.sum),u={};['sv','so','sn','pv','pi','pn','vds','vdsWait','rv','rn','ru','yv','yn','yu','m63','net'].forEach(function(k){u[k]=n(s[k]);});
+  return {today:isDay(r.today)?r.today:ctToday(),month:/^\d{4}-\d{2}$/.test(cuS(r.month))?cuS(r.month):'',sales:cuArr(r.sales).map(doc).filter(function(x){return x.no;}),buys:cuArr(r.buys).map(doc).filter(function(x){return x.no;}),
+    rcpts:cuArr(r.rcpts).map(pay).filter(function(x){return x.no;}),pays:cuArr(r.pays).map(pay).filter(function(x){return x.no;}),sum:u};}
+function vtTag(t){return t==='VAT'?'<small class="tag">VAT</small>':t==='NOVAT'?'<small class="tag">No VAT</small>':t==='Both'?'<small class="tag">VAT + No VAT</small>':'<small class="tag chg">not allocated</small>';}
+function viewVat(){
+  document.title='Core Access · VAT books';VT.d=null;VT.q='';
+  shell('Accounts · VAT / no-VAT books','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="vtb">'+ic('back')+' Home</button>'+
+    '<input class="inp sm fit" id="vtm" type="month" aria-label="Month" style="min-width:190px">'+
+    '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="vtq" type="search" placeholder="Search customer, supplier or document no." autocomplete="off" aria-label="Search"></div><span id="vta"></span></div>'+
+    '<div class="chips t-violet" id="vttb"></div><p class="cnt" id="vtcnt">&nbsp;</p><div id="vtl"><div class="empty">Loading…</div></div>');
+  document.getElementById('vtb').onclick=function(){VT.seq++;viewHome();};
+  document.getElementById('vtq').oninput=function(){VT.q=this.value.trim().toLowerCase();vtDraw();};
+  document.getElementById('vtm').onchange=function(){if(/^\d{4}-\d{2}$/.test(this.value)){VT.mon=this.value;vtLoad();}};
+  document.getElementById('vttb').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){VT.tab=b.getAttribute('data-t');vtDraw();}};
+  vtLoad();
+}
+function vtLoad(){var my=++VT.seq,L=document.getElementById('vtl');if(L&&VT.d)L.innerHTML='<div class="empty">Loading…</div>';
+  call('officeVatList',S.token,VT.mon||'').then(function(r){if(my!==VT.seq)return;VT.d=vtNorm(r);if(!VT.mon)VT.mon=VT.d.month||exMon(VT.d.today);var m=document.getElementById('vtm');if(m)m.value=VT.mon;vtDraw();},
+    function(m){if(my!==VT.seq)return;if(srvGate(m))return;var L=document.getElementById('vtl');if(L)L.innerHTML='<div class="empty">'+arErr(m)+'</div>';});}
+function vtDraw(){
+  var L=document.getElementById('vtl'),D=VT.d;if(!L||!D)return;
+  var sv=D.sales.filter(function(x){return x.tag==='VAT';}),sn=D.sales.filter(function(x){return x.tag!=='VAT';}),pv=D.buys.filter(function(x){return x.tag==='VAT';}),pn=D.buys.filter(function(x){return x.tag!=='VAT';});
+  var cnt={sv:sv.length,sn:sn.length,pv:pv.length,pn:pn.length,mi:D.rcpts.length,mo:D.pays.length};
+  document.getElementById('vttb').innerHTML=VT_TABS.map(function(x){return '<button type="button" class="chip'+(VT.tab===x[0]?' on':'')+'" data-t="'+x[0]+'" aria-pressed="'+(VT.tab===x[0])+'">'+x[1]+(cnt[x[0]]?' <b>'+cnt[x[0]]+'</b>':'')+'</button>';}).join('');
+  var a=document.getElementById('vta');a.innerHTML='<button type="button" class="btn btn-ghost btn-sm" id="vtpr">'+ic('doc')+'Print</button><button type="button" class="btn btn-primary btn-sm" id="vtpdf">'+ic('doc')+'PDF '+esc(exMonTxt(VT.mon))+'</button>';
+  document.getElementById('vtpdf').onclick=function(){arPdf('officeVatPdf',VT.mon,this);};document.getElementById('vtpr').onclick=function(){arPdf('officeVatPdf',VT.mon,this,true);};
+  var q=VT.q,hit=function(x){return !q||[x.no,x.cust,x.party,x.ref,x.job,x.m63,x.method].join(' ').toLowerCase().indexOf(q)>=0;},U=D.sum,rd=function(v){return Math.round(v*100)/100;};
+  var sm=function(a,k){return a.reduce(function(s,x){return rd(s+x[k]);},0);},mt=exMonTxt(VT.mon);
+  var tbl=function(h,rows,foot){return '<div class="tblw"><table class="ltab"><thead><tr>'+h.map(function(x){return '<th'+(x.r?' class="r"':'')+'>'+x.t+'</th>';}).join('')+'</tr></thead><tbody>'+(rows.length?rows.join('')+(q?'':foot||''):'<tr><td colspan="'+h.length+'">'+(q?'Nothing matches.':'None in '+esc(mt)+'.')+'</td></tr>')+'</tbody></table></div>';};
+  var dn=function(x){return '<span class="qno">'+esc(x.no)+'</span><small>'+esc(VT_K[x.k]||x.k)+(x.st&&x.st!=='Sent'?' · '+esc(x.st):'')+'</small>';};
+  if(VT.tab==='sum'){
+    document.getElementById('vtcnt').textContent=mt+' · Taka · by document date · working sheet for the Mushak-9.1 return';
+    var r=function(t,v,x,b){return '<tr><td>'+(b?'<b>'+t+'</b>':t)+'</td><td class="r">'+(v==null?'':rvT(v))+'</td><td class="r">'+(b?'<b>'+(x==null?'':rvT(x))+'</b>':(x==null?'':rvT(x)))+'</td></tr>';};
+    L.innerHTML='<div class="meta" style="margin-bottom:10px"><span>Output VAT</span><b>'+stTk(U.so)+'</b><span>Input VAT</span><b>'+stTk(U.pi)+'</b><span>VDS credit (6.6)</span><b>'+stTk(U.vds)+'</b><span>'+(U.net<0?'Carried forward':'Net VAT payable')+'</span><b>'+stTk(U.net)+'</b></div>'+
+      tbl([{t:'Line'},{t:'Value excl. VAT',r:1},{t:'VAT',r:1}],[r('Sales with VAT (invoices + debit notes − credit notes)',U.sv,U.so),r('Sales without VAT',U.sn,null),r('Purchases + expenses with input VAT',U.pv,U.pi),r('Purchases + expenses without VAT',U.pn,null),
+        r('VDS credit — Mushak-6.6 received',null,U.vds),r('Net VAT payable = output − input − VDS'+(U.net<0?' (negative: carried forward)':''),null,U.net,true)])+
+      '<span class="lbl">Money in / out</span>'+tbl([{t:''},{t:'For VAT documents',r:1},{t:'For no-VAT documents',r:1},{t:'Not allocated yet',r:1}],
+        ['<tr><td>Received from customers</td><td class="r">'+rvT(U.rv)+'</td><td class="r">'+rvT(U.rn)+'</td><td class="r">'+rvT(U.ru)+'</td></tr>','<tr><td>Paid to suppliers</td><td class="r">'+rvT(U.yv)+'</td><td class="r">'+rvT(U.yn)+'</td><td class="r">'+rvT(U.yu)+'</td></tr>'])+
+      (U.m63?'<p class="sub"><b>'+U.m63+'</b> VAT invoice'+(U.m63===1?' has':'s have')+' no Mushak-6.3 no. yet.</p>':'')+(U.vdsWait>0.005?'<p class="sub">VDS Tk '+tk(U.vdsWait)+' deducted this month is not credited until its Mushak-6.6 arrives (Invoices &amp; receipts › Receipts).</p>':'')+
+      '<p class="sub">VAT / No VAT: invoices and notes by their own VAT % (from the quote), bills and expenses by the input VAT on them. Cancelled documents, recurring drafts and dishonoured cheques are left out.</p>';
+  }else if(VT.tab==='sv'||VT.tab==='sn'){
+    var a2=(VT.tab==='sv'?sv:sn).filter(hit),v=VT.tab==='sv';
+    document.getElementById('vtcnt').textContent=a2.length+' document'+(a2.length===1?'':'s')+' · '+mt+' · '+(v?'output VAT':'no VAT charged');
+    L.innerHTML=tbl(v?[{t:'Document'},{t:'Date'},{t:'Customer'},{t:'Mushak-6.3'},{t:'Value',r:1},{t:'VAT',r:1},{t:'Total',r:1}]:[{t:'Document'},{t:'Date'},{t:'Customer'},{t:'Job'},{t:'Value',r:1}],
+      a2.map(function(x){return '<tr><td>'+dn(x)+'</td><td>'+fmtDay(x.d)+'</td><td>'+esc(x.cust)+'</td>'+(v?'<td>'+(x.k==='INV'?(x.m63?esc(x.m63):'<small class="tag chg">no 6.3 no.</small>'):(x.m63?'<small>on '+esc(x.m63)+'</small>':'—'))+'</td><td class="r">'+tk(x.ex)+'</td><td class="r">'+tk(x.vat)+'</td><td class="r">'+tk(x.tot)+'</td>':'<td>'+esc(x.job||'—')+'</td><td class="r">'+tk(x.ex)+'</td>')+'</tr>';}),
+      '<tr><td><b>Total</b></td><td></td><td></td>'+(v?'<td></td><td class="r"><b>'+tk(sm(a2,'ex'))+'</b></td><td class="r"><b>'+tk(sm(a2,'vat'))+'</b></td><td class="r"><b>'+tk(sm(a2,'tot'))+'</b></td>':'<td></td><td class="r"><b>'+tk(sm(a2,'ex'))+'</b></td>')+'</tr>');
+  }else if(VT.tab==='pv'||VT.tab==='pn'){
+    var b2=(VT.tab==='pv'?pv:pn).filter(hit),w=VT.tab==='pv';
+    document.getElementById('vtcnt').textContent=b2.length+' bill'+(b2.length===1?'':'s')+' / expense'+(b2.length===1?'':'s')+' · '+mt+' · '+(w?'input VAT':'no input VAT');
+    L.innerHTML=tbl([{t:'Record'},{t:'Date'},{t:'Supplier / payee'},{t:'Their inv. / category'},{t:'Job'},{t:'Value',r:1}].concat(w?[{t:'VAT',r:1},{t:'Total',r:1}]:[]),
+      b2.map(function(x){return '<tr><td>'+dn(x)+'</td><td>'+fmtDay(x.d)+'</td><td>'+esc(x.party)+'</td><td>'+esc(x.ref||'—')+'</td><td>'+(x.job?esc(x.job):'<span class="tag">Office</span>')+'</td><td class="r">'+tk(x.ex)+'</td>'+(w?'<td class="r">'+tk(x.vat)+'</td><td class="r">'+tk(x.tot)+'</td>':'')+'</tr>';}),
+      '<tr><td><b>Total</b></td><td></td><td></td><td></td><td></td><td class="r"><b>'+tk(sm(b2,'ex'))+'</b></td>'+(w?'<td class="r"><b>'+tk(sm(b2,'vat'))+'</b></td><td class="r"><b>'+tk(sm(b2,'tot'))+'</b></td>':'')+'</tr>');
+  }else{
+    var mi=VT.tab==='mi',c2=(mi?D.rcpts:D.pays).filter(hit);
+    document.getElementById('vtcnt').textContent=c2.length+(mi?' receipt':' payment')+(c2.length===1?'':'s')+' · '+mt+' · split by the documents '+(mi?'they pay':'they pay (bills)');
+    L.innerHTML=tbl([{t:mi?'Receipt':'Payment'},{t:'Date'},{t:mi?'Customer':'Supplier'},{t:'Method'},{t:'VAT part',r:1},{t:'No-VAT part',r:1},{t:'Not allocated',r:1}].concat(mi?[{t:'VDS',r:1}]:[]),
+      c2.map(function(x){return '<tr><td><span class="qno">'+esc(x.no)+'</span> '+vtTag(x.tag)+'</td><td>'+fmtDay(x.d)+'</td><td>'+esc(mi?x.cust:x.party)+'</td><td><small>'+esc(x.method)+(x.ref?' · '+esc(x.ref):'')+'</small></td><td class="r">'+rvT(x.vat)+'</td><td class="r">'+rvT(x.nov)+'</td><td class="r">'+rvT(x.un)+'</td>'+
+        (mi?'<td class="r">'+(x.vds>0.005?tk(x.vds)+(x.m66?' <small>6.6 ✓</small>':' <small class="tag chg">6.6 due</small>'):'—')+'</td>':'')+'</tr>';}),
+      '<tr><td><b>Total</b></td><td></td><td></td><td></td><td class="r"><b>'+rvT(sm(c2,'vat'))+'</b></td><td class="r"><b>'+rvT(sm(c2,'nov'))+'</b></td><td class="r"><b>'+rvT(sm(c2,'un'))+'</b></td>'+(mi?'<td class="r"><b>'+rvT(sm(c2,'vds'))+'</b></td>':'')+'</tr>');
+  }
 }
 
 /* ======================= AC › Expenses (Batch 17): daily + monthly, recurring monthly, site claims ======================= */
@@ -979,8 +1054,8 @@ function exDraw(){
   var F=document.getElementById('exf'),q=EX.q,hit=function(p){return !q||p.join(' ').toLowerCase().indexOf(q)>=0;};
   if(EX.tab==='today'||EX.tab==='month'||EX.tab==='all'){
     var co=[{v:'',t:'All categories'}].concat(D.cats.map(function(c){return {v:c,t:c};})),jo=[{v:'',t:'Jobs + Office'},{v:'-',t:'Office only'}].concat(D.jobs.map(function(j){return {v:j.no,t:j.no+' · '+j.cust};}));
-    var so=function(id,o,v){return '<select class="inp sm" id="'+id+'" aria-label="Filter">'+o.map(function(x){return '<option value="'+esc(x.v)+'"'+(x.v===v?' selected':'')+'>'+esc(x.t)+'</option>';}).join('')+'</select>';};
-    F.innerHTML=(EX.tab==='month'?'<input class="inp sm" id="exm" type="month" value="'+esc(EX.mon)+'" aria-label="Month" style="max-width:170px"> ':'')+so('exc',co,EX.cat)+' '+so('exj',jo,EX.job);
+    var so=function(id,o,v){return '<select class="inp sm fit" id="'+id+'" aria-label="Filter">'+o.map(function(x){return '<option value="'+esc(x.v)+'"'+(x.v===v?' selected':'')+'>'+esc(x.t)+'</option>';}).join('')+'</select>';};
+    F.innerHTML=(EX.tab==='month'?'<input class="inp sm fit" id="exm" type="month" value="'+esc(EX.mon)+'" aria-label="Month" style="min-width:190px"> ':'')+so('exc',co,EX.cat)+' '+so('exj',jo,EX.job);
     document.getElementById('exc').onchange=function(){EX.cat=this.value;exDraw();};document.getElementById('exj').onchange=function(){EX.job=this.value;exDraw();};
     var m0=document.getElementById('exm');if(m0)m0.onchange=function(){if(/^\d{4}-\d{2}$/.test(this.value)){EX.mon=this.value;exDraw();}};
     var xs=D.exps.filter(function(x){return x.st!=='Draft'&&(EX.tab==='all'||(EX.tab==='today'?x.d===D.today:exMon(x.d)===EX.mon))&&(!EX.cat||x.cat===EX.cat)&&(!EX.job||(EX.job==='-'?!x.job:x.job===EX.job))&&hit([x.id,x.cat,x.payee,x.notes,x.job,x.cust,x.method,x.ref]);})
