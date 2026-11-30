@@ -26,7 +26,7 @@ function makeDom() {
             try { ctx.__a = JSON.parse(JSON.stringify(args)); const r = V(k + '.apply(null, __a)'); ok(r === undefined ? null : JSON.parse(JSON.stringify(r))); }
             catch (e) { (global.ERRS = global.ERRS || []).push(k + ':' + e.message); fail(new w.Error(e.message)); } }, 1); };
         } }); return p; } } };
-      w.open = () => null; w.HTMLElement.prototype.scrollIntoView = function () {};
+      w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ w.HTMLElement.prototype.scrollIntoView = function () {};
     } });
   return dom;
 }
@@ -109,7 +109,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok('B6a quote PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
     P = pop(); click($('#qprt')); await wait(120);
     ok('B6b quote Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
-    w.open = () => null; TT.length = 0; }
+    w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ TT.length = 0; }
   V("QF5_STUB_.mk0 = QF5_STUB_.make; PD.update('QuoteLines', PD.rows('QuoteLines').filter(function (l) { return l.QuoteNo === 'CAE/Q/2026/002'; })[0], { Qty: 27 }); QF5_STUB_.make = function () { throw new Error('PG no PDF'); };"); TT.length = 0;
   w.qPdfBg('CAE/Q/2026/002'); const busy1 = $('#qpdf').disabled + ':' + $('#qpdf').textContent + ':mail ' + ($('#qmail') ? $('#qmail').disabled : 'none'); console.log('B1', busy1); await wait(120);
   V("QF5_STUB_.make = QF5_STUB_.mk0;");

@@ -26,7 +26,7 @@ function makeDom() {
             try { ctx.__a = JSON.parse(JSON.stringify(args)); const r = V(k + '.apply(null, __a)'); ok(r === undefined ? null : JSON.parse(JSON.stringify(r))); }
             catch (e) { (global.ERRS = global.ERRS || []).push(k + ':' + e.message); fail(new w.Error(e.message)); } }, 1); };
         } }); return p; } } };
-      w.open = () => null; w.HTMLElement.prototype.scrollIntoView = function () {};
+      w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ w.HTMLElement.prototype.scrollIntoView = function () {};
     } });
   return dom;
 }
@@ -84,7 +84,7 @@ V(`oSaveLogin_(PE, { email: 'ps2@p.com', name: 'ps2 user', depts: { PS: 2 }, pas
     ok('B6c challan PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
     P = pop(); click($('#cvpr')); await wait(150);
     ok('B6d challan Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
-    w.open = () => null; V('QF5_STUB_.make = QF5_STUB_.mk0'); }
+    w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ V('QF5_STUB_.make = QF5_STUB_.mk0'); }
   ok('CHP8 stock moved on the server', V(`stockAt(PD, 'RL-STD-20', 'LOC-YARD')`) === 30);
   click($('#cvb')); await wait(150);
   click(tile('returns') || $('#chb')); await wait(10);

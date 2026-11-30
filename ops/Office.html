@@ -168,7 +168,7 @@ textarea.inp{height:auto;min-height:84px;padding:10px 14px;resize:vertical;line-
 .empty{color:var(--muted);padding:30px 16px;text-align:center;border:1px dashed var(--line2);border-radius:var(--r);grid-column:1/-1}
 
 /* ---------- dialog (bottom sheet on phones) ---------- */
-.dlgw{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:flex-end;justify-content:center;z-index:30}
+.dlgw{position:fixed;inset:0;background:rgba(0,0,0,.62);display:flex;align-items:flex-end;justify-content:center;z-index:30}.dlgw.dlg2{z-index:40;background:rgba(0,0,0,.45)}
 .dlg{width:100%;max-width:580px;max-height:92vh;overflow:auto;background:var(--card);border:1px solid var(--line2);border-radius:18px 18px 0 0;padding:20px 18px 18px;box-shadow:var(--shadow)}
 .dlg h3{margin:0 0 4px;font-size:19px}
 .dlg p.sub{color:var(--muted);font-size:14px;margin:0 0 16px}
@@ -333,7 +333,7 @@ span.tv{cursor:default}
 .qe-tab .mini:hover{color:var(--teal2);border-color:var(--teal)}
 .qe-tab .mini.del:hover{color:#fda4af;border-color:var(--red)}
 .qe-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:4px;align-items:center}
-img.qth{width:36px;height:36px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid var(--line);vertical-align:middle;margin-right:6px;float:left}.qe-tags img.qth{float:none;width:28px;height:28px;margin:0}
+img.qth{box-sizing:border-box;width:44px;height:44px;padding:4px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid #c9ced2;box-shadow:0 1px 2px rgba(0,0,0,.35);vertical-align:middle;margin-right:8px;float:left}.qe-tags img.qth{float:none;width:34px;height:34px;padding:3px;margin:0} /* B21: a white tile with padding + thin border, crisp on the dark screen */
 .qe-tags span{font-size:11px;font-weight:700;padding:1px 7px;border-radius:999px;background:var(--card2);color:var(--muted)}
 .qe-tags span.o{background:var(--amberbg);color:var(--amber)}
 .qe-tags span.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600}
@@ -487,8 +487,39 @@ function ic(n){return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+I
 
 /* ======================= server bridge ======================= */
 var LIVE = (typeof google!=='undefined' && google.script && google.script.run);
+/* B21 (user 30 Nov): every cancel / undo / write-off / delete asks twice. Step 1 = the screen's own box (reason); step 2 = this box, raised here in call()
+   itself, so no screen can leave it out. "No" = nothing is sent: the first box comes back as it was. */
+var C2={officeBillCancel:1,officeChallanCancel:1,officeContractCancel:1,officeExpCancel:1,officeFaCancel:1,officeInvCancel:1,officeNoteCancel:1,officePayCancel:1,officePoCancel:1,
+  officeProdCancel:1,officeQuoteCancel:1,officeRcCancel:1,officeRepairCancel:1,officeRfqCancel:1,officeScrapSaleCancel:1,officeStockInCancel:1,
+  officeFaUndo:'undo the depreciation run',officeFaUndispose:'undo the disposal of',officeJobClose:'close and settle',officeTrackDel:'remove',officeSigRemove:'remove the signature',
+  officeRcCheque:function(a){return a[2]==='Dishonoured'?'mark as dishonoured':'';},officeExpClaim:function(a){return a[2]&&a[2].ok===false?'reject':'';}};
+function c2Verb(fn,a){var v=Object.prototype.hasOwnProperty.call(C2,fn)?C2[fn]:'';if(typeof v==='function')v=v(a);return v===1?'cancel':v||'';}
+function c2No(a){var s='';(function f(v,d){if(s||d>2)return;if(typeof v==='string'){if(/^(CAE\/[A-Z]+\/|[A-Z]{2,5}-)[A-Za-z0-9\/-]*\d/.test(v))s=v;}
+  else if(v&&typeof v==='object'&&!Array.isArray(v))['no','job','id','inv','rc','note','po','rfq'].concat(Object.keys(v)).forEach(function(k){f(v[k],d+1);});})(a.slice(1),0);
+  if(!s)a.slice(1).forEach(function(v){if(!s&&typeof v==='string'&&/\d/.test(v)&&v.length<=40&&!/\s/.test(v))s=v;});return s;}
+function c2Ask(verb,no){
+  return new Promise(function(res){
+    if(window.CONFIRM2_AUTO)return res(true); /* old page tests only (they test what the cancel does); pg_b21 tests this box */
+    var o=document.getElementById('dlg2');if(o)o.parentNode.removeChild(o);
+    var w=document.createElement('div'),t=verb+(no?' '+no:'');w.className='dlgw dlg2';w.id='dlg2';
+    w.innerHTML='<div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="c2t" aria-describedby="c2s"><h3 id="c2t">Really '+esc(t)+'?</h3><p class="sub" id="c2s">This can\'t be undone. Press the red button only if you are sure.</p>'+
+      '<div class="dfoot"><button type="button" class="btn btn-ghost" id="c2no">No, go back</button><button type="button" class="btn btn-danger" id="c2yes">'+ic('ban')+'Yes, '+esc(t)+'</button></div></div>';
+    document.body.appendChild(w);
+    var end=function(ok){if(w.parentNode)w.parentNode.removeChild(w);res(ok);};
+    w.querySelector('#c2yes').onclick=function(){end(true);};w.querySelector('#c2no').onclick=function(){end(false);};
+    setTimeout(function(){var b=w.querySelector('#c2no');if(b&&b.focus)b.focus();},0);
+  });
+}
+function c2Back(){ /* "No": the first box as it was (button, busy flag), nothing sent */
+  var d=document.getElementById('dlg')||document;DLG.busy=false;
+  [].forEach.call(d.querySelectorAll('button[data-l]'),function(b){if(b.disabled)busyBtn(b,false);});toast('Nothing changed.');
+}
 function call(fn){
-  var args=[].slice.call(arguments,1);
+  var args=[].slice.call(arguments,1),v=c2Verb(fn,args);
+  if(v)return c2Ask(v,fn==='officeSigRemove'?'':c2No(args)).then(function(ok){if(!ok){c2Back();return new Promise(function(){});}return call0(fn,args);});
+  return call0(fn,args);
+}
+function call0(fn,args){
   if(!LIVE) return Mock[fn]?Mock[fn].apply(null,args):Promise.reject('Preview: this screen has no demo data'); /* preview: screens without demo data say so */
   return new Promise(function(res,rej){
     var r=google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(e&&e.message||String(e));});
@@ -1385,11 +1416,12 @@ function exRecEdit(id){
 }
 
 /* ======================= HR › Settings (Batch 15): company, bank, taxes / payment, hire defaults, terms text, number series ======================= */
-var SE={d:null,seq:0,tab:'co',q:'',ty:'All'},SE_TABS=[['co','Company'],['bank','Bank details'],['tax','VAT, taxes & payment'],['hire','Hire defaults'],['dep','Depreciation'],['terms','Terms text'],['seq','Number series']];
+var SE={d:null,seq:0,tab:'co',q:'',ty:'All'},SE_TABS=[['co','Company'],['bank','Bank details'],['tax','VAT, taxes & payment'],['hire','Hire defaults'],['dep','Depreciation'],['mail','Email texts'],['terms','Terms text'],['seq','Number series']];
 function seErr(m){var k=code(m).split('|');
   if(k[0]==='BADINPUT'){var f=SE.d?cuArr(SE.d.f).filter(function(x){return x.k===k[1];})[0]:null;if(!f)return 'Check <b>'+esc(k[1]||'the values')+'</b>.';
     var w={p:'a % from '+f.min+' to '+f.max,i:'a whole number from '+f.min+' to '+f.max,n:'a number from '+f.min+' to '+f.max,em:'a valid email address (or blank)',no:'letters, digits, spaces or - only (max 40)',ms:'name:% | name:% … adding up to 100',l:'one of the list'}[f.ty]||(f.req?'it can\'t be blank (max 150 characters)':'max 150 / 300 characters');
     return 'Check <b>'+esc(f.t)+'</b>: '+w+'.';}
+  if(k[0]==='NESTED')return 'A <b>[fill-in]</b> can\'t hold another [fill-in] (it leaves a stray ] once filled). Close the first ] before the next [.';
   if(k[0]==='BADTOKEN')return 'Unknown field <b>{{'+esc(k[1]||'')+'}}</b>. Use only the fields listed under the text.';
   if(k[0]==='NOACCESS')return 'Only a Director (HR level 4) can see and change Settings.';
   return arErr(m);}
@@ -1411,10 +1443,11 @@ function seDraw(){
   L.innerHTML='<div class="box">'+fs.map(function(f){var id='sf_'+cuS(f.k),v=cuS(f.v),h=f.note?esc(cuS(f.note)):'';
       if(f.ty==='l')return '<label class="fld"><span>'+esc(cuS(f.t))+'</span><select class="inp np" id="'+id+'">'+(v?'':'<option value="" selected>— not set —</option>')+stList(f.opts).map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>'+(h?'<small>'+h+'</small>':'')+'</label>';
       if(f.ty==='a')return '<label class="fld"><span>'+esc(cuS(f.t))+'</span><textarea class="inp np" id="'+id+'" maxlength="300" rows="2">'+esc(v)+'</textarea>'+(h?'<small>'+h+'</small>':'')+'</label>';
+      if(f.ty==='m')return '<label class="fld"><span>'+esc(cuS(f.t))+'</span><textarea class="inp np" id="'+id+'" maxlength="2000" style="height:auto;min-height:'+(v.length>130?170:52)+'px;padding-top:8px;line-height:1.4">'+esc(v)+'</textarea>'+(h?'<small>'+h+'</small>':'')+'</label>'; /* B21 */
       var ty=f.ty==='em'?'email':f.ty==='p'||f.ty==='i'||f.ty==='n'?'number':'text';
       return chFld(id,esc(cuS(f.t)),v,f.ty==='p'?'%':'',ty,h);}).join('')+
     (SE.tab==='bank'&&blank.length?'<div class="note">'+ic('alert')+'<span>Blank bank details print as <b>[to fill in Settings]</b> on invoices and proforma invoices.</span></div>':'')+
-    (SE.tab==='dep'?'<p class="sub">Per class: straight-line = (cost − residual value) × rate a year; reducing balance = book value × rate a year; charged monthly (÷ 12) by Accounts › Fixed assets. Nothing is guessed — a class without a rate can\'t be run.</p>':'')+(SE.tab==='tax'||SE.tab==='hire'?'<p class="sub">Company defaults: a quote or customer with its own value keeps it. Percentages are typed as % (15 = 15%).</p>':'')+
+    (SE.tab==='dep'?'<p class="sub">Per class: straight-line = (cost − residual value) × rate a year; reducing balance = book value × rate a year; charged monthly (÷ 12) by Accounts › Fixed assets. Nothing is guessed — a class without a rate can\'t be run.</p>':'')+(SE.tab==='mail'?'<p class="sub">The message each Email box opens with (it can still be changed before sending). {{fields}} are filled from the document; a line whose fields are all empty is left out. Empty a box to go back to the standard text.</p>':'')+(SE.tab==='tax'||SE.tab==='hire'?'<p class="sub">Company defaults: a quote or customer with its own value keeps it. Percentages are typed as % (15 = 15%).</p>':'')+
     '<div class="dfoot"><span class="sub">Every change is written to the Log tab (who, old → new).</span><button type="button" class="btn btn-primary" id="ses">'+ic('check')+'Save changes</button></div></div>';
   fs.forEach(function(f){var e=document.getElementById('sf_'+cuS(f.k));if(e&&(f.ty==='p'||f.ty==='n')){e.step='any';e.min=f.min;e.max=f.max;}else if(e&&f.ty==='i'){e.step='1';e.min=f.min;e.max=f.max;}});
   var sv=document.getElementById('ses');sv.onclick=function(){if(sv.disabled)return;var v={},n=0;
@@ -2875,13 +2908,20 @@ function docDl(u){var m=String(u).match(/\/d\/([\w-]{20,})/)||String(u).match(/[
 function docBtns(p,mail){return '<button type="button" class="btn btn-ghost btn-sm" id="'+p+'pr">'+ic('doc')+'Print</button>'+(mail?'<button type="button" class="btn btn-ghost btn-sm" id="'+p+'em">'+ic('mail')+'Email</button>':'');}
 function docErr(m){var k=code(m).split('|');switch(k[0]){case 'NOEMAIL':return 'No email address on file — type one in <b>To</b>.';case 'SENTNOW':return 'It was emailed a moment ago — nothing sent again.';case 'LIMIT':return 'Daily email limit reached (30 per login). Try tomorrow.';
   case 'BADINPUT':return k[1]==='to'||k[1]==='cc'?'Check the email address'+(k[1]==='cc'?'es in Cc':'es in To')+' (up to 10, comma-separated).':k[1]==='message'?'The message is too long.':arErr(m);default:return arErr(m);}}
+/* B21: every Email box opens with the standard text for this document and scope already typed (HR › Settings › Email texts); the person may change it */
+var EM_TA=' style="height:auto;min-height:190px;padding-top:10px;line-height:1.45"';
+function emFill(id,what,no,btn){var t=document.getElementById(id),my=DLG.seq;if(!t)return;t.value='';t.placeholder='Loading the standard text…';t.readOnly=true;if(btn)btn.disabled=true;
+  var done=function(v){if(my!==DLG.seq)return;var x=document.getElementById(id);if(!x)return;x.readOnly=false;x.placeholder='Type the message';if(v)x.value=v;if(btn)btn.disabled=false;};
+  call('officeEmailText',S.token,what,no).then(function(r){done(r&&typeof r.text==='string'?r.text:'');},function(m){if(srvGate(m))return;done('');});}
+function emBody(id){var t=document.getElementById(id),v=t?t.value.replace(/\s+$/,''):'';if(!v.trim()){dlgErr('Type the message.');if(t)t.focus();return null;}return v;}
 function docMailDlg(what,no,after){
   var my=openDlg('<h3 id="dlgt">Email '+esc(no)+'</h3><p class="sub">The PDF as it prints now goes as an attachment, from the company email. Leave <b>To</b> blank to use the '+(what==='PO'?'supplier':'client')+'\'s email on file.</p><div id="derr"></div>'+
-    chFld('dmto','To','','client@example.com — blank = on file','text','')+chFld('dmcc','Cc','','optional','text','')+'<label class="fld"><span>Message</span><textarea class="inp np" id="dmno" placeholder="optional note above the standard text" style="height:auto;min-height:70px;padding-top:10px"></textarea></label>'+
+    chFld('dmto','To','','client@example.com — blank = on file','text','')+chFld('dmcc','Cc','','optional','text','')+'<label class="fld"><span>Message</span><textarea class="inp np" id="dmno" maxlength="4000"'+EM_TA+'></textarea><small>The standard text for this document — change it if you like. The signature is added when sent.</small></label>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('mail')+'Send</button></div>');
   var yes=document.getElementById('dyes'),g=function(i){return document.getElementById(i).value.trim();};document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
-  yes.onclick=function(){if(DLG.busy)return;dlgErr('');DLG.busy=true;busyBtn(yes,true,'Sending…');
-    call('officeDocEmail',S.token,what,no,{to:g('dmto'),cc:g('dmcc'),note:document.getElementById('dmno').value}).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();r=chObj(r);toast(no+' emailed to '+cuArr(r.to).map(cuS).join(', ')+'.');if(after)after(r);},
+  emFill('dmno',what,no,yes);
+  yes.onclick=function(){if(DLG.busy)return;dlgErr('');var bd=emBody('dmno');if(bd==null)return;DLG.busy=true;busyBtn(yes,true,'Sending…');
+    call('officeDocEmail',S.token,what,no,{to:g('dmto'),cc:g('dmcc'),body:bd}).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();r=chObj(r);toast(no+' emailed to '+cuArr(r.to).map(cuS).join(', ')+'.');if(after)after(r);},
       function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(srvGate(m))return;dlgErr(docErr(m));});};
 }
 function arShell(title,body){shell('Accounts · '+title,'<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="arvb">'+ic('back')+' Invoices & receipts</button></div><div id="arv">'+body+'</div>');document.getElementById('arvb').onclick=function(){viewAr(AR.tab,true);};}
@@ -3360,9 +3400,9 @@ function rfqView(no){
 function rfqMail(r){
   var none=r.sups.filter(function(s){var x=PO.d.sups.filter(function(y){return y.id===s;})[0];return !x||!x.email;});
   openDlg('<h3 id="dlgt">Email '+esc(r.no)+' to the suppliers</h3><p class="sub">One email per supplier with the RFQ PDF, from the company email.'+(none.length?' <b>No email on file:</b> '+esc(none.map(poSup).join(', '))+' (send them the PDF yourself).':'')+'</p><div id="derr"></div>'+
-    '<label class="fld"><span>Message</span><textarea class="inp np" id="rmn" placeholder="optional note above the standard text" style="height:auto;min-height:70px;padding-top:10px"></textarea></label><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('mail')+'Send</button></div>');
+    '<label class="fld"><span>Message</span><textarea class="inp np" id="rmn" maxlength="4000"'+EM_TA+'></textarea><small>The standard text — change it if you like. <b>{{Contact}}</b> becomes each supplier\'s contact person; the signature is added when sent.</small></label><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('mail')+'Send</button></div>');
   document.getElementById('dno').onclick=function(){if(!DLG.busy)rfqView(r.no);};
-  var y=document.getElementById('dyes');y.onclick=function(){dlgErr('');poSend(function(){return call('officeRfqEmail',S.token,r.no,{note:document.getElementById('rmn').value});},y,function(o){var s=stList(o.sent),n=stList(o.none),t=r.no+' emailed to '+(s.map(poSup).join(', ')||'nobody')+(n.length?'; no email: '+n.map(poSup).join(', '):'')+'.';poReload(function(){rfqView(r.no);toast(t);});},'Sending…');};
+  var y=document.getElementById('dyes');emFill('rmn','RFQ',r.no,y);y.onclick=function(){dlgErr('');var bd=emBody('rmn');if(bd==null)return;poSend(function(){return call('officeRfqEmail',S.token,r.no,{body:bd});},y,function(o){var s=stList(o.sent),n=stList(o.none),t=r.no+' emailed to '+(s.map(poSup).join(', ')||'nobody')+(n.length?'; no email: '+n.map(poSup).join(', '):'')+'.';poReload(function(){rfqView(r.no);toast(t);});},'Sending…');};
 }
 function rfqPrices(r,sup){
   var pr=function(l){return r.replies.filter(function(x){return x.sup===sup&&x.line===l;})[0];},f=r.replies.filter(function(x){return x.sup===sup;})[0]||{};
@@ -4034,6 +4074,7 @@ function openDlg(html){
   return DLG.seq;
 }
 document.addEventListener('keydown',function(e){
+  var w2=document.getElementById('dlg2');if(w2){if(e.key==='Escape'){e.preventDefault();var n=w2.querySelector('#c2no');if(n)n.click();}else if(e.key==='Tab'){e.preventDefault();var bs=[].slice.call(w2.querySelectorAll('button'));var i=bs.indexOf(document.activeElement);bs[(i+(e.shiftKey?-1:1)+bs.length)%bs.length].focus();}return;} /* B21: the second box first */
   var w=document.getElementById('dlg');if(!w)return;
   if(e.key==='Escape'&&!DLG.busy){e.preventDefault();closeDlg();return;}
   if(e.key!=='Tab')return; /* Tab stays inside the dialog */
@@ -4851,18 +4892,19 @@ function quoteEmailDlg(){
   var my=openDlg('<h3 id="dlgt">Email '+esc(q.no)+'</h3><p class="sub">The quote PDF goes out from the company address with the director\'s signature'+(q.pdf?'':' (the PDF is made first)')+'. '+(q.status==='Draft'?'The quote then shows as <b>Sent</b>.':'')+'</p><div id="derr"></div>'+
     '<label class="fld"><span>To</span><input class="inp np" id="mto" type="email" multiple maxlength="400" autocomplete="off" value="'+esc(q.email)+'"><small>Several addresses: separate with a comma.</small></label>'+
     '<label class="fld"><span>Cc</span><input class="inp np" id="mcc" type="email" multiple maxlength="400" autocomplete="off" value="'+esc(q.myEmail)+'"></label>'+
-    '<label class="fld"><span>Message (optional)</span><textarea class="inp np" id="mno" rows="3" maxlength="2000" placeholder="Added after the greeting, above the standard text"></textarea></label>'+
+    '<label class="fld"><span>Message</span><textarea class="inp np" id="mno" maxlength="4000"'+EM_TA+'></textarea><small>The standard text for this quote — change it if you like. The signature is added when sent.</small></label>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="mcan">Cancel</button><button type="button" class="btn btn-primary" id="msend">'+ic('mail')+' Send</button></div>');
   var to=document.getElementById('mto'),cc=document.getElementById('mcc'),send=document.getElementById('msend');
   var re=/^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/,list=function(s){return s.split(/[,;\s]+/).filter(Boolean);};
-  document.getElementById('mcan').onclick=function(){if(!DLG.busy)closeDlg();};
+  document.getElementById('mcan').onclick=function(){if(!DLG.busy)closeDlg();};emFill('mno','Quote',q.no,send);
   send.onclick=function(){
     if(DLG.busy)return;to.classList.remove('bad');cc.classList.remove('bad');dlgErr('');
     var a=list(to.value),b=list(cc.value);
     if(!a.length||!a.every(function(x){return re.test(x);})){to.classList.add('bad');dlgErr('Enter the client\'s email address.');to.focus();return;}
     if(!b.every(function(x){return re.test(x);})){cc.classList.add('bad');dlgErr('Check the Cc address.');cc.focus();return;}
+    var bd=emBody('mno');if(bd==null)return;
     DLG.busy=true;busyBtn(send,true,'Sending…');
-    call('officeQuoteEmail',S.token,q.no,q.tv,{to:a.join(', '),cc:b.join(', '),note:document.getElementById('mno').value}).then(function(r){
+    call('officeQuoteEmail',S.token,q.no,q.tv,{to:a.join(', '),cc:b.join(', '),body:bd}).then(function(r){
       if(my!==DLG.seq)return;DLG.busy=false;closeDlg();
       toast(q.no+' sent to '+(r&&Array.isArray(r.to)?r.to.join(', '):a.join(', '))+'.'+(r&&r.was==='Draft'&&r.status==='Sent'?' Now Sent.':''));quoteLoad(q.no);
     },function(m){
