@@ -5992,6 +5992,263 @@ function officeVatPdf(token, month) {
 }
 OFFICE_WEB_API_.push('officeVatList', 'officeVatPdf');
 
+// ----------------------------------------------------------------- Batch 19 (30 Nov): AC › Fixed assets & depreciation
+// Register (tab Assets): code by class FA-<class>-0001 (series FA<class>), name, serial, purchase date, cost, residual value, depreciation already charged
+// before this system (opening), supplier bill link (optional; that bill is then a capital purchase, left out of the company P/L costs), location, job,
+// scaffold item + qty (class SCF: rental stock is depreciated too — user 30 Nov), notes. Status Active / Disposed / Cancelled (entered by mistake).
+// Rates per class in HR › Settings › Depreciation (Dep<class>Method = Straight-line | Reducing balance, Dep<class>Rate = % a year): none guessed — a run
+// is refused while a class that needs one has none (NORATE). Monthly charge: straight-line (cost − residual) × rate / 12; reducing balance book value ×
+// rate / 12; never below the residual value. From the purchase month; not in the month of a disposal or after it.
+// Monthly run (tabs DepRuns + DepLines): one per month, in order (the first any month up to now, then the month after the last one), refused twice;
+// a line counts only while its run is Posted. Undo = the latest run only (AC 3 / Director, reason). Disposal (Sold / Scrapped / Written off): book value
+// at the date, gain / loss = proceeds − book value; refused in a month that already has a run (undo it first). Undo a disposal likewise.
+// Company P/L by month = job P/L (invoices + debit − credit notes, ex VAT, − bills and expenses on jobs) − office costs (bills without a job, office
+// expenses) − depreciation + gain / loss on disposals. Capital bills (linked to an asset) are left out of costs (shown apart).
+// Rights: see AC 1+ / Director; add / edit / run: AC 2+; undo a run, dispose, undo a disposal, cancel an asset: AC 3 / Director.
+// officeFaList(token) -> {can, today, cls, assets, runs, next, bills, jobs, items} · officeFaGet(token, id) -> {a, lines}
+// officeFaSave(token, x) x = {id + ev | nonce, cls, name, serial, date, cost, salvage, open, bill, loc, job, item, qty, notes} -> {id}
+// officeFaCancel(token, id, ev, why) · officeFaRun(token, month, go) -> {mon, lines, tot, missing, id?} · officeFaUndo(token, runId, why)
+// officeFaDispose(token, id, ev, x) x = {date, kind, amt, method, ref, to, why} -> {id, nbv, gain} · officeFaUndispose(token, id, ev, why)
+// officeFaPl(token, month) -> {to, rows (12 months), jobs, cap} · officeFaPdf(token) (PDF › Fixed assets, "CAE Fixed assets <date>", FA-<date>)
+// Codes: NOACCESS, BUSY, SLOW, BADINPUT|field, NOTFOUND, STALE, FASTATE|status, DEPLOCK, NORATE|classes, DEPDONE|month, DEPORDER|month, DEPLAST, DEPRUN|month.
+var OB19_CL_ = [['MCH', 'Machinery & equipment'], ['VEH', 'Vehicles'], ['TLS', 'Tools'], ['IT', 'Computers & IT'], ['FUR', 'Furniture & fittings'], ['SCF', 'Scaffold (rental stock)']];
+var OB19_AH_ = ['AssetID', 'Class', 'Name', 'Serial', 'PurchDate', 'Cost', 'Salvage', 'OpenDep', 'BillID', 'Location', 'JobNo', 'ItemCode', 'Qty', 'Notes', 'Status',
+  'DispDate', 'DispKind', 'DispAmount', 'DispMethod', 'DispRef', 'DispTo', 'DispReason', 'DispNBV', 'DispGain', 'CancelReason', 'MadeBy', 'Nonce', 'UpdatedAt'];
+var OB19_RH_ = ['RunID', 'Month', 'Total', 'Assets', 'Status', 'MadeBy', 'MadeAt', 'UndoneBy', 'UndoReason'], OB19_LH_ = ['RunID', 'Month', 'AssetID', 'Amount', 'NBVOpen', 'NBVClose', 'Months'];
+var OB19_ID_ = /^FA-(MCH|VEH|TLS|IT|FUR|SCF)-\d{4,6}$/, OB19_RID_ = /^DEP-20\d\d-(0[1-9]|1[0-2])-\d{1,3}$/, OB19_KIND_ = ['Sold', 'Scrapped', 'Written off'], OB19_M_ = ['Straight-line', 'Reducing balance'];
+var OB19_OPT_ = null; // officeFaPdf -> specFa_ (the day)
+OB19_CL_.forEach(function (c) { // HR › Settings › Depreciation (B15 form): method + rate per class, blank until the user types them
+  OB15_F_.push(['Dep' + c[0] + 'Method', 'dep', c[1] + ' — method', 'l', OB19_M_], ['Dep' + c[0] + 'Rate', 'dep', c[1] + ' — rate % a year', 'p', 0, 100, c[0] === 'SCF' ? 'Scaffold rental stock (ringlock, frames, tubes, boards).' : '']);
+  OB15_SEQ_['FA' + c[0]] = 'Fixed assets — ' + c[1].toLowerCase();
+});
+function oB19Db_(db) { if (db && !db.w4dX_) db.w4dX_ = OB11_TABS_.concat(['Assets', 'DepRuns', 'DepLines'].filter(function (t) { return db.hasTab(t); })); return db; }
+function oB19See_(a) { return oIsDir_(a) || (a.AC || 0) >= 1; }
+function oB19Can_(a) { return oIsDir_(a) || (a.AC || 0) >= 2; }
+function oB19Head_(a) { return oIsDir_(a) || (a.AC || 0) >= 3; }
+function oB19Ready_(db) { return db.hasTab('Assets') && db.hasTab('DepRuns') && db.hasTab('DepLines'); }
+function oB19Setup_(env, db) { // first write: the three tabs + the FA series (safe to repeat)
+  [['Assets', OB19_AH_], ['DepRuns', OB19_RH_], ['DepLines', OB19_LH_]].forEach(function (t) { if (!db.hasTab(t[0])) db.ensureTab(t[0], t[1]); else t[1].forEach(function (c) { db.ensureColumn(t[0], c); }); });
+  OB19_CL_.forEach(function (c) { if (!find(db.rows('Sequences'), 'SeqKey', 'FA' + c[0])) db.insert('Sequences', { SeqKey: 'FA' + c[0], Prefix: 'FA-' + c[0] + '-', Year: '', Pad: 4, LastNo: 0 }); });
+}
+function oB19W_(token, can, fn) { return oStW_(token, can, function (env, db, L) { oB19Db_(db); if (!oB19Ready_(db)) oB19Setup_(env, db); return fn(env, db, L); }); }
+function oB19Rows_(db, t) { return db.hasTab(t) ? db.rows(t) : []; }
+function oB19ClT_(k) { var c = OB19_CL_.filter(function (x) { return x[0] === k; })[0]; return c ? c[1] : k; }
+function oB19Rate_(db, k) { var m = oUncell_(S(db, 'Dep' + k + 'Method', '')).trim(), r = S(db, 'Dep' + k + 'Rate', ''), n = blank(r) || !isFinite(num(r)) ? null : num(r);
+  return { m: OB19_M_.indexOf(m) >= 0 ? m : '', r: n != null && n >= 0 && n <= 1 ? n : null }; }
+function oB19St_(a) { var s = String(a.Status == null ? '' : a.Status).trim(); return s === 'Disposed' || s === 'Cancelled' ? s : 'Active'; }
+function oB19Mon_(d) { return String(d).slice(0, 7); }
+function oB19Runs_(db) { // posted runs: RunID -> run, + the latest posted month
+  var P = oStMap_(), last = '', first = ''; oB19Rows_(db, 'DepRuns').forEach(function (r) { if (String(r.Status) !== 'Posted' || !OB19_RID_.test(String(r.RunID))) return; P[String(r.RunID)] = r; var m = oUncell_(r.Month); if (m > last) last = m; if (!first || m < first) first = m; });
+  return { P: P, last: last, first: first };
+}
+function oB19Acc_(db, R) { // AssetID -> {dep, lines: [{run, mon, amt, open, close}]} from posted runs only
+  var A = oStMap_(); oB19Rows_(db, 'DepLines').forEach(function (l) { if (!R.P[String(l.RunID)]) return; var id = String(l.AssetID), o = A[id] = A[id] || { dep: 0, n: 0, lines: [] }, a = r2(num(l.Amount)), k = Math.max(1, Math.round(num(l.Months)) || 1);
+    o.dep = r2(o.dep + a); o.n += k; o.lines.push({ run: String(l.RunID), mon: oUncell_(l.Month), amt: a, open: r2(num(l.NBVOpen)), close: r2(num(l.NBVClose)), n: k }); });
+  return A;
+}
+function oB19Ev_(a) { return oQHash_(JSON.stringify(OB19_AH_.slice(0, 25).map(function (k) { var v = a[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }))); }
+function oB19Out_(a, A, X, BL) {
+  var id = String(a.AssetID), c = oUncell_(a.Class), ac = A[id] || { dep: 0, lines: [] }, cost = r2(num(a.Cost)), op = r2(num(a.OpenDep)), st = oB19St_(a), jn = oUncell_(a.JobNo), b = oUncell_(a.BillID), bl = b && BL[b];
+  var o = { id: id, cls: c, clsT: oB19ClT_(c), name: oUncell_(a.Name), serial: oUncell_(a.Serial), d: oDay_(a.PurchDate), cost: cost, salvage: r2(num(a.Salvage)), open: op, dep: ac.dep, acc: r2(op + ac.dep),
+    nbv: r2(cost - op - ac.dep), bill: b, sup: bl ? oUncell_((X.sups[String(bl.SupID)] || {}).Name || bl.SupID) : '', loc: oUncell_(a.Location), job: jn, cust: jn && X.jobs[jn] ? X.cust(X.jobs[jn]) : '',
+    item: oUncell_(a.ItemCode), qty: num(a.Qty) || 0, notes: oUncell_(a.Notes), st: st, reason: oUncell_(a.CancelReason), by: oUncell_(a.MadeBy), locked: ac.lines.length > 0, last: ac.lines.reduce(function (m, l) { return l.mon > m ? l.mon : m; }, ''), ev: oB19Ev_(a) };
+  if (st === 'Disposed') o.disp = { d: oDay_(a.DispDate), kind: oUncell_(a.DispKind), amt: r2(num(a.DispAmount)), method: oUncell_(a.DispMethod), ref: oUncell_(a.DispRef), to: oUncell_(a.DispTo), why: oUncell_(a.DispReason), nbv: r2(num(a.DispNBV)), gain: r2(num(a.DispGain)) };
+  return o;
+}
+function oB19Bills_(db) { var m = oStMap_(); db.rows('Bills').forEach(function (b) { if (!blank(b.BillID)) m[String(b.BillID)] = b; }); return m; }
+function oB19Asset_(db, id) { var a = typeof id === 'string' && OB19_ID_.test(id) ? find(oB19Rows_(db, 'Assets'), 'AssetID', id) : null; if (!a) oFail_('NOTFOUND'); return a; }
+function oB19Day_(v, env, what) { // yyyy-mm-dd from 1980 up to today (an old asset may be older than 2020)
+  var ok = typeof v === 'string' && oDayOk_(v), d = ok ? oQDn_(oDayCell_(v)) : null;
+  if (d == null || d < oQDn_(new Date(1980, 0, 1)) || d > oQDn_(new Date(env.now()))) oFail_('BADINPUT|' + what); return v;
+}
+function oB19Cap_(db) { var m = oStMap_(); oB19Rows_(db, 'Assets').forEach(function (a) { if (!blank(a.BillID) && oB19St_(a) !== 'Cancelled') m[String(a.BillID)] = 1; }); return m; } // capital bills
+function oB19Mons_(a, b) { var p = a.split('-').map(Number), q = b.split('-').map(Number); return (q[0] - p[0]) * 12 + q[1] - p[1] + 1; } // months a..b inclusive
+function oB19Calc_(db, mon) { // the run for one month (nothing written) -> {lines, tot, missing}. Catch-up: months due since max(purchase, first run) − months already charged
+  // (an asset added after its months were run gets them in the next run; a line keeps how many months it covers).
+  var R = oB19Runs_(db), A = oB19Acc_(db, R), lines = [], miss = [], tot = 0;
+  oB19Rows_(db, 'Assets').forEach(function (a) { var id = String(a.AssetID), st = oB19St_(a); if (!OB19_ID_.test(id) || st === 'Cancelled') return;
+    var pm = oB19Mon_(oDay_(a.PurchDate)); if (!pm || pm > mon) return; if (st === 'Disposed' && oB19Mon_(oDay_(a.DispDate)) <= mon) return;
+    var cost = r2(num(a.Cost)), sal = r2(num(a.Salvage)), nbv = r2(cost - num(a.OpenDep) - (A[id] ? A[id].dep : 0)), room = r2(nbv - sal); if (room < 0.005) return;
+    var k = oB19Mons_(pm > (R.first || mon) ? pm : (R.first || mon), mon) - (A[id] ? A[id].n : 0); if (k < 1) return;
+    var c = oUncell_(a.Class), rt = oB19Rate_(db, c); if (!rt.m || rt.r == null) { if (miss.indexOf(c) < 0) miss.push(c); return; }
+    var amt = 0, v = nbv; for (var i = 0; i < k && v - sal > 0.004; i++) { var x = Math.min(r2((rt.m === 'Straight-line' ? cost - sal : v) * rt.r / 12), r2(v - sal)); amt = r2(amt + x); v = r2(v - x); }
+    if (amt < 0.005) return;
+    lines.push({ id: id, name: oUncell_(a.Name), cls: c, m: rt.m, rate: Math.round(rt.r * 1e6) / 1e4, amt: amt, open: nbv, close: r2(nbv - amt), n: k }); tot = r2(tot + amt); });
+  lines.sort(function (x, y) { return x.id < y.id ? -1 : 1; });
+  return { lines: lines, tot: tot, missing: miss.map(oB19ClT_), last: R.last };
+}
+function oB19Next_(last, cur) { return last ? (oB17MonAdd_(last, 1) <= cur ? oB17MonAdd_(last, 1) : '') : cur; }
+function officeFaList(token) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oB19See_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB19Db_(env.db()); if (!db) oFail_('BUSY');
+  var X = oChCtx_(db), today = oDayOf_(env.now()), R = oB19Runs_(db), A = oB19Acc_(db, R), BL = oB19Bills_(db), seen = oStMap_();
+  var assets = oB19Rows_(db, 'Assets').filter(function (x) { var n = String(x.AssetID); if (!OB19_ID_.test(n) || seen[n]) return false; seen[n] = 1; return true; }).map(function (x) { return oB19Out_(x, A, X, BL); });
+  var runs = oB19Rows_(db, 'DepRuns').filter(function (r) { return OB19_RID_.test(String(r.RunID)); }).map(function (r) { return { id: String(r.RunID), mon: oUncell_(r.Month), tot: r2(num(r.Total)), n: num(r.Assets), st: String(r.Status || ''),
+    by: oUncell_(r.MadeBy), at: oDay_(r.MadeAt), undoBy: oUncell_(r.UndoneBy), why: oUncell_(r.UndoReason) }; }).sort(function (x, y) { return x.id < y.id ? 1 : -1; });
+  var cls = OB19_CL_.map(function (c) { var rt = oB19Rate_(db, c[0]); return { k: c[0], t: c[1], m: rt.m, rate: rt.r == null ? null : Math.round(rt.r * 1e6) / 1e4 }; });
+  var can = oB19Can_(a), o = { can: { add: can, head: oB19Head_(a) }, today: today, cls: cls, assets: assets, runs: runs, next: oB19Next_(R.last, oB17Mon_(today)), last: R.last };
+  if (can) {
+    o.bills = Object.keys(BL).map(function (k) { return BL[k]; }).filter(function (b) { return String(b.Status) !== 'Cancelled'; }).map(function (b) { return { id: String(b.BillID), d: oDay_(b.BillDate), sup: oUncell_((X.sups[String(b.SupID)] || {}).Name || b.SupID), inv: oUncell_(b.SupplierInvNo), ex: r2(num(b.Amount)), job: oUncell_(b.JobNo) }; })
+      .sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : x.id < y.id ? 1 : -1; }).slice(0, 300);
+    o.jobs = Object.keys(X.jobs).filter(function (n) { return String(X.jobs[n].Status) !== 'Cancelled'; }).sort().reverse().map(function (n) { return { no: n, cust: X.cust(X.jobs[n]) }; });
+    o.items = db.rows('Items').filter(function (i) { return !blank(i.ItemCode) && oStSt_(i) === 'Active'; }).map(function (i) { return { code: String(i.ItemCode), name: oUncell_(i.Name || i.Description || i.ItemCode) }; }).slice(0, 600);
+  }
+  return o;
+}
+function officeFaGet(token, id) {
+  var L = officeGate_(token, null); if (!oB19See_(oAcc_(L))) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB19Db_(env.db()); if (!db) oFail_('BUSY');
+  var a = oB19Asset_(db, id), R = oB19Runs_(db), A = oB19Acc_(db, R);
+  return { a: oB19Out_(a, A, oChCtx_(db), oB19Bills_(db)), lines: (A[String(a.AssetID)] || { lines: [] }).lines.sort(function (x, y) { return x.mon < y.mon ? -1 : 1; }) };
+}
+function officeFaSave(token, x) {
+  officeGate_(token, null);
+  return oB19W_(token, oB19Can_, function (env, db, L) {
+    x = oAcObj_(x); var a = null;
+    if (x.id != null && x.id !== '') { a = oB19Asset_(db, x.id); if (typeof x.ev !== 'number' || x.ev !== oB19Ev_(a)) oFail_('STALE'); if (oB19St_(a) !== 'Active') oFail_('FASTATE|' + oB19St_(a)); }
+    else { if (typeof x.nonce !== 'string' || !OAC_NONCE_.test(x.nonce)) oFail_('BADINPUT|nonce'); var w0 = oB19Rows_(db, 'Assets').filter(function (r) { return String(r.Nonce) === x.nonce; })[0]; if (w0) return { id: String(w0.AssetID), again: true }; }
+    var cls = OB19_CL_.some(function (c) { return c[0] === x.cls; }) ? x.cls : oFail_('BADINPUT|class'); if (a && cls !== oUncell_(a.Class)) oFail_('BADINPUT|class');
+    var name = oQeTxt_(x.name, 120, 'name', true), serial = oQeTxt_(x.serial, 60, 'serial no.'), loc = oQeTxt_(x.loc, 80, 'location'), notes = oQeTxt_(x.notes, 200, 'note');
+    var date = oB19Day_(x.date, env, 'purchase date'), cost = oQeNum_(x.cost, 0.01, OAC_MAX_, 2, 'cost');
+    var sal = x.salvage == null || x.salvage === '' ? 0 : oQeNum_(x.salvage, 0, OAC_MAX_, 2, 'residual value'); if (sal >= cost) oFail_('BADINPUT|residual value');
+    var op = x.open == null || x.open === '' ? 0 : oQeNum_(x.open, 0, OAC_MAX_, 2, 'depreciation before'); if (op > r2(cost - sal)) oFail_('BADINPUT|depreciation before');
+    var job = oB17Job_(db, x.job), bill = '';
+    if (x.bill != null && x.bill !== '') { var b = typeof x.bill === 'string' && x.bill.length <= 40 ? find(db.rows('Bills'), 'BillID', x.bill) : null; if (!b || String(b.Status) === 'Cancelled') oFail_('BADINPUT|bill'); bill = String(b.BillID); }
+    var item = '', qty = '';
+    if (x.item != null && x.item !== '') { var it = typeof x.item === 'string' && OST_CODE_.test(x.item) ? find(db.rows('Items'), 'ItemCode', x.item) : null; if (!it) oFail_('BADINPUT|item'); item = String(it.ItemCode); qty = oQeNum_(x.qty, 1, 1e7, 0, 'qty'); }
+    var row = { Class: cls, Name: oCell_(name), Serial: oCell_(serial), PurchDate: oDayCell_(date), Cost: cost, Salvage: sal, OpenDep: op, BillID: bill, Location: oCell_(loc), JobNo: job, ItemCode: item, Qty: qty, Notes: oCell_(notes),
+      MadeBy: oCell_(String(L.name || L.email)), UpdatedAt: new Date(env.now()) };
+    if (a && oB19Acc_(db, oB19Runs_(db))[String(a.AssetID)]) { // depreciation charged: the money basis is fixed (undo the runs first)
+      if (oDay_(a.PurchDate) !== date || Math.abs(num(a.Cost) - cost) > 0.004 || Math.abs(num(a.Salvage) - sal) > 0.004 || Math.abs(num(a.OpenDep) - op) > 0.004) oFail_('DEPLOCK'); }
+    oQeRate_(env, L); var id, w;
+    if (a) { id = String(a.AssetID); db.update('Assets', a, row); w = oCtLog_(db, 'Asset edited', id, name + ' · Tk ' + cost); }
+    else { id = oChFree_(db, 'Assets', 'AssetID', function () { return nextId(db, 'FA' + cls); }); row.AssetID = id; row.Status = 'Active'; row.Nonce = x.nonce; db.insert('Assets', row);
+      w = oCtLog_(db, 'Asset added', id, oB19ClT_(cls) + ' · ' + name + ' · ' + date + ' · Tk ' + cost + (bill ? ' · ' + bill : '')); }
+    return w ? { id: id, warn: w } : { id: id };
+  });
+}
+function officeFaCancel(token, id, ev, why) {
+  officeGate_(token, null);
+  return oB19W_(token, oB19Head_, function (env, db, L) {
+    var a = oB19Asset_(db, id); if (typeof ev !== 'number' || ev !== oB19Ev_(a)) oFail_('STALE'); if (oB19St_(a) !== 'Active') oFail_('FASTATE|' + oB19St_(a));
+    if (oB19Acc_(db, oB19Runs_(db))[String(a.AssetID)]) oFail_('DEPLOCK');
+    var r = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
+    db.update('Assets', a, { Status: 'Cancelled', CancelReason: oCell_(r), UpdatedAt: new Date(env.now()) });
+    var w = oCtLog_(db, 'Asset cancelled', String(a.AssetID), r); return w ? { id: String(a.AssetID), warn: w } : { id: String(a.AssetID) };
+  });
+}
+function oB19RunMon_(db, mon, cur) { // the month asked must be the next one (or any month up to now for the first run)
+  if (typeof mon !== 'string' || !OB17_MON_.test(mon) || mon > cur || mon < '2000-01') oFail_('BADINPUT|month');
+  var R = oB19Runs_(db); if (Object.keys(R.P).some(function (k) { return oUncell_(R.P[k].Month) === mon; })) oFail_('DEPDONE|' + mon);
+  if (R.last && mon !== oB17MonAdd_(R.last, 1)) oFail_('DEPORDER|' + oB17MonAdd_(R.last, 1));
+}
+function officeFaRun(token, month, go) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oB19See_(a)) oFail_('NOACCESS');
+  if (go !== true) { var env = oEnv_(), db = oB19Db_(env.db()); if (!db) oFail_('BUSY'); oB19RunMon_(db, month, oB17Mon_(oDayOf_(env.now()))); var c = oB19Calc_(db, month); return { mon: month, lines: c.lines, tot: c.tot, missing: c.missing }; }
+  return oB19W_(token, oB19Can_, function (env, db, L) {
+    oB19RunMon_(db, month, oB17Mon_(oDayOf_(env.now())));
+    var c = oB19Calc_(db, month); if (c.missing.length) oFail_('NORATE|' + c.missing.join(', '));
+    oQeRate_(env, L);
+    var k = oB19Rows_(db, 'DepRuns').filter(function (r) { return oUncell_(r.Month) === month; }).length + 1, id = 'DEP-' + month + '-' + k;
+    while (find(oB19Rows_(db, 'DepRuns'), 'RunID', id) || find(oB19Rows_(db, 'DepLines'), 'RunID', id)) id = 'DEP-' + month + '-' + (++k); // a line left by a stopped run never counts (no Posted run row with its id)
+    if (c.lines.length) db.insert('DepLines', c.lines.map(function (l) { return { RunID: id, Month: month, AssetID: l.id, Amount: l.amt, NBVOpen: l.open, NBVClose: l.close, Months: l.n }; }));
+    db.insert('DepRuns', { RunID: id, Month: month, Total: c.tot, Assets: c.lines.length, Status: 'Posted', MadeBy: oCell_(String(L.name || L.email)), MadeAt: new Date(env.now()), UndoneBy: '', UndoReason: '' }); // the run row last: its lines count from here
+    var w = oCtLog_(db, 'Depreciation run', id, oB17MonName_(month) + ' · ' + c.lines.length + ' assets · Tk ' + c.tot), o = { id: id, mon: month, lines: c.lines, tot: c.tot, missing: [] }; if (w) o.warn = w; return o;
+  });
+}
+function officeFaUndo(token, runId, why) {
+  officeGate_(token, null);
+  return oB19W_(token, oB19Head_, function (env, db, L) {
+    var r = typeof runId === 'string' && OB19_RID_.test(runId) ? find(oB19Rows_(db, 'DepRuns'), 'RunID', runId) : null; if (!r) oFail_('NOTFOUND');
+    if (String(r.Status) !== 'Posted') oFail_('FASTATE|' + String(r.Status || 'Undone'));
+    if (oUncell_(r.Month) !== oB19Runs_(db).last) oFail_('DEPLAST');
+    var y = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
+    db.update('DepRuns', r, { Status: 'Undone', UndoneBy: oCell_(String(L.name || L.email)), UndoReason: oCell_(y) });
+    var w = oCtLog_(db, 'Depreciation run undone', runId, y); return w ? { id: runId, warn: w } : { id: runId };
+  });
+}
+function officeFaDispose(token, id, ev, x) {
+  officeGate_(token, null);
+  return oB19W_(token, oB19Head_, function (env, db, L) {
+    x = oAcObj_(x); var a = oB19Asset_(db, id); if (typeof ev !== 'number' || ev !== oB19Ev_(a)) oFail_('STALE'); if (oB19St_(a) !== 'Active') oFail_('FASTATE|' + oB19St_(a));
+    var d = oB19Day_(x.date, env, 'date'); if (d < oDay_(a.PurchDate)) oFail_('BADINPUT|date');
+    var R = oB19Runs_(db); if (R.last && oB19Mon_(d) <= R.last) oFail_('DEPRUN|' + R.last);
+    var kind = OB19_KIND_.indexOf(x.kind) >= 0 ? x.kind : oFail_('BADINPUT|kind'), sold = kind === 'Sold';
+    var amt = sold ? oQeNum_(x.amt, 0.01, OAC_MAX_, 2, 'amount') : 0, method = sold ? (OAC_METHODS_.indexOf(x.method) >= 0 ? x.method : oFail_('BADINPUT|method')) : '';
+    var ref = sold ? oQeTxt_(x.ref, 40, 'reference no.', method === 'Cheque' || method === 'Pay order') : '', to = sold ? oQeTxt_(x.to, 80, 'buyer', true) : '', why = oQeTxt_(x.why, 200, 'reason', !sold);
+    var A = oB19Acc_(db, R), nbv = r2(num(a.Cost) - num(a.OpenDep) - (A[String(a.AssetID)] ? A[String(a.AssetID)].dep : 0)), gain = r2(amt - nbv);
+    oQeRate_(env, L);
+    db.update('Assets', a, { Status: 'Disposed', DispDate: oDayCell_(d), DispKind: kind, DispAmount: amt, DispMethod: method, DispRef: oCell_(ref), DispTo: oCell_(to), DispReason: oCell_(why), DispNBV: nbv, DispGain: gain, UpdatedAt: new Date(env.now()) });
+    var w = oCtLog_(db, 'Asset disposed', String(a.AssetID), kind + ' · ' + d + ' · Tk ' + amt + ' · book value ' + nbv + ' · ' + (gain >= 0 ? 'gain ' : 'loss ') + Math.abs(gain)), o = { id: String(a.AssetID), nbv: nbv, gain: gain }; if (w) o.warn = w; return o;
+  });
+}
+function officeFaUndispose(token, id, ev, why) {
+  officeGate_(token, null);
+  return oB19W_(token, oB19Head_, function (env, db, L) {
+    var a = oB19Asset_(db, id); if (typeof ev !== 'number' || ev !== oB19Ev_(a)) oFail_('STALE'); if (oB19St_(a) !== 'Disposed') oFail_('FASTATE|' + oB19St_(a));
+    var R = oB19Runs_(db); if (R.last && oB19Mon_(oDay_(a.DispDate)) <= R.last) oFail_('DEPRUN|' + R.last);
+    var y = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
+    db.update('Assets', a, { Status: 'Active', DispDate: '', DispKind: '', DispAmount: '', DispMethod: '', DispRef: '', DispTo: '', DispReason: '', DispNBV: '', DispGain: '', UpdatedAt: new Date(env.now()) });
+    var w = oCtLog_(db, 'Asset disposal undone', String(a.AssetID), y); return w ? { id: String(a.AssetID), warn: w } : { id: String(a.AssetID) };
+  });
+}
+function oB19Pl_(db, to) { // 12 months ending `to` -> {rows, jobs (month `to`), cap}
+  var mons = []; for (var i = 11; i >= 0; i--) mons.push(oB17MonAdd_(to, -i));
+  var M = oStMap_(), Z = function (m) { return M[m] = M[m] || { mon: m, inc: 0, jobc: 0, off: 0, dep: 0, gain: 0, cap: 0 }; }, ad = function (m, k, v) { if (mons.indexOf(m) >= 0) { var o = Z(m); o[k] = r2(o[k] + v); } };
+  mons.forEach(Z);
+  var CB = oB19Cap_(db), P = oB11Pl_(db), J = oStMap_(), seen = oStMap_();
+  Object.keys(P.pl).forEach(function (jn) { var D = P.pl[jn].D, jm = J[jn] = { no: jn, cust: P.X.jobs[jn] ? P.X.cust(P.X.jobs[jn]) : '', inc: 0, cost: 0 }, inTo = function (d) { return oB19Mon_(d) === to; };
+    D.invs.forEach(function (x) { ad(oB19Mon_(x.d), 'inc', x.ex); if (inTo(x.d)) jm.inc = r2(jm.inc + x.ex); });
+    D.notes.forEach(function (x) { var v = x.kind === 'Credit note' ? -x.ex : x.ex; ad(oB19Mon_(x.d), 'inc', v); if (inTo(x.d)) jm.inc = r2(jm.inc + v); });
+    D.bills.forEach(function (x) { seen[x.id] = 1; if (CB[x.id]) return; ad(oB19Mon_(x.d), 'jobc', x.ex); if (inTo(x.d)) jm.cost = r2(jm.cost + x.ex); });
+    D.exps.forEach(function (x) { ad(oB19Mon_(x.d), 'jobc', x.amt); if (inTo(x.d)) jm.cost = r2(jm.cost + x.amt); }); });
+  var cap = [];
+  db.rows('Bills').forEach(function (b) { var id = String(b.BillID); if (blank(b.BillID) || String(b.Status) === 'Cancelled') return; var d = oDay_(b.BillDate), a = r2(num(b.Amount));
+    if (CB[id]) { ad(oB19Mon_(d), 'cap', a); if (oB19Mon_(d) === to) cap.push({ id: id, d: d, sup: oUncell_((P.X.sups[String(b.SupID)] || {}).Name || b.SupID), ex: a }); return; }
+    if (seen[id] || !blank(b.JobNo) && P.X.jobs[oUncell_(b.JobNo)]) return; ad(oB19Mon_(d), 'off', a); });
+  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { if (blank(e.ExpID) || oB17St_(e) !== 'Confirmed' || !blank(e.JobNo) && P.X.jobs[oUncell_(e.JobNo)]) return; ad(oB19Mon_(oDay_(e.ExpDate)), 'off', r2(num(e.Amount))); });
+  var R = oB19Runs_(db); Object.keys(R.P).forEach(function (k) { ad(oUncell_(R.P[k].Month), 'dep', r2(num(R.P[k].Total))); });
+  oB19Rows_(db, 'Assets').forEach(function (a) { if (oB19St_(a) === 'Disposed') ad(oB19Mon_(oDay_(a.DispDate)), 'gain', r2(num(a.DispGain))); });
+  var rows = mons.map(function (m) { var o = M[m]; o.gross = r2(o.inc - o.jobc); o.net = r2(o.gross - o.off - o.dep + o.gain); return o; });
+  var jobs = Object.keys(J).map(function (k) { var j = J[k]; j.pl = r2(j.inc - j.cost); return j; }).filter(function (j) { return Math.abs(j.inc) > 0.004 || Math.abs(j.cost) > 0.004; }).sort(function (x, y) { return x.no < y.no ? -1 : 1; });
+  return { rows: rows, jobs: jobs, cap: cap };
+}
+function officeFaPl(token, month) {
+  var L = officeGate_(token, null); if (!oB19See_(oAcc_(L))) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB19Db_(env.db()); if (!db) oFail_('BUSY');
+  var cur = oB17Mon_(oDayOf_(env.now())), to = month == null || month === '' ? cur : month; if (typeof to !== 'string' || !OB17_MON_.test(to)) oFail_('BADINPUT|month');
+  var P = oB19Pl_(db, to); return { to: to, rows: P.rows, jobs: P.jobs, cap: P.cap };
+}
+function specFa_(db) {
+  var o = OB19_OPT_ || {}, day = o.day || oDayOf_(Date.now()), X = oChCtx_(db), R = oB19Runs_(db), A = oB19Acc_(db, R), BL = oB19Bills_(db), N = function (x) { return Math.abs(x) < 0.005 ? '—' : tk(x); };
+  var all = oB19Rows_(db, 'Assets').filter(function (a) { return OB19_ID_.test(String(a.AssetID)) && oB19St_(a) !== 'Cancelled'; }).map(function (a) { return oB19Out_(a, A, X, BL); }).sort(function (x, y) { return x.id < y.id ? -1 : 1; });
+  var act = all.filter(function (a) { return a.st === 'Active'; }), dis = all.filter(function (a) { return a.st === 'Disposed'; }), T = { cost: 0, acc: 0, nbv: 0 };
+  var b = [{ t: 'title', text: 'FIXED ASSET REGISTER', sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · as at ' + oQDayTxt_(day) + ' · ' + act.length + ' asset' + (act.length === 1 ? '' : 's') + ' in use · Taka' + (R.last ? ' · depreciation run up to ' + oB17MonName_(R.last) : '') }];
+  var rows = []; OB19_CL_.forEach(function (c) { var g = act.filter(function (a) { return a.cls === c[0]; }); if (!g.length) return; var t = { cost: 0, acc: 0, nbv: 0 }, rt = oB19Rate_(db, c[0]);
+    rows.push(['', c[1] + (rt.m && rt.r != null ? ' · ' + rt.m + ' ' + Math.round(rt.r * 1e6) / 1e4 + '% a year' : ' · rate not set'), '', '', '', '', '', '']);
+    g.forEach(function (a) { t.cost = r2(t.cost + a.cost); t.acc = r2(t.acc + a.acc); t.nbv = r2(t.nbv + a.nbv);
+      rows.push([a.id, a.name + (a.serial ? ' · ' + a.serial : '') + (a.item ? ' · ' + a.item + ' × ' + a.qty : ''), oQDayTxt_(a.d), a.job || a.loc || '—', tk(a.cost), N(a.acc), tk(a.nbv), a.bill || '—']); });
+    rows.push(['', 'Total ' + c[1].toLowerCase(), '', '', tk(t.cost), N(t.acc), tk(t.nbv), '']); T.cost = r2(T.cost + t.cost); T.acc = r2(T.acc + t.acc); T.nbv = r2(T.nbv + t.nbv); });
+  if (rows.length) rows.push(['', 'TOTAL', '', '', tk(T.cost), N(T.acc), tk(T.nbv), '']);
+  b.push({ t: 'h', text: 'Assets in use' });
+  b.push(rows.length ? { t: 'grid', size: 7.5, cols: [{ h: 'Code', w: 62 }, { h: 'Asset', w: 150 }, { h: 'Bought', w: 50, al: 'C' }, { h: 'Job / location', w: 70 }, { h: 'Cost', w: 60, al: 'R' }, { h: 'Depreciation', w: 56, al: 'R' }, { h: 'Book value', w: 60, al: 'R' }, { h: 'Bill', w: 50 }], rows: rows }
+    : { t: 'p', text: 'No assets in use.', size: 9 });
+  if (dis.length) { b.push({ t: 'h', text: 'Disposed · ' + dis.length });
+    b.push({ t: 'grid', size: 7.5, cols: [{ h: 'Code', w: 62 }, { h: 'Asset', w: 140 }, { h: 'Date', w: 50, al: 'C' }, { h: 'How', w: 62 }, { h: 'Book value', w: 60, al: 'R' }, { h: 'Proceeds', w: 60, al: 'R' }, { h: 'Gain / loss', w: 62, al: 'R' }],
+      rows: dis.map(function (a) { return [a.id, a.name + (a.disp.to ? ' · to ' + a.disp.to : ''), oQDayTxt_(a.disp.d), a.disp.kind, tk(a.disp.nbv), N(a.disp.amt), tk(a.disp.gain)]; }) }); }
+  b.push({ t: 'p', text: 'Book value = cost − depreciation (before this system + monthly runs). Straight-line: (cost − residual value) × rate a year; reducing balance: book value × rate a year; charged monthly from the purchase month. Rates: HR › Settings › Depreciation.', size: 7.5, after: 4 });
+  return { kind: 'Jobs', key: 'JobNo', id: '', folder: 'Fixed assets', file: 'CAE Fixed assets ' + day, docTitle: 'Fixed asset register', docNo: 'FA-' + day, blocks: b };
+}
+if (typeof PDF_SPECS === 'object' && PDF_SPECS) PDF_SPECS.Fa = oSgWrap_('Fa', oCtlWrap_('Fa', specFa_));
+function officeFaPdf(token) {
+  var L = officeGate_(token, null); if (!oB19See_(oAcc_(L))) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB19Db_(env.db()); if (!db) oFail_('BUSY');
+  var st = QF5_STUB_ || {}, prev = OQ_ACT_, k = OB19_OPT_, r; OB19_OPT_ = { day: oDayOf_(env.now()) }; OQ_ACT_ = 'office:' + L.email;
+  try { r = (st.make || makePdf)(db, 'Fa', '', { noLink: true }); } finally { OB19_OPT_ = k; OQ_ACT_ = prev; }
+  return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
+}
+OFFICE_WEB_API_.push('officeFaList', 'officeFaGet', 'officeFaSave', 'officeFaCancel', 'officeFaRun', 'officeFaUndo', 'officeFaDispose', 'officeFaUndispose', 'officeFaPl', 'officeFaPdf');
+
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {
   var OF_parts0_ = selfTestAllParts_;

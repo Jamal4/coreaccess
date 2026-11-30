@@ -758,6 +758,7 @@ var TILES=[
   {d:'AC',k:'receivables',t:'Receivables & job P/L',x:'Who owes, job profit',ic:'chart',l:1,r:1}, /* Batch 11 */
   {d:'AC',k:'expenses',t:'Expenses',x:'Daily + monthly, recurring, site claims',ic:'cash',l:1,r:1}, /* Batch 17 */
   {d:'AC',k:'vat',t:'VAT / no-VAT books',x:'Output, input, VDS, Mushak-9.1 sheet',ic:'receipt',l:1,r:1}, /* Batch 18 */
+  {d:'AC',k:'fa',t:'Fixed assets & depreciation',x:'Register, monthly run, disposal, company P/L',ic:'box',l:1,r:1}, /* Batch 19 */
   {d:'HR',k:'users',t:'Users & access',x:'Logins, departments, levels',ic:'users',l:4,r:1},
   {d:'HR',k:'settings',t:'Settings',x:'Company, bank, taxes, terms',ic:'gear',l:4,r:1}, /* Batch 15 */
   {d:'QH',k:'docreg',t:'Document register',x:'Codes, revisions',ic:'folders',l:1,r:1}
@@ -848,6 +849,7 @@ function viewHome(f){
     if(k==='receivables') return viewRecv();
     if(k==='expenses') return viewExp();
     if(k==='vat') return viewVat();
+    if(k==='fa') return viewFa();
     if(k==='jobs') return viewJobs();
     if(k==='settings') return viewSettings();
     if(k==='invoices') return viewAr('inv');
@@ -932,6 +934,196 @@ function rvJob(no){
       tb('Invoices (excl. VAT)',['Invoice','Date','Amount'],inv)+tb('Debit / credit notes (excl. VAT)',['Note','Date','Amount'],nts)+tb('Supplier bills (excl. VAT)',['Supplier','Date','Amount'],bl)+tb('Expenses',['Expense','Date','Amount'],ex)+
       (inv.length+nts.length+bl.length+ex.length?'':'<p class="sub">Nothing invoiced or spent on this job yet.</p>');},
     function(m){if(my!==RV.seq)return;if(srvGate(m))return;var V=document.getElementById('rvj');if(V)V.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
+}
+
+/* ======================= AC › Fixed assets & depreciation (Batch 19): register, monthly run, disposal, company P/L ======================= */
+var FA={d:null,seq:0,tab:'reg',q:'',cls:'',pl:null,plMon:''},FA_TABS=[['reg','Register'],['disp','Disposed'],['runs','Depreciation runs'],['pl','Company P/L']],FA_KIND=['Sold','Scrapped','Written off'];
+function faNorm(r){r=poO(r);var n=chN,dy=function(v){return isDay(v)?v:'';},c=poO(r.can),mo=function(v){return /^\d{4}-\d{2}$/.test(cuS(v))?cuS(v):'';};
+  return {can:{add:c.add===true,head:c.head===true},today:isDay(r.today)?r.today:ctToday(),next:mo(r.next),last:mo(r.last),
+    cls:cuArr(r.cls).map(function(x){x=poO(x);return {k:cuS(x.k),t:cuS(x.t),m:cuS(x.m),rate:typeof x.rate==='number'?x.rate:null};}).filter(function(x){return x.k;}),
+    assets:cuArr(r.assets).map(function(a){a=poO(a);var p=a.disp?poO(a.disp):null;return {id:cuS(a.id),cls:cuS(a.cls),clsT:cuS(a.clsT),name:cuS(a.name),serial:cuS(a.serial),d:dy(a.d),cost:n(a.cost),salvage:n(a.salvage),open:n(a.open),dep:n(a.dep),acc:n(a.acc),nbv:n(a.nbv),
+      bill:cuS(a.bill),sup:cuS(a.sup),loc:cuS(a.loc),job:cuS(a.job),cust:cuS(a.cust),item:cuS(a.item),qty:n(a.qty),notes:cuS(a.notes),st:a.st==='Disposed'||a.st==='Cancelled'?a.st:'Active',reason:cuS(a.reason),by:cuS(a.by),locked:a.locked===true,last:mo(a.last),ev:typeof a.ev==='number'?a.ev:0,
+      disp:p?{d:dy(p.d),kind:cuS(p.kind),amt:n(p.amt),method:cuS(p.method),ref:cuS(p.ref),to:cuS(p.to),why:cuS(p.why),nbv:n(p.nbv),gain:n(p.gain)}:null};}).filter(function(a){return a.id;}),
+    runs:cuArr(r.runs).map(function(x){x=poO(x);return {id:cuS(x.id),mon:mo(x.mon),tot:n(x.tot),n:n(x.n),st:cuS(x.st),by:cuS(x.by),at:dy(x.at),undoBy:cuS(x.undoBy),why:cuS(x.why)};}).filter(function(x){return x.id;}),
+    bills:cuArr(r.bills).map(function(b){b=poO(b);return {id:cuS(b.id),d:dy(b.d),sup:cuS(b.sup),inv:cuS(b.inv),ex:n(b.ex),job:cuS(b.job)};}).filter(function(b){return b.id;}),
+    jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust)};}).filter(function(j){return j.no;}),
+    items:cuArr(r.items).map(function(i){i=poO(i);return {code:cuS(i.code),name:cuS(i.name)};}).filter(function(i){return i.code;})};}
+function faErr(m){var k=code(m).split('|');
+  switch(k[0]){
+    case 'FASTATE': return 'This is already <b>'+esc(k[1]||'closed')+'</b>. It has been reloaded.';
+    case 'DEPLOCK': return 'Depreciation has been charged on this asset, so its cost, purchase date, residual value and depreciation before can\'t change and it can\'t be cancelled. Undo the runs first (Accounts head).';
+    case 'NORATE': return 'No depreciation method / rate set for: <b>'+esc(k.slice(1).join('|'))+'</b>. A Director sets them in <b>HR › Settings › Depreciation</b>.';
+    case 'DEPDONE': return 'Depreciation for <b>'+esc(exMonTxt(k[1]||''))+'</b> is already posted.';
+    case 'DEPORDER': return 'Runs go month by month: the next one is <b>'+esc(exMonTxt(k[1]||''))+'</b>.';
+    case 'DEPLAST': return 'Only the latest run can be undone.';
+    case 'DEPRUN': return 'Depreciation is already posted up to <b>'+esc(exMonTxt(k[1]||''))+'</b>. Date it after that month, or undo the runs back to its month first.';
+    case 'NOACCESS': return 'Not allowed for this login (add / edit / run: Accounts staff; undo a run, dispose, cancel: Accounts head or a Director).';
+    default: return acErr(m);
+  }}
+function faOf(id){var a=FA.d?FA.d.assets:[];for(var i=0;i<a.length;i++)if(a[i].id===id)return a[i];return null;}
+function faCls(k){var c=FA.d?FA.d.cls.filter(function(x){return x.k===k;})[0]:null;return c||{k:k,t:k,m:'',rate:null};}
+function faRateTxt(c){return c.m&&c.rate!=null?c.m+' '+c.rate+'% a year':'rate not set';}
+function viewFa(tab){
+  document.title='Core Access · Fixed assets';FA.d=null;FA.tab=tab||FA.tab||'reg';FA.q='';
+  shell('Accounts · Fixed assets & depreciation','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="fab">'+ic('back')+' Home</button>'+
+    '<select class="inp sm fit" id="facl" aria-label="Class"><option value="">All classes</option></select>'+
+    '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="faq" type="search" placeholder="Search code, asset, serial, job or location" autocomplete="off" aria-label="Search"></div><span id="faa"></span></div>'+
+    '<div class="chips t-violet" id="fatb"></div><p class="cnt" id="facnt">&nbsp;</p><div id="fal"><div class="empty">Loading…</div></div>');
+  document.getElementById('fab').onclick=function(){FA.seq++;viewHome();};
+  document.getElementById('faq').oninput=function(){FA.q=this.value.trim().toLowerCase();faDraw();};
+  document.getElementById('facl').onchange=function(){FA.cls=this.value;faDraw();};
+  document.getElementById('fatb').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){FA.tab=b.getAttribute('data-t');faDraw();}};
+  document.getElementById('fal').onclick=function(e){var t=e.target.closest?e.target.closest('tr.go'):null;if(t&&t.getAttribute('data-a'))faView(t.getAttribute('data-a'));};
+  faLoad();
+}
+function faLoad(){var my=++FA.seq,L=document.getElementById('fal');if(L&&FA.d)L.innerHTML='<div class="empty">Loading…</div>';
+  call('officeFaList',S.token).then(function(r){if(my!==FA.seq)return;FA.d=faNorm(r);FA.pl=null;var s=document.getElementById('facl');
+      if(s)s.innerHTML='<option value="">All classes</option>'+FA.d.cls.map(function(c){return '<option value="'+esc(c.k)+'"'+(FA.cls===c.k?' selected':'')+'>'+esc(c.t)+'</option>';}).join('');faDraw();},
+    function(m){if(my!==FA.seq)return;if(srvGate(m))return;var L=document.getElementById('fal');if(L)L.innerHTML='<div class="empty">'+faErr(m)+'</div>';});}
+function faDraw(){
+  var L=document.getElementById('fal'),D=FA.d;if(!L||!D)return;
+  var q=FA.q,hit=function(a){return (!FA.cls||a.cls===FA.cls)&&(!q||[a.id,a.name,a.serial,a.job,a.cust,a.loc,a.bill,a.sup,a.item,a.clsT].join(' ').toLowerCase().indexOf(q)>=0);};
+  var act=D.assets.filter(function(a){return a.st==='Active';}),dis=D.assets.filter(function(a){return a.st==='Disposed';}),posted=D.runs.filter(function(r){return r.st==='Posted';});
+  var cnt={reg:act.length,disp:dis.length,runs:posted.length};
+  document.getElementById('fatb').innerHTML=FA_TABS.map(function(x){return '<button type="button" class="chip'+(FA.tab===x[0]?' on':'')+'" data-t="'+x[0]+'" aria-pressed="'+(FA.tab===x[0])+'">'+x[1]+(cnt[x[0]]?' <b>'+cnt[x[0]]+'</b>':'')+'</button>';}).join('');
+  var A=document.getElementById('faa');A.innerHTML=(D.can.add?'<button type="button" class="btn btn-ghost btn-sm" id="faadd">'+ic('plus')+'Add asset</button>'+(D.next?'<button type="button" class="btn btn-ghost btn-sm" id="farun">'+ic('check')+'Run depreciation</button>':''):'')+
+    '<button type="button" class="btn btn-ghost btn-sm" id="fapr">'+ic('doc')+'Print</button><button type="button" class="btn btn-primary btn-sm" id="fapdf">'+ic('doc')+'PDF register</button>';
+  var x=document.getElementById('faadd');if(x)x.onclick=function(){faEdit('');};x=document.getElementById('farun');if(x)x.onclick=faRun;
+  document.getElementById('fapdf').onclick=function(){arPdf('officeFaPdf','',this);};document.getElementById('fapr').onclick=function(){arPdf('officeFaPdf','',this,true);};
+  var sm=function(a,k){return a.reduce(function(s,y){return Math.round((s+y[k])*100)/100;},0);};
+  var tbl=function(h,rows,foot){return '<div class="tblw"><table class="ltab"><thead><tr>'+h.map(function(y){return '<th'+(y.r?' class="r"':'')+'>'+y.t+'</th>';}).join('')+'</tr></thead><tbody>'+(rows.length?rows.join('')+(foot||''):'<tr><td colspan="'+h.length+'">'+(q||FA.cls?'Nothing matches.':'None yet.')+'</td></tr>')+'</tbody></table></div>';};
+  var nm=function(a){return '<span class="qno">'+esc(a.id)+'</span> '+esc(a.name)+'<small>'+esc(a.clsT)+(a.serial?' · '+esc(a.serial):'')+(a.item?' · '+esc(a.item)+' × '+a.qty:'')+'</small>';};
+  if(FA.tab==='reg'){
+    var a2=act.filter(hit),miss=D.cls.filter(function(c){return (c.m===''||c.rate==null)&&act.some(function(a){return a.cls===c.k;});});
+    document.getElementById('facnt').textContent=a2.length+' asset'+(a2.length===1?'':'s')+' in use'+(D.last?' · depreciation posted up to '+exMonTxt(D.last):' · no depreciation run yet');
+    L.innerHTML='<div class="meta" style="margin-bottom:10px"><span>Cost</span><b>'+stTk(sm(a2,'cost'))+'</b><span>Depreciation</span><b>'+stTk(sm(a2,'acc'))+'</b><span>Book value</span><b>'+stTk(sm(a2,'nbv'))+'</b></div>'+
+      (miss.length?'<div class="note">'+ic('alert')+'<span>No depreciation rate yet for <b>'+miss.map(function(c){return esc(c.t);}).join(', ')+'</b> — a Director sets it in HR › Settings › Depreciation (none is guessed).</span></div>':'')+
+      tbl([{t:'Asset'},{t:'Bought'},{t:'Job / location'},{t:'Cost',r:1},{t:'Depreciation',r:1},{t:'Book value',r:1}],
+        a2.map(function(a){return '<tr class="go" data-a="'+esc(a.id)+'"><td>'+nm(a)+'</td><td>'+fmtDay(a.d)+'</td><td>'+(a.job?esc(a.job)+(a.cust?' <small>'+esc(a.cust)+'</small>':''):esc(a.loc||'—'))+'</td><td class="r">'+tk(a.cost)+'</td><td class="r">'+rvT(a.acc)+'</td><td class="r">'+tk(a.nbv)+'</td></tr>';}),
+        '<tr><td><b>Total</b></td><td></td><td></td><td class="r"><b>'+tk(sm(a2,'cost'))+'</b></td><td class="r"><b>'+rvT(sm(a2,'acc'))+'</b></td><td class="r"><b>'+tk(sm(a2,'nbv'))+'</b></td></tr>')+
+      '<p class="sub">Rates: '+D.cls.map(function(c){return esc(c.t)+' — '+esc(faRateTxt(c));}).join(' · ')+'.</p>';
+  }else if(FA.tab==='disp'){
+    var d2=dis.filter(hit);document.getElementById('facnt').textContent=d2.length+' disposed';
+    L.innerHTML=tbl([{t:'Asset'},{t:'Date'},{t:'How'},{t:'Book value',r:1},{t:'Proceeds',r:1},{t:'Gain / loss',r:1}],
+      d2.map(function(a){return '<tr class="go" data-a="'+esc(a.id)+'"><td>'+nm(a)+'</td><td>'+fmtDay(a.disp.d)+'</td><td>'+esc(a.disp.kind)+(a.disp.to?' <small>to '+esc(a.disp.to)+'</small>':'')+'</td><td class="r">'+tk(a.disp.nbv)+'</td><td class="r">'+rvT(a.disp.amt)+'</td><td class="r">'+tk(a.disp.gain)+'</td></tr>';}));
+  }else if(FA.tab==='runs'){
+    var lp=posted.length?posted.reduce(function(m,r){return r.mon>m.mon?r:m;}):null;
+    document.getElementById('facnt').textContent=posted.length+' run'+(posted.length===1?'':'s')+' posted'+(D.next?' · next: '+exMonTxt(D.next):'');
+    L.innerHTML=tbl([{t:'Run'},{t:'Month'},{t:'Assets',r:1},{t:'Depreciation',r:1},{t:'Status'},{t:''}],
+      D.runs.map(function(r){return '<tr><td><span class="qno">'+esc(r.id)+'</span><small>'+esc(r.by)+(r.at?' · '+fmtDay(r.at):'')+'</small></td><td>'+esc(exMonTxt(r.mon))+'</td><td class="r">'+r.n+'</td><td class="r">'+tk(r.tot)+'</td><td>'+(r.st==='Posted'?'Posted':'<small class="tag">Undone</small> <small>'+esc(r.why)+'</small>')+'</td><td>'+
+        (D.can.head&&lp&&r.id===lp.id?'<button type="button" class="btn btn-ghost btn-sm" data-u="'+esc(r.id)+'">'+ic('ban')+'Undo</button>':'')+'</td></tr>';}));
+    [].forEach.call(L.querySelectorAll('[data-u]'),function(b){b.onclick=function(){faUndo(b.getAttribute('data-u'));};});
+  }else faPl();
+}
+function faPl(){
+  var L=document.getElementById('fal'),D=FA.d;if(!L||!D)return;var mon=FA.plMon||D.today.slice(0,7);
+  document.getElementById('facnt').innerHTML='12 months to <input class="inp sm fit" id="faplm" type="month" aria-label="Last month" value="'+esc(mon)+'"> · Taka · by document date';
+  document.getElementById('faplm').onchange=function(){if(/^\d{4}-\d{2}$/.test(this.value)){FA.plMon=this.value;FA.pl=null;faPl();}};
+  if(!FA.pl||FA.pl.to!==mon){L.innerHTML='<div class="empty">Loading…</div>';var my=FA.seq;
+    call('officeFaPl',S.token,mon).then(function(r){if(my!==FA.seq||FA.tab!=='pl')return;r=poO(r);var n=chN;
+      FA.pl={to:cuS(r.to),rows:cuArr(r.rows).map(function(x){x=poO(x);return {mon:cuS(x.mon),inc:n(x.inc),jobc:n(x.jobc),gross:n(x.gross),off:n(x.off),dep:n(x.dep),gain:n(x.gain),net:n(x.net),cap:n(x.cap)};}),
+        jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust),inc:n(j.inc),cost:n(j.cost),pl:n(j.pl)};}),cap:cuArr(r.cap).map(function(c){c=poO(c);return {id:cuS(c.id),d:cuS(c.d),sup:cuS(c.sup),ex:n(c.ex)};})};faPl();},
+      function(m){if(my!==FA.seq)return;if(srvGate(m))return;L.innerHTML='<div class="empty">'+faErr(m)+'</div>';});return;}
+  var P=FA.pl,sm=function(k){return P.rows.reduce(function(s,y){return Math.round((s+y[k])*100)/100;},0);},K=['inc','jobc','gross','off','dep','gain','net'];
+  L.innerHTML='<div class="tblw"><table class="ltab"><thead><tr><th>Month</th><th class="r">Income</th><th class="r">Job costs</th><th class="r">Job profit</th><th class="r">Office costs</th><th class="r">Depreciation</th><th class="r">Gain / loss on sales</th><th class="r">Net profit</th></tr></thead><tbody>'+
+    P.rows.map(function(r){return '<tr><td>'+esc(exMonTxt(r.mon))+'</td>'+K.map(function(k){return '<td class="r">'+(k==='net'?'<b>'+rvT(r[k])+'</b>':rvT(r[k]))+'</td>';}).join('')+'</tr>';}).join('')+
+    '<tr><td><b>12 months</b></td>'+K.map(function(k){return '<td class="r"><b>'+rvT(sm(k))+'</b></td>';}).join('')+'</tr></tbody></table></div>'+
+    '<span class="lbl">Jobs in '+esc(exMonTxt(P.to))+'</span>'+(P.jobs.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Job</th><th class="r">Income</th><th class="r">Costs</th><th class="r">P/L</th></tr></thead><tbody>'+
+      P.jobs.map(function(j){return '<tr><td><span class="qno">'+esc(j.no)+'</span><small>'+esc(j.cust)+'</small></td><td class="r">'+rvT(j.inc)+'</td><td class="r">'+rvT(j.cost)+'</td><td class="r">'+tk(j.pl)+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="sub">Nothing invoiced or spent on jobs in that month.</p>')+
+    (P.cap.length?'<p class="sub">Capital purchases in '+esc(exMonTxt(P.to))+' (bills linked to an asset, not a cost — depreciated instead): '+P.cap.map(function(c){return esc(c.id)+' '+esc(c.sup)+' Tk '+tk(c.ex);}).join(' · ')+'.</p>':'')+
+    '<p class="sub">Income = invoices + debit notes − credit notes (before VAT). Job costs = supplier bills and expenses on jobs; office costs = bills without a job and office expenses (before VAT). Capital bills linked to an asset are left out (shown apart); depreciation from the posted monthly runs.</p>';
+}
+function faEdit(id){
+  var D=FA.d;if(!D||!D.can.add)return;var a=id?faOf(id):null;if(id&&!a)return;var nonce=acNonce(),lk=!!(a&&a.locked);
+  var jo=[{v:'',t:'— none —'}].concat(D.jobs.map(function(j){return {v:j.no,t:j.no+' · '+j.cust};})),bo=[{v:'',t:'— no bill —'}].concat(D.bills.map(function(b){return {v:b.id,t:b.id+' · '+b.sup+(b.inv?' · '+b.inv:'')+' · Tk '+tk(b.ex)+' · '+fmtDay(b.d)};})),
+    io=[{v:'',t:'— none —'}].concat(D.items.map(function(i){return {v:i.code,t:i.code+' · '+i.name};}));
+  var co=D.cls.map(function(c){return {v:c.k,t:c.t+' ('+faRateTxt(c)+')'};});
+  var h='<div class="qhead"><div><h2>'+(a?'Edit '+esc(a.id):'Add a fixed asset')+'</h2><div class="sub">Code by class (FA-MCH-0001 …). Depreciation is charged monthly from the purchase month at the class rate set in HR › Settings › Depreciation.'+(lk?' <b>Depreciation charged: cost, date, residual value and depreciation before are fixed.</b>':'')+'</div></div></div><div id="fam2"></div><div class="box">'+
+    '<div class="f2">'+chSel('fac','Class',co,a?a.cls:'')+chFld('fan','Asset',a?a.name:'','e.g. Welding plant, Pickup Dhaka Metro-…')+'</div>'+
+    '<div class="f2">'+chFld('fas','Serial / reg. no.',a?a.serial:'','','text','optional')+chFld('fad','Purchase date',a?a.d:D.today,'','date')+'</div>'+
+    '<div class="ch-f3">'+chFld('fak','Cost (before VAT)',a?String(a.cost):'','Tk')+chFld('fav','Residual value',a&&a.salvage?String(a.salvage):'','Tk','text','left at the end · optional')+chFld('fao','Depreciation before this system',a&&a.open?String(a.open):'','Tk','text','for an asset bought earlier · optional')+'</div>'+
+    '<div class="f2">'+chFld('fabf','Find bill','','bill no., supplier or their invoice','search')+chSel('fabl','Supplier bill',bo,a?a.bill:'','the bill becomes a capital purchase (not a cost)')+'</div>'+
+    '<div class="f2">'+chFld('fal2','Location',a?a.loc:'','e.g. Yard, Head office','text','optional')+'<span></span></div>'+
+    '<div class="f2">'+chFld('fajf','Find job','','job no. or customer','search')+chSel('faj','Job',jo,a?a.job:'','optional')+'</div>'+
+    '<div class="f2" id="fasc">'+chFld('faif','Find item','','scaffold item','search')+chSel('fai','Scaffold item',io,a?a.item:'','for scaffold stock · optional')+'</div>'+
+    '<div class="f2" id="fasc2">'+chFld('faiq','Qty',a&&a.qty?String(a.qty):'','pcs')+'<span></span></div>'+
+    '<label class="fld"><span>Notes</span><input class="inp np" id="fant" value="'+esc(a?a.notes:'')+'" maxlength="200"></label></div>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="fax">Cancel</button><button type="button" class="btn btn-primary" id="fasv">'+ic('check')+'Save asset</button></div>';
+  shell('Accounts · '+(a?'Edit asset':'Add asset'),h);acFind('fabf','fabl',bo);acFind('fajf','faj',jo);acFind('faif','fai',io);
+  var cs=document.getElementById('fac');if(a)cs.disabled=true;['fad','fak','fav','fao'].forEach(function(i){if(lk)document.getElementById(i).readOnly=true;});
+  var sc=function(){var on=cs.value==='SCF';document.getElementById('fasc').style.display=on?'':'none';document.getElementById('fasc2').style.display=on?'':'none';};cs.onchange=sc;sc();
+  document.getElementById('fabl').onchange=function(){var b=D.bills.filter(function(x){return x.id===this.value;},this)[0],k=document.getElementById('fak');if(b&&!k.value&&!lk)k.value=String(b.ex);};
+  document.getElementById('fax').onclick=function(){viewFa(FA.tab);};
+  var btn=document.getElementById('fasv');btn.onclick=function(){chMsg('fam2','');var g=function(i){var x=document.getElementById(i);return x?x.value.trim():'';};
+    if(!g('fac'))return chMsg('fam2','Pick the class.');if(!g('fan'))return chMsg('fam2','Name the asset.');if(!isDay(g('fad'))||g('fad')>D.today)return chMsg('fam2','Purchase date: today or earlier.');
+    var k=acNum(g('fak')),v=g('fav')?acNum(g('fav')):0,o=g('fao')?acNum(g('fao')):0;
+    if(!acMoneyOk(k))return chMsg('fam2','Cost: a number above 0 (2 decimals at most).');if(!acMoneyOk(v,true)||v>=k)return chMsg('fam2','Residual value: 0 or more and less than the cost.');
+    if(!acMoneyOk(o,true)||o>k-v)return chMsg('fam2','Depreciation before: 0 up to cost − residual value.');
+    var it=g('fac')==='SCF'?g('fai'):'',q=it?acNum(g('faiq')):'';if(it&&!(q>=1&&q===Math.floor(q)))return chMsg('fam2','Qty of the scaffold item: a whole number.');
+    var p={cls:g('fac'),name:g('fan'),serial:g('fas'),date:g('fad'),cost:k,salvage:v,open:o,bill:g('fabl'),loc:g('fal2'),job:g('faj'),item:it,qty:q,notes:g('fant')};if(a){p.id=a.id;p.ev=a.ev;}else p.nonce=nonce;
+    busyBtn(btn,true,'Saving…');
+    call('officeFaSave',S.token,p).then(function(r){busyBtn(btn,false);r=poO(r);viewFa('reg');toast('Asset '+cuS(r.id)+' saved.'+(r.warn?' (The log line could not be written.)':''));},
+      function(m){busyBtn(btn,false);if(srvGate(m))return;chMsg('fam2',faErr(m)+(/^(BADINPUT|NOACCESS|DEPLOCK|STALE)/.test(code(m))?'':' Press <b>Save asset</b> again to retry — it never saves twice.'));});};
+}
+function faDone(my,b,ok){return [function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();faLoad();toast(ok);},
+  function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(b,false);var k=code(m).split('|')[0];if(k==='STALE'||k==='FASTATE'||k==='NOTFOUND'){closeDlg();faLoad();toast(faErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(faErr(m));}];}
+function faView(id){
+  var a=faOf(id),D=FA.d;if(!a)return;var p=a.disp,act=a.st==='Active';
+  var kv=[['Asset',esc(a.id)+' · '+esc(a.st)],['Class',esc(a.clsT)+' <small>'+esc(faRateTxt(faCls(a.cls)))+'</small>'],['Name',esc(a.name)],['Serial',esc(a.serial)],['Bought',fmtDay(a.d)],['Cost',stTk(a.cost)],['Residual value',a.salvage?stTk(a.salvage):''],
+    ['Depreciation',stTk(a.acc)+(a.open?' <small>(before this system '+tk(a.open)+')</small>':'')],['Book value',stTk(a.nbv)],['Bill',a.bill?esc(a.bill)+' <small>'+esc(a.sup)+'</small>':''],['Job',a.job?esc(a.job)+' <small>'+esc(a.cust)+'</small>':''],['Location',esc(a.loc)],
+    ['Scaffold item',a.item?esc(a.item)+' × '+a.qty:''],['Notes',esc(a.notes)],['Cancelled',a.st==='Cancelled'?esc(a.reason):'']];
+  if(p)kv.push(['Disposed',esc(p.kind)+' · '+fmtDay(p.d)+(p.to?' · to '+esc(p.to):'')+(p.amt?' · '+stTk(p.amt)+' '+esc(p.method)+(p.ref?' '+esc(p.ref):''):'')+(p.why?' · '+esc(p.why):'')],['Gain / loss',stTk(p.gain)+' <small>(book value '+tk(p.nbv)+')</small>']);
+  var bt=(act&&D.can.add?'<button type="button" class="btn btn-ghost" id="faed">'+ic('edit')+'Edit</button>':'')+(act&&D.can.head&&!a.locked?'<button type="button" class="btn btn-ghost" id="facx">'+ic('ban')+'Cancel asset</button>':'')+
+    (act&&D.can.head?'<button type="button" class="btn btn-danger" id="fads">Dispose / sell</button>':'')+(a.st==='Disposed'&&D.can.head?'<button type="button" class="btn btn-ghost" id="faud">Undo disposal</button>':'');
+  var my=openDlg('<h3 id="dlgt">'+esc(a.id)+' · '+esc(a.name)+'</h3>'+cuKv(kv)+'<div id="falines"><p class="sub">Loading the depreciation lines…</p></div><div id="derr"></div>'+
+    (D.can.head&&(a.st==='Disposed'||(act&&!a.locked))?'<label class="fld"><span>Reason (to cancel / undo)</span><input class="inp np" id="farsn" placeholder="e.g. entered twice"></label>':'')+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+bt+'</div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  call('officeFaGet',S.token,a.id).then(function(r){if(my!==DLG.seq)return;var ls=cuArr(poO(r).lines).map(poO),b=document.getElementById('falines');if(!b)return;
+    b.innerHTML=ls.length?'<span class="lbl">Depreciation by month</span><div class="tblw"><table class="ltab"><tbody>'+ls.map(function(l){return '<tr><td>'+esc(exMonTxt(cuS(l.mon)))+(chN(l.n)>1?' <small>('+chN(l.n)+' months)</small>':'')+'</td><td class="r">'+tk(chN(l.amt))+'</td><td class="r"><small>book value '+tk(chN(l.close))+'</small></td></tr>';}).join('')+'</tbody></table></div>':'<p class="sub">No depreciation run on it yet.</p>';},function(){});
+  var rs=function(){var e=document.getElementById('farsn');return e?e.value.replace(/\s+/g,' ').trim():'';};
+  var e=document.getElementById('faed');if(e)e.onclick=function(){if(DLG.busy)return;closeDlg();faEdit(a.id);};
+  e=document.getElementById('fads');if(e)e.onclick=function(){if(DLG.busy)return;closeDlg();faDispose(a);};
+  e=document.getElementById('facx');if(e)e.onclick=function(){if(DLG.busy)return;dlgErr('');var r=rs();if(!r)return dlgErr('Give a reason.');var b=this,h=faDone(my,b,a.id+' cancelled.');DLG.busy=true;busyBtn(b,true,'Working…');call('officeFaCancel',S.token,a.id,a.ev,r).then(h[0],h[1]);};
+  e=document.getElementById('faud');if(e)e.onclick=function(){if(DLG.busy)return;dlgErr('');var r=rs();if(!r)return dlgErr('Give a reason.');var b=this,h=faDone(my,b,a.id+' is in use again.');DLG.busy=true;busyBtn(b,true,'Working…');call('officeFaUndispose',S.token,a.id,a.ev,r).then(h[0],h[1]);};
+}
+function faDispose(a){
+  var D=FA.d,mo=['Bank transfer','Cheque','Pay order','Cash'].map(function(m){return {v:m,t:m};});
+  var my=openDlg('<h3 id="dlgt">Dispose of '+esc(a.id)+'</h3><p class="sub">'+esc(a.name)+' · book value now '+stTk(a.nbv)+'. Gain / loss = proceeds − book value on the date. Not in a month that already has a depreciation run.</p><div id="derr"></div>'+
+    '<div class="f2">'+chFld('fdd','Date',D.today,'','date')+chSel('fdk','How',FA_KIND.map(function(k){return {v:k,t:k};}),'Sold')+'</div>'+
+    '<div class="f2" id="fds1">'+chFld('fda','Sold for','','Tk')+chFld('fdt','Buyer','','name')+'</div><div class="f2" id="fds2">'+chSel('fdm','Received by',mo,'Bank transfer')+chFld('fdr','Ref / cheque no.','','','text','needed for cheque / pay order')+'</div>'+
+    '<label class="fld"><span>Reason / note</span><input class="inp np" id="fdw" placeholder="needed when scrapped / written off"></label>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button><button type="button" class="btn btn-danger" id="dyes">Dispose</button></div>');
+  var k=document.getElementById('fdk'),u=function(){var s=k.value==='Sold';document.getElementById('fds1').style.display=s?'':'none';document.getElementById('fds2').style.display=s?'':'none';};k.onchange=u;u();
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  var yes=document.getElementById('dyes');yes.onclick=function(){if(DLG.busy)return;dlgErr('');var g=function(i){return document.getElementById(i).value.trim();},s=k.value==='Sold',x={date:g('fdd'),kind:k.value,why:g('fdw')};
+    if(!isDay(x.date)||x.date>D.today)return dlgErr('Date: today or earlier.');
+    if(s){x.amt=acNum(g('fda'));x.method=g('fdm');x.ref=g('fdr');x.to=g('fdt');if(!acMoneyOk(x.amt))return dlgErr('Sold for: a number above 0.');if(!x.to)return dlgErr('Who bought it?');if((x.method==='Cheque'||x.method==='Pay order')&&!x.ref)return dlgErr('Enter the cheque / pay order no.');}
+    else if(!x.why)return dlgErr('Give the reason.');
+    var h=faDone(my,yes,a.id+' disposed.');DLG.busy=true;busyBtn(yes,true,'Working…');call('officeFaDispose',S.token,a.id,a.ev,x).then(function(r){r=poO(r);h[0]();toast(a.id+' disposed · '+(chN(r.gain)>=0?'gain':'loss')+' Tk '+tk(Math.abs(chN(r.gain)))+'.');},h[1]);};
+}
+function faRun(){
+  var D=FA.d;if(!D||!D.next)return;var mon=D.next;
+  var my=openDlg('<h3 id="dlgt">Depreciation run</h3><p class="sub">'+(D.last?'Runs go month by month: posted up to '+esc(exMonTxt(D.last))+', next <b>'+esc(exMonTxt(D.next))+'</b>.':'First run: pick the first month to depreciate (later runs follow month by month).')+'</p>'+
+    (D.last?'':'<div class="f2">'+chFld('frm','Month',mon,'','month')+'<span></span></div>')+'<div id="frl"><p class="sub">Working it out…</p></div><div id="derr"></div>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button><button type="button" class="btn btn-primary" id="dyes" disabled>'+ic('check')+'Post run</button></div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  var yes=document.getElementById('dyes'),pv=function(){var L=document.getElementById('frl');yes.disabled=true;dlgErr('');L.innerHTML='<p class="sub">Working it out…</p>';
+    call('officeFaRun',S.token,mon,false).then(function(r){if(my!==DLG.seq)return;r=poO(r);var ls=cuArr(r.lines).map(poO),ms=stList(r.missing);
+      L.innerHTML=(ms.length?'<div class="note">'+ic('alert')+'<span>'+faErr('NORATE|'+ms.join(', '))+'</span></div>':'')+(ls.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Asset</th><th>Method</th><th class="r">Book value</th><th class="r">This month</th></tr></thead><tbody>'+
+        ls.map(function(l){return '<tr><td><span class="qno">'+esc(cuS(l.id))+'</span> '+esc(cuS(l.name))+(chN(l.n)>1?' <small class="tag chg">'+chN(l.n)+' months (catch-up)</small>':'')+'</td><td><small>'+esc(cuS(l.m))+' '+chN(l.rate)+'%</small></td><td class="r">'+tk(chN(l.open))+'</td><td class="r">'+tk(chN(l.amt))+'</td></tr>';}).join('')+
+        '<tr><td><b>Total '+esc(exMonTxt(mon))+'</b></td><td></td><td></td><td class="r"><b>'+tk(chN(r.tot))+'</b></td></tr></tbody></table></div>':'<p class="sub">Nothing to depreciate in '+esc(exMonTxt(mon))+' (posting it still closes the month).</p>');
+      yes.disabled=ms.length>0;},function(m){if(my!==DLG.seq)return;if(srvGate(m))return;L.innerHTML='';dlgErr(faErr(m));});};
+  var mi=document.getElementById('frm');if(mi)mi.onchange=function(){if(/^\d{4}-\d{2}$/.test(this.value)&&this.value<=D.today.slice(0,7)){mon=this.value;pv();}};pv();
+  yes.onclick=function(){if(DLG.busy||yes.disabled)return;var h=faDone(my,yes,'Depreciation for '+exMonTxt(mon)+' posted.');DLG.busy=true;busyBtn(yes,true,'Posting…');call('officeFaRun',S.token,mon,true).then(h[0],h[1]);};
+}
+function faUndo(id){
+  var r=FA.d.runs.filter(function(x){return x.id===id;})[0];if(!r)return;
+  var my=openDlg('<h3 id="dlgt">Undo '+esc(r.id)+'</h3><p class="sub">'+esc(exMonTxt(r.mon))+' · Tk '+tk(r.tot)+' on '+r.n+' asset'+(r.n===1?'':'s')+'. Its lines stop counting; the month can be run again.</p><div id="derr"></div><label class="fld"><span>Reason</span><input class="inp np" id="furs" placeholder="e.g. wrong rate"></label>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button><button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Undo run</button></div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  var yes=document.getElementById('dyes');yes.onclick=function(){if(DLG.busy)return;dlgErr('');var w=document.getElementById('furs').value.replace(/\s+/g,' ').trim();if(!w)return dlgErr('Give a reason.');
+    var h=faDone(my,yes,r.id+' undone.');DLG.busy=true;busyBtn(yes,true,'Working…');call('officeFaUndo',S.token,r.id,w).then(h[0],h[1]);};
 }
 
 /* ======================= AC › VAT / no-VAT books (Batch 18): one month, sales / purchases with and without VAT, money in / out, Mushak-9.1 working sheet ======================= */
@@ -1189,7 +1381,7 @@ function exRecEdit(id){
 }
 
 /* ======================= HR › Settings (Batch 15): company, bank, taxes / payment, hire defaults, terms text, number series ======================= */
-var SE={d:null,seq:0,tab:'co',q:'',ty:'All'},SE_TABS=[['co','Company'],['bank','Bank details'],['tax','VAT, taxes & payment'],['hire','Hire defaults'],['terms','Terms text'],['seq','Number series']];
+var SE={d:null,seq:0,tab:'co',q:'',ty:'All'},SE_TABS=[['co','Company'],['bank','Bank details'],['tax','VAT, taxes & payment'],['hire','Hire defaults'],['dep','Depreciation'],['terms','Terms text'],['seq','Number series']];
 function seErr(m){var k=code(m).split('|');
   if(k[0]==='BADINPUT'){var f=SE.d?cuArr(SE.d.f).filter(function(x){return x.k===k[1];})[0]:null;if(!f)return 'Check <b>'+esc(k[1]||'the values')+'</b>.';
     var w={p:'a % from '+f.min+' to '+f.max,i:'a whole number from '+f.min+' to '+f.max,n:'a number from '+f.min+' to '+f.max,em:'a valid email address (or blank)',no:'letters, digits, spaces or - only (max 40)',ms:'name:% | name:% … adding up to 100',l:'one of the list'}[f.ty]||(f.req?'it can\'t be blank (max 150 characters)':'max 150 / 300 characters');
@@ -1213,12 +1405,12 @@ function seDraw(){
   if(SE.tab==='seq')return seSeq();
   var fs=D.f.filter(function(f){return f.g===SE.tab;}),blank=fs.filter(function(f){return !cuS(f.v);});
   L.innerHTML='<div class="box">'+fs.map(function(f){var id='sf_'+cuS(f.k),v=cuS(f.v),h=f.note?esc(cuS(f.note)):'';
-      if(f.ty==='l')return '<label class="fld"><span>'+esc(cuS(f.t))+'</span><select class="inp np" id="'+id+'">'+stList(f.opts).map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>'+(h?'<small>'+h+'</small>':'')+'</label>';
+      if(f.ty==='l')return '<label class="fld"><span>'+esc(cuS(f.t))+'</span><select class="inp np" id="'+id+'">'+(v?'':'<option value="" selected>— not set —</option>')+stList(f.opts).map(function(o){return '<option'+(o===v?' selected':'')+'>'+esc(o)+'</option>';}).join('')+'</select>'+(h?'<small>'+h+'</small>':'')+'</label>';
       if(f.ty==='a')return '<label class="fld"><span>'+esc(cuS(f.t))+'</span><textarea class="inp np" id="'+id+'" maxlength="300" rows="2">'+esc(v)+'</textarea>'+(h?'<small>'+h+'</small>':'')+'</label>';
       var ty=f.ty==='em'?'email':f.ty==='p'||f.ty==='i'||f.ty==='n'?'number':'text';
       return chFld(id,esc(cuS(f.t)),v,f.ty==='p'?'%':'',ty,h);}).join('')+
     (SE.tab==='bank'&&blank.length?'<div class="note">'+ic('alert')+'<span>Blank bank details print as <b>[to fill in Settings]</b> on invoices and proforma invoices.</span></div>':'')+
-    (SE.tab==='tax'||SE.tab==='hire'?'<p class="sub">Company defaults: a quote or customer with its own value keeps it. Percentages are typed as % (15 = 15%).</p>':'')+
+    (SE.tab==='dep'?'<p class="sub">Per class: straight-line = (cost − residual value) × rate a year; reducing balance = book value × rate a year; charged monthly (÷ 12) by Accounts › Fixed assets. Nothing is guessed — a class without a rate can\'t be run.</p>':'')+(SE.tab==='tax'||SE.tab==='hire'?'<p class="sub">Company defaults: a quote or customer with its own value keeps it. Percentages are typed as % (15 = 15%).</p>':'')+
     '<div class="dfoot"><span class="sub">Every change is written to the Log tab (who, old → new).</span><button type="button" class="btn btn-primary" id="ses">'+ic('check')+'Save changes</button></div></div>';
   fs.forEach(function(f){var e=document.getElementById('sf_'+cuS(f.k));if(e&&(f.ty==='p'||f.ty==='n')){e.step='any';e.min=f.min;e.max=f.max;}else if(e&&f.ty==='i'){e.step='1';e.min=f.min;e.max=f.max;}});
   var sv=document.getElementById('ses');sv.onclick=function(){if(sv.disabled)return;var v={},n=0;
