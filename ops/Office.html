@@ -755,6 +755,7 @@ var TILES=[
   {d:'AC',k:'bills',t:'Supplier bills & payments',x:'Vendor invoices, pay suppliers',ic:'cash',l:1,r:1,o:['PR']},
   {d:'AC',k:'invoices',t:'Invoices & receipts',x:'Invoices, money receipts, cheques, VDS',ic:'receipt',l:1,r:1}, /* B2: one tile (the old Customer receipts tile = its Receipts tab) */
   {d:'AC',k:'receivables',t:'Receivables & job P/L',x:'Who owes, job profit',ic:'chart',l:1,r:1}, /* Batch 11 */
+  {d:'AC',k:'expenses',t:'Expenses',x:'Daily + monthly, recurring, site claims',ic:'cash',l:1,r:1}, /* Batch 17 */
   {d:'HR',k:'users',t:'Users & access',x:'Logins, departments, levels',ic:'users',l:4,r:1},
   {d:'HR',k:'settings',t:'Settings',x:'Company, bank, taxes, terms',ic:'gear',l:4,r:1}, /* Batch 15 */
   {d:'QH',k:'docreg',t:'Document register',x:'Codes, revisions',ic:'folders',l:1,r:1}
@@ -843,6 +844,7 @@ function viewHome(f){
     if(k==='bills') return viewAc('bills');
     if(k==='pos') return viewPo();
     if(k==='receivables') return viewRecv();
+    if(k==='expenses') return viewExp();
     if(k==='jobs') return viewJobs();
     if(k==='settings') return viewSettings();
     if(k==='invoices') return viewAr('inv');
@@ -922,6 +924,193 @@ function rvJob(no){
       tb('Invoices (excl. VAT)',['Invoice','Date','Amount'],inv)+tb('Debit / credit notes (excl. VAT)',['Note','Date','Amount'],nts)+tb('Supplier bills (excl. VAT)',['Supplier','Date','Amount'],bl)+tb('Expenses',['Expense','Date','Amount'],ex)+
       (inv.length+nts.length+bl.length+ex.length?'':'<p class="sub">Nothing invoiced or spent on this job yet.</p>');},
     function(m){if(my!==RV.seq)return;if(srvGate(m))return;var V=document.getElementById('rvj');if(V)V.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
+}
+
+/* ======================= AC › Expenses (Batch 17): daily + monthly, recurring monthly, site claims ======================= */
+var EX={d:null,seq:0,tab:'month',q:'',cat:'',job:'',mon:'',ran:false},EX_TABS=[['today','Today'],['month','This month'],['all','All'],['draft','Drafts'],['claims','Site claims'],['rec','Recurring']];
+function exNorm(r){r=poO(r);var n=chN,dy=function(v){return isDay(v)?v:'';},c=poO(r.can);
+  return {can:{rec:c.rec===true,head:c.head===true},today:isDay(r.today)?r.today:ctToday(),due:n(r.due),
+    exps:cuArr(r.exps).map(function(e){e=poO(e);return {id:cuS(e.id),d:dy(e.d),cat:cuS(e.cat),payee:cuS(e.payee),job:cuS(e.job),cust:cuS(e.cust),amt:n(e.amt),vat:n(e.vat),tot:n(e.tot),method:cuS(e.method),ref:cuS(e.ref),
+      pic:/^[\w-]{20,80}$/.test(cuS(e.pic))?cuS(e.pic):'',photo:e.photo===true,notes:cuS(e.notes),st:e.st==='Draft'||e.st==='Cancelled'?e.st:'Confirmed',by:cuS(e.by),reason:cuS(e.reason),rec:cuS(e.rec),mon:cuS(e.mon),ev:typeof e.ev==='number'?e.ev:0};}).filter(function(e){return e.id;}),
+    recs:cuArr(r.recs).map(function(x){x=poO(x);return {id:cuS(x.id),payee:cuS(x.payee),cat:cuS(x.cat),amt:n(x.amt),vat:n(x.vat),tot:n(x.tot),method:cuS(x.method),job:cuS(x.job),cust:cuS(x.cust),day:n(x.day)||1,from:cuS(x.from),on:x.on!==false,notes:cuS(x.notes),ev:typeof x.ev==='number'?x.ev:0};}).filter(function(x){return x.id;}),
+    claims:cuArr(r.claims).map(function(x){x=poO(x);return {id:cuS(x.id),d:dy(x.d),by:cuS(x.by),job:cuS(x.job),cust:cuS(x.cust),cat:cuS(x.cat),payee:cuS(x.payee),amt:n(x.amt),details:cuS(x.details),photo:x.photo===true,st:cuS(x.st)||'Submitted',exp:cuS(x.exp),note:cuS(x.note)};}).filter(function(x){return x.id;}),
+    jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust),st:cuS(j.st)};}).filter(function(j){return j.no;}),
+    cats:stList(r.cats),methods:stList(r.methods).length?stList(r.methods):['Bank transfer','Cheque','Pay order','Cash']};}
+function exErr(m){var k=code(m).split('|');
+  switch(k[0]){
+    case 'EXPSTATE': return 'This expense is <b>'+esc(k[1]||'closed')+'</b>. It has been reloaded.';
+    case 'CLAIMSTATE': return 'This claim is already <b>'+esc(k[1]||'done')+'</b>.';
+    case 'CLAIMROLE': return 'The person who sent this claim may not send claims (field app role). Reject it instead.';
+    case 'CLAIMERR': return 'The claim can\'t be approved: '+esc(k.slice(1).join(' '))+'.';
+    case 'NOACCESS': return 'Not allowed for this login (record: Accounts staff; cancel a confirmed expense: Accounts head or a Director).';
+    case 'BADIMG': return String(sgErr(m));
+    default: return acErr(m);
+  }}
+function exMon(d){return String(d||'').slice(0,7);}
+function exMonTxt(m){var p=String(m).split('-');return p.length===2?MON[(+p[1]-1)%12]+' '+p[0]:m;}
+function exJobTxt(e){return e.job?esc(e.job)+(e.cust?' <small>'+esc(e.cust)+'</small>':''):'<span class="tag">Office</span>';}
+function exOf(id){var a=EX.d?EX.d.exps:[];for(var i=0;i<a.length;i++)if(a[i].id===id)return a[i];return null;}
+function viewExp(tab){
+  document.title='Core Access · Expenses';EX.tab=tab||EX.tab||'month';EX.q='';
+  shell('Accounts · Expenses','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="exb">'+ic('back')+' Home</button>'+
+    '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="exq" type="search" placeholder="Search payee, note, job, EXP no." autocomplete="off" aria-label="Search"></div><span id="exa"></span></div>'+
+    '<div class="chips t-violet" id="extb"></div><div class="bar" id="exf"></div><p class="cnt" id="excnt">&nbsp;</p><div id="exl"><div class="empty">Loading…</div></div>');
+  document.getElementById('exb').onclick=function(){EX.seq++;viewHome();};
+  document.getElementById('exq').oninput=function(){EX.q=this.value.trim().toLowerCase();exDraw();};
+  document.getElementById('extb').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){EX.tab=b.getAttribute('data-t');exDraw();}};
+  document.getElementById('exl').onclick=function(e){var t=e.target.closest?e.target.closest('[data-e],[data-c],[data-r]'):null;if(!t)return;
+    if(t.hasAttribute('data-e'))exView(t.getAttribute('data-e'));else if(t.hasAttribute('data-c'))exClaim(t.getAttribute('data-c'));else exRecEdit(t.getAttribute('data-r'));};
+  exLoad();
+}
+function exLoad(then){var my=++EX.seq;
+  call('officeExpList',S.token).then(function(r){if(my!==EX.seq)return;EX.d=exNorm(r);if(!EX.mon)EX.mon=exMon(EX.d.today);
+    if(EX.d.due>0&&EX.d.can.rec&&!EX.ran){EX.ran=true;return call('officeRecRun',S.token).then(function(x){if(my!==EX.seq)return;var n=cuArr(poO(x).made).length;if(n)toast(n+' recurring expense draft'+(n===1?'':'s')+' made — confirm them under Drafts.');EX.ran=false;exLoad(then);},
+      function(m){if(my!==EX.seq)return;if(srvGate(m))return;exDraw();if(then)then();});}
+    EX.ran=false;exDraw();if(then)then();},
+    function(m){if(my!==EX.seq)return;if(srvGate(m))return;var L=document.getElementById('exl');if(L)L.innerHTML='<div class="empty">'+exErr(m)+'</div>';});}
+function exDraw(){
+  var L=document.getElementById('exl'),D=EX.d;if(!L||!D)return;
+  var nd=D.exps.filter(function(e){return e.st==='Draft';}).length,nc=D.claims.filter(function(c){return c.st==='Submitted';}).length;
+  document.getElementById('extb').innerHTML=EX_TABS.map(function(x){var b=x[0]==='draft'?nd:x[0]==='claims'?nc:0;return '<button type="button" class="chip'+(EX.tab===x[0]?' on':'')+'" data-t="'+x[0]+'" aria-pressed="'+(EX.tab===x[0])+'">'+x[1]+(b?' <b>'+b+'</b>':'')+'</button>';}).join('');
+  var a=document.getElementById('exa'),pm=EX.tab==='month'?EX.mon:exMon(D.today);
+  a.innerHTML=(D.can.rec?'<button type="button" class="btn btn-primary btn-sm" id="exnew">'+ic('plus')+' Record expense</button> ':'')+'<button type="button" class="btn btn-ghost btn-sm" id="expr">'+ic('doc')+'Print</button><button type="button" class="btn btn-ghost btn-sm" id="expdf">'+ic('doc')+'PDF '+esc(exMonTxt(pm))+'</button>';
+  var e;if((e=document.getElementById('exnew')))e.onclick=function(){exEdit();};
+  document.getElementById('expdf').onclick=function(){arPdf('officeExpPdf',pm,this);};document.getElementById('expr').onclick=function(){arPdf('officeExpPdf',pm,this,true);};
+  var F=document.getElementById('exf'),q=EX.q,hit=function(p){return !q||p.join(' ').toLowerCase().indexOf(q)>=0;};
+  if(EX.tab==='today'||EX.tab==='month'||EX.tab==='all'){
+    var co=[{v:'',t:'All categories'}].concat(D.cats.map(function(c){return {v:c,t:c};})),jo=[{v:'',t:'Jobs + Office'},{v:'-',t:'Office only'}].concat(D.jobs.map(function(j){return {v:j.no,t:j.no+' · '+j.cust};}));
+    var so=function(id,o,v){return '<select class="inp sm" id="'+id+'" aria-label="Filter">'+o.map(function(x){return '<option value="'+esc(x.v)+'"'+(x.v===v?' selected':'')+'>'+esc(x.t)+'</option>';}).join('')+'</select>';};
+    F.innerHTML=(EX.tab==='month'?'<input class="inp sm" id="exm" type="month" value="'+esc(EX.mon)+'" aria-label="Month" style="max-width:170px"> ':'')+so('exc',co,EX.cat)+' '+so('exj',jo,EX.job);
+    document.getElementById('exc').onchange=function(){EX.cat=this.value;exDraw();};document.getElementById('exj').onchange=function(){EX.job=this.value;exDraw();};
+    var m0=document.getElementById('exm');if(m0)m0.onchange=function(){if(/^\d{4}-\d{2}$/.test(this.value)){EX.mon=this.value;exDraw();}};
+    var xs=D.exps.filter(function(x){return x.st!=='Draft'&&(EX.tab==='all'||(EX.tab==='today'?x.d===D.today:exMon(x.d)===EX.mon))&&(!EX.cat||x.cat===EX.cat)&&(!EX.job||(EX.job==='-'?!x.job:x.job===EX.job))&&hit([x.id,x.cat,x.payee,x.notes,x.job,x.cust,x.method,x.ref]);})
+      .sort(function(x,y){return x.d<y.d?1:x.d>y.d?-1:x.id<y.id?1:-1;});
+    var live=xs.filter(function(x){return x.st==='Confirmed';}),C={},T={n:0,amt:0,vat:0,tot:0},rd=function(v){return Math.round(v*100)/100;};
+    live.forEach(function(x){var c=C[x.cat]=C[x.cat]||{n:0,amt:0,vat:0,tot:0};c.n++;c.amt=rd(c.amt+x.amt);c.vat=rd(c.vat+x.vat);c.tot=rd(c.tot+x.tot);T.n++;T.amt=rd(T.amt+x.amt);T.vat=rd(T.vat+x.vat);T.tot=rd(T.tot+x.tot);});
+    document.getElementById('excnt').textContent=live.length+' expense'+(live.length===1?'':'s')+(EX.tab==='today'?' today':EX.tab==='month'?' in '+exMonTxt(EX.mon):'')+' · Tk '+tk(T.tot)+(xs.length>live.length?' · '+(xs.length-live.length)+' cancelled (not counted)':'');
+    if(!xs.length){L.innerHTML='<div class="empty">No expenses'+(EX.tab==='today'?' today':EX.tab==='month'?' in '+esc(exMonTxt(EX.mon)):'')+(q||EX.cat||EX.job?' match':'')+'.</div>';return;}
+    var cats=Object.keys(C).sort(function(x,y){return C[y].tot-C[x].tot;});
+    var sum='<span class="lbl">By category</span><div class="tblw"><table class="ltab"><thead><tr><th>Category</th><th class="r">Entries</th><th class="r">Before VAT</th><th class="r">VAT</th><th class="r">Total</th></tr></thead><tbody>'+
+      cats.map(function(k){var c=C[k];return '<tr><td>'+esc(k)+'</td><td class="r">'+c.n+'</td><td class="r">'+tk(c.amt)+'</td><td class="r">'+rvT(c.vat)+'</td><td class="r">'+tk(c.tot)+'</td></tr>';}).join('')+
+      '<tr><td><b>Total</b></td><td class="r"><b>'+T.n+'</b></td><td class="r"><b>'+tk(T.amt)+'</b></td><td class="r"><b>'+rvT(T.vat)+'</b></td><td class="r"><b>'+tk(T.tot)+'</b></td></tr></tbody></table></div>';
+    var rows='',day='',mon='',dsum={},msum={};live.forEach(function(x){dsum[x.d]=rd((dsum[x.d]||0)+x.tot);msum[exMon(x.d)]=rd((msum[exMon(x.d)]||0)+x.tot);});
+    xs.forEach(function(x){if(EX.tab==='all'&&exMon(x.d)!==mon){mon=exMon(x.d);rows+='<tr class="ex-mh"><td colspan="5"><b>'+esc(exMonTxt(mon))+'</b></td><td class="r"><b>'+tk(msum[mon]||0)+'</b></td></tr>';}
+      if(x.d!==day){day=x.d;rows+='<tr class="ex-dh"><td colspan="5"><small><b>'+fmtDay(day)+'</b></small></td><td class="r"><small>day '+tk(dsum[day]||0)+'</small></td></tr>';}
+      rows+='<tr class="go" data-e="'+esc(x.id)+'"'+(x.st==='Cancelled'?' style="opacity:.5;text-decoration:line-through"':'')+'><td><span class="qno">'+esc(x.id)+'</span>'+(x.rec?' <small class="tag">monthly</small>':'')+'</td><td>'+esc(x.cat)+'</td><td>'+esc(x.payee)+(x.notes?'<small> '+esc(x.notes)+'</small>':'')+'</td><td>'+exJobTxt(x)+'</td><td><small>'+esc(x.method)+(x.vat?' · VAT':'')+(x.pic||x.photo?' · 📎':'')+'</small></td><td class="r">'+tk(x.tot)+'</td></tr>';});
+    L.innerHTML=sum+'<span class="lbl">By day</span><div class="tblw"><table class="ltab"><thead><tr><th>No.</th><th>Category</th><th>Payee · what for</th><th>Job / Office</th><th>Method</th><th class="r">Total</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+  }else if(EX.tab==='draft'){
+    F.innerHTML='';var ds=D.exps.filter(function(x){return x.st==='Draft'&&hit([x.id,x.cat,x.payee,x.notes,x.job,x.rec]);}).sort(function(x,y){return x.d<y.d?-1:x.d>y.d?1:x.id<y.id?-1:1;});
+    document.getElementById('excnt').textContent=ds.length+' recurring month'+(ds.length===1?'':'s')+' waiting · a draft counts nowhere until it is confirmed';
+    L.innerHTML=ds.length?'<div class="qlist">'+ds.map(function(x){return '<button type="button" class="qcard" data-e="'+esc(x.id)+'"><div class="qrow"><span class="qno">'+esc(x.id)+'</span><span class="sp"></span><span class="pill ch-s-Draft">'+esc(exMonTxt(x.mon))+'</span></div><div class="qc">'+esc(x.payee)+'</div><div class="qp">'+esc(x.cat)+' · '+exJobTxt(x)+(x.notes?' · '+esc(x.notes):'')+'</div><div class="qrow"><span class="tag">due '+fmtDay(x.d)+' · '+esc(x.method)+'</span><span class="sp"></span><b>Tk '+tk(x.tot)+'</b></div></button>';}).join('')+'</div>'
+      :'<div class="empty">No recurring months waiting.'+(D.recs.length?'':' Add rent, salaries, internet … under <b>Recurring</b>.')+'</div>';
+  }else if(EX.tab==='claims'){
+    F.innerHTML='';var cs=D.claims.filter(function(c){return hit([c.id,c.by,c.cat,c.payee,c.job,c.details,c.st]);});
+    document.getElementById('excnt').textContent=cs.filter(function(c){return c.st==='Submitted';}).length+' to approve · site staff send claims from the field app';
+    L.innerHTML=cs.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Claim</th><th>By</th><th>Category · payee</th><th>Job / Office</th><th>Status</th><th class="r">Amount</th></tr></thead><tbody>'+cs.map(function(c){var s=c.st==='Submitted';
+      return '<tr'+(s?' class="go" data-c="'+esc(c.id)+'"':'')+'><td><span class="qno">'+esc(c.id)+'</span><small>'+fmtDay(c.d)+(c.photo?' · 📎':' · no photo')+'</small></td><td>'+esc(c.by)+'</td><td>'+esc(c.cat)+' · '+esc(c.payee)+(c.details?'<small> '+esc(c.details)+'</small>':'')+'</td><td>'+exJobTxt(c)+'</td><td><small>'+esc(c.st)+(c.exp?' → '+esc(c.exp):'')+(c.note?' · '+esc(c.note):'')+'</small></td><td class="r">'+tk(c.amt)+'</td></tr>';}).join('')+'</tbody></table></div>'
+      :'<div class="empty">No site claims.</div>';
+  }else{
+    F.innerHTML=D.can.rec?'<button type="button" class="btn btn-ghost btn-sm" id="exrn">'+ic('plus')+' Add recurring expense</button>':'';var b=document.getElementById('exrn');if(b)b.onclick=function(){exRecEdit('');};
+    var rs=D.recs.filter(function(r){return hit([r.id,r.payee,r.cat,r.job,r.notes]);});
+    document.getElementById('excnt').textContent=rs.filter(function(r){return r.on;}).length+' active · each month a draft is made on its day; confirm it under Drafts';
+    L.innerHTML=rs.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Payee</th><th>Category</th><th>Job / Office</th><th>Day</th><th>Method</th><th class="r">Amount</th></tr></thead><tbody>'+rs.map(function(r){
+      return '<tr class="go" data-r="'+esc(r.id)+'"'+(r.on?'':' style="opacity:.5"')+'><td><span class="qno">'+esc(r.id)+'</span> '+esc(r.payee)+(r.on?'':' <small class="tag">off</small>')+(r.notes?'<small> '+esc(r.notes)+'</small>':'')+'</td><td>'+esc(r.cat)+'</td><td>'+exJobTxt(r)+'</td><td>'+r.day+'</td><td><small>'+esc(r.method)+(r.vat?' · VAT':'')+'</small></td><td class="r">'+tk(r.tot)+'</td></tr>';}).join('')+'</tbody></table></div>'
+      :'<div class="empty">No recurring expenses yet (office rent, salaries, utilities, internet …).</div>';
+  }
+}
+function exJobOpts(){return [{v:'',t:'Office (no job)'}].concat(EX.d.jobs.map(function(j){return {v:j.no,t:j.no+' · '+j.cust+(j.st==='Closed'?' (closed)':'')};}));}
+function exMoneyFlds(p,tot,vat,method,ref){var mo=EX.d.methods.map(function(m){return {v:m,t:m};});
+  return '<div class="ch-f3">'+chFld(p+'a','Amount paid (total)',tot===''?'':String(tot),'Tk')+'<label class="fld"><span>VAT</span><select class="inp np" id="'+p+'vt"><option value="0"'+(vat?'':' selected')+'>No VAT</option><option value="1"'+(vat?' selected':'')+'>With VAT</option></select></label>'+chFld(p+'v','of which VAT',vat?String(vat):'','Tk','text','input VAT on the receipt')+'</div>'+
+    '<div class="f2">'+chSel(p+'m','Method',mo,method||'Cash','Cash = petty cash')+chFld(p+'r','Ref / cheque no.',ref||'','','text','needed for cheque / pay order')+'</div>';}
+function exMoneyWire(p){var t=document.getElementById(p+'vt'),v=document.getElementById(p+'v'),u=function(){var on=t.value==='1';v.parentNode.style.display=on?'':'none';if(!on)v.value='';};t.onchange=u;u();}
+function exMoneyGet(p,noRef){var g=function(i){var x=document.getElementById(p+i);return x?x.value.trim():'';},a=acNum(g('a')),on=g('vt')==='1',v=on?acNum(g('v')):0,me=g('m');
+  if(!acMoneyOk(a))return 'Amount: a number above 0 (2 decimals at most).';
+  if(on&&(!acMoneyOk(v)||v>=a))return 'VAT: above 0 and less than the total.';
+  if(!noRef&&(me==='Cheque'||me==='Pay order')&&!g('r'))return 'Enter the '+(me==='Cheque'?'cheque':'pay order')+' no.';
+  return {amt:a,vat:on?v:0,method:me,ref:g('r')};}
+function exEdit(){
+  var D=EX.d;if(!D)return;var nonce=acNonce(),pic='',jo=exJobOpts();
+  var h='<div class="qhead"><div><h2>Record an expense</h2><div class="sub">Office or a job. Cash = petty cash. Type the total paid; with VAT, also the VAT on the receipt (input VAT).</div></div></div><div id="exm2"></div><div class="box">'+
+    '<div class="f2">'+chFld('exd','Date',D.today,'','date')+chSel('exct','Category',[{v:'',t:'— pick —'}].concat(D.cats.map(function(c){return {v:c,t:c};})),'')+'</div>'+
+    '<div class="f2">'+chFld('expy','Payee','','e.g. Truck owner, Landlord, DESCO')+chFld('exn','What for (note)','','e.g. Lorry to Aftab Nagar site','text','optional')+'</div>'+
+    '<div class="f2">'+chFld('exjf','Find job','','job no. or customer','search')+chSel('exj2','Job / Office',jo,'','a job\'s expense counts in its P/L')+'</div>'+
+    exMoneyFlds('exk','','','Cash','')+
+    '<div class="f2"><div class="fld"><span>Receipt photo</span><div id="expic"></div><small>optional · PNG / JPG, max 1 MB</small></div><span></span></div></div>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="exx">Cancel</button><button type="button" class="btn btn-primary" id="exsv">'+ic('check')+'Save expense</button></div>';
+  shell('Accounts · Record expense',h);exMoneyWire('exk');acFind('exjf','exj2',jo);
+  var pd=function(){var b=document.getElementById('expic');if(!b)return;b.innerHTML=(pic?'<span class="tag">photo added</span> ':'')+'<label class="btn btn-ghost btn-sm">'+(pic?'Change':'Add photo')+'<input type="file" id="expf" accept="image/png,image/jpeg" hidden></label>'+(pic?' <button type="button" class="btn btn-ghost btn-sm" id="expx">Remove</button>':'');
+    var x=document.getElementById('expx');if(x)x.onclick=function(){pic='';pd();};
+    document.getElementById('expf').onchange=function(){var f=this.files&&this.files[0];this.value='';if(!f)return;var no=function(m){chMsg('exm2',exErr(m));};
+      if(!/^image\/(png|jpeg)$/.test(f.type))return no('BADIMG|type');if(f.size>1048576)return no('BADIMG|size');
+      var rd=new FileReader();rd.onload=function(){var d=String(rd.result||'').replace(/^data:image\/jpg;/,'data:image/jpeg;');if(!SG_IMG.test(d))return no('BADIMG|type');toast('Adding the photo…');
+        call('officeExpPicPut',S.token,d.slice(d.indexOf(',')+1)).then(function(r){r=poO(r);if(typeof r.id!=='string')return;pic=r.id;pd();toast('Photo added.');},function(m){if(srvGate(m))return;no(m);});};
+      rd.onerror=function(){no('BADIMG|broken');};rd.readAsDataURL(f);};};pd();
+  document.getElementById('exx').onclick=function(){viewExp(EX.tab);};
+  var btn=document.getElementById('exsv');btn.onclick=function(){chMsg('exm2','');var g=function(i){var x=document.getElementById(i);return x?x.value.trim():'';};
+    if(!isDay(g('exd'))||g('exd')>D.today)return chMsg('exm2','Date: today or earlier.');
+    if(!g('exct'))return chMsg('exm2','Pick the category.');if(!g('expy'))return chMsg('exm2','Who was paid (payee)?');
+    var m=exMoneyGet('exk');if(typeof m==='string')return chMsg('exm2',m);
+    var p={nonce:nonce,date:g('exd'),cat:g('exct'),payee:g('expy'),notes:g('exn'),job:g('exj2'),pic:pic,amt:m.amt,vat:m.vat,method:m.method,ref:m.ref};
+    busyBtn(btn,true,'Saving…');
+    call('officeExpSave',S.token,p).then(function(r){busyBtn(btn,false);r=poO(r);var id=cuS(r.id);EX.d=null;viewExp(EX.tab==='today'||EX.tab==='all'?EX.tab:'month');toast('Expense '+id+' saved.'+(r.warn?' (The log line could not be written.)':''));},
+      function(m){busyBtn(btn,false);if(srvGate(m))return;chMsg('exm2',exErr(m)+(/^(BADINPUT|NOACCESS)/.test(code(m))?'':' Press <b>Save expense</b> again to retry — it never saves twice.'));});};
+}
+function exView(id){
+  var x=exOf(id),D=EX.d;if(!x)return;var dr=x.st==='Draft';
+  if(dr&&D.can.rec)return exConfirm(x);
+  var kv=[['Expense',esc(x.id)+' · '+esc(x.st)+(x.rec?' <small>(monthly '+esc(x.rec)+', '+esc(exMonTxt(x.mon))+')</small>':'')],['Date',fmtDay(x.d)],['Category',esc(x.cat)],['Payee',esc(x.payee)],['What for',esc(x.notes)],['Job / Office',exJobTxt(x)],
+    ['Amount',stTk(x.tot)+(x.vat?' <small>(before VAT '+tk(x.amt)+' + VAT '+tk(x.vat)+')</small>':' <small>no VAT</small>')],['Method',esc(x.method)+(x.ref?' · '+esc(x.ref):'')],
+    ['Receipt',x.pic?'<a href="https://drive.google.com/file/d/'+esc(x.pic)+'/view" target="_blank" rel="noopener">open the photo</a>':x.photo?'photo in the field app':''],['By',esc(x.by)],['Cancelled',x.st==='Cancelled'?esc(x.reason):'']];
+  var can=x.st==='Confirmed'&&D.can.head;
+  var my=openDlg('<h3 id="dlgt">'+esc(x.id)+'</h3>'+cuKv(kv)+'<div id="derr"></div>'+(can?'<label class="fld"><span>Reason (to cancel)</span><input class="inp np" id="exrsn" placeholder="e.g. entered twice"></label>':'')+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(can?'<button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel expense</button>':'')+'</div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  var yes=document.getElementById('dyes');if(yes)yes.onclick=function(){if(DLG.busy)return;var r=document.getElementById('exrsn').value.replace(/\s+/g,' ').trim();dlgErr('');if(!r)return dlgErr('Give a reason.');
+    DLG.busy=true;busyBtn(yes,true,'Working…');call('officeExpCancel',S.token,x.id,x.ev,r).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();exLoad();toast(x.id+' cancelled — no longer counted.');},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var k=code(m).split('|')[0];if(k==='STALE'||k==='EXPSTATE'||k==='NOTFOUND'){closeDlg();exLoad();toast(exErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(exErr(m));});};
+}
+function exConfirm(x){
+  var D=EX.d,d0=x.d&&x.d<D.today?x.d:D.today;
+  var my=openDlg('<h3 id="dlgt">'+esc(x.payee)+' · '+esc(exMonTxt(x.mon))+'</h3><p class="sub">'+esc(x.cat)+' · '+exJobTxt(x)+(x.notes?' · '+esc(x.notes):'')+' · '+esc(x.id)+'. Check the amount, then <b>Confirm</b> — it counts from then on. <b>Skip month</b> if nothing is paid this month.</p><div id="derr"></div>'+
+    '<div class="f2">'+chFld('excd','Date paid',d0,'','date')+'<span></span></div>'+exMoneyFlds('exkc',x.tot,x.vat,x.method,'')+'<label class="fld"><span>Reason (to skip)</span><input class="inp np" id="exrsn" placeholder="e.g. paid with last month"></label>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button><button type="button" class="btn btn-danger" id="dsk">'+ic('ban')+'Skip month</button><button type="button" class="btn btn-primary" id="dyes">'+ic('check')+'Confirm</button></div>');
+  exMoneyWire('exkc');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  var run=function(b,pr,ok){DLG.busy=true;busyBtn(b,true,'Working…');pr.then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();exLoad();toast(ok);},
+    function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(b,false);var k=code(m).split('|')[0];if(k==='STALE'||k==='EXPSTATE'||k==='NOTFOUND'){closeDlg();exLoad();toast(exErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(exErr(m));});};
+  var yes=document.getElementById('dyes');yes.onclick=function(){if(DLG.busy)return;dlgErr('');var d=document.getElementById('excd').value;if(!isDay(d)||d>D.today)return dlgErr('Date: today or earlier.');
+    var m=exMoneyGet('exkc');if(typeof m==='string')return dlgErr(m);run(yes,call('officeExpConfirm',S.token,x.id,x.ev,{date:d,amt:m.amt,vat:m.vat,method:m.method,ref:m.ref}),x.id+' confirmed.');};
+  var sk=document.getElementById('dsk');sk.onclick=function(){if(DLG.busy)return;dlgErr('');var r=document.getElementById('exrsn').value.replace(/\s+/g,' ').trim();if(!r)return dlgErr('Give a reason to skip this month.');
+    run(sk,call('officeExpCancel',S.token,x.id,x.ev,r),exMonTxt(x.mon)+' skipped.');};
+}
+function exClaim(id){
+  var D=EX.d,c=D.claims.filter(function(x){return x.id===id;})[0];if(!c||c.st!=='Submitted')return;var mo=D.methods.map(function(m){return {v:m,t:m};}),can=D.can.rec;
+  var my=openDlg('<h3 id="dlgt">Site claim '+esc(c.id)+'</h3>'+cuKv([['By',esc(c.by)],['Date',fmtDay(c.d)],['Category',esc(c.cat)],['Payee',esc(c.payee)],['Details',esc(c.details)],['Job / Office',exJobTxt(c)],['Amount',stTk(c.amt)],['Receipt photo',c.photo?'in the field app':'<b>none</b> (can\'t be approved)']])+'<div id="derr"></div>'+
+    (can?'<div class="f2">'+chSel('exclm','Paid by',mo,'Cash','Cash = petty cash')+chFld('exclr','Ref / cheque no.','','','text','needed for cheque / pay order')+'</div><label class="fld"><span>Reason (to reject)</span><input class="inp np" id="exrsn" placeholder="e.g. no receipt"></label>':'')+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(can?'<button type="button" class="btn btn-danger" id="dsk">'+ic('ban')+'Reject</button><button type="button" class="btn btn-primary" id="dyes">'+ic('check')+'Approve → expense</button>':'')+'</div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};if(!can)return;
+  var run=function(b,a,ok){DLG.busy=true;busyBtn(b,true,'Working…');call('officeExpClaim',S.token,c.id,a).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();exLoad();toast(ok(poO(r)));},
+    function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(b,false);if(code(m).split('|')[0]==='CLAIMSTATE'){closeDlg();exLoad();toast(exErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(exErr(m));});};
+  var yes=document.getElementById('dyes');yes.onclick=function(){if(DLG.busy)return;dlgErr('');var me=document.getElementById('exclm').value,rf=document.getElementById('exclr').value.trim();
+    if((me==='Cheque'||me==='Pay order')&&!rf)return dlgErr('Enter the '+(me==='Cheque'?'cheque':'pay order')+' no.');run(yes,{ok:true,method:me,ref:rf},function(r){return c.id+' approved → '+cuS(r.exp)+'.';});};
+  var sk=document.getElementById('dsk');sk.onclick=function(){if(DLG.busy)return;dlgErr('');var r=document.getElementById('exrsn').value.replace(/\s+/g,' ').trim();if(!r)return dlgErr('Give a reason to reject.');run(sk,{ok:false,note:r},function(){return c.id+' rejected.';});};
+}
+function exRecEdit(id){
+  var D=EX.d,r0=id?D.recs.filter(function(x){return x.id===id;})[0]:null;if(id&&!r0)return;var can=D.can.rec,nonce=acNonce(),jo=exJobOpts();
+  var r=r0||{payee:'',cat:'',tot:'',vat:0,method:'Bank transfer',job:'',day:1,from:exMon(D.today),on:true,notes:''};
+  var my=openDlg('<h3 id="dlgt">'+(r0?esc(r0.id)+' · recurring':'Add a recurring expense')+'</h3><p class="sub">Every month a <b>draft</b> is made on this day (rent, salaries, utilities, internet …); it counts once confirmed under Drafts. Changes apply to the months not made yet.</p><div id="derr"></div>'+
+    '<div class="f2">'+chFld('exrp','Payee',r.payee,'e.g. Landlord')+chSel('exrc','Category',[{v:'',t:'— pick —'}].concat(D.cats.map(function(c){return {v:c,t:c};})),r.cat)+'</div>'+
+    '<div class="f2">'+chSel('exrj','Job / Office',jo,r.job)+chFld('exrn2','What for (note)',r.notes,'e.g. Office rent, Banani','text','optional')+'</div>'+exMoneyFlds('exkr',r.tot,r.vat,r.method,'')+
+    '<div class="ch-f3">'+chFld('exrd','Day of month',String(r.day),'1–31','text','31 = the last day')+chFld('exrf','First month',r.from,'','month')+chSel('exro','Status',[{v:'1',t:'Active'},{v:'0',t:'Off'}],r.on?'1':'0')+'</div>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(can?'<button type="button" class="btn btn-primary" id="dyes">'+ic('check')+'Save</button>':'')+'</div>');
+  exMoneyWire('exkr');var ref=document.getElementById('exkrr');if(ref)ref.parentNode.style.display='none';
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};var yes=document.getElementById('dyes');if(!yes)return;
+  yes.onclick=function(){if(DLG.busy)return;dlgErr('');var g=function(i){var x=document.getElementById(i);return x?x.value.trim():'';},dd=+g('exrd');
+    if(!g('exrp'))return dlgErr('Who is paid (payee)?');if(!g('exrc'))return dlgErr('Pick the category.');
+    var m=exMoneyGet('exkr',true);if(typeof m==='string')return dlgErr(m);
+    if(!(dd>=1&&dd<=31&&dd===Math.floor(dd)))return dlgErr('Day of month: 1 to 31.');if(!/^\d{4}-\d{2}$/.test(g('exrf')))return dlgErr('First month: pick a month.');
+    var p={payee:g('exrp'),cat:g('exrc'),job:g('exrj'),notes:g('exrn2'),amt:m.amt,vat:m.vat,method:m.method,day:dd,from:g('exrf'),on:g('exro')==='1'};if(r0){p.id=r0.id;p.ev=r0.ev;}else p.nonce=nonce;
+    DLG.busy=true;busyBtn(yes,true,'Saving…');call('officeRecSave',S.token,p).then(function(x){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();EX.tab='rec';exLoad();toast(cuS(poO(x).id)+' saved.');},
+      function(e){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(e))return;busyBtn(yes,false);if(code(e).split('|')[0]==='STALE'){closeDlg();exLoad();toast(exErr(e).replace(/<[^>]+>/g,''));return;}dlgErr(exErr(e));});};
 }
 
 /* ======================= HR › Settings (Batch 15): company, bank, taxes / payment, hire defaults, terms text, number series ======================= */

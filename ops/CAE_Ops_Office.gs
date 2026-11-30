@@ -5245,7 +5245,7 @@ function oB11Pl_(db, only) { // -> {jobNo: {inv, dn, cn, inc, bills, vrent, exp,
   db.rows('Bills').forEach(function (b) { var id = String(b.BillID); if (blank(b.BillID) || seen['B|' + id] || String(b.Status) === 'Cancelled') return; seen['B|' + id] = 1; var jn = oUncell_(b.JobNo), o = J(jn); if (!o) return;
     var a = r2(num(b.Amount)), s = String(b.SupID || ''), vr = !!(V[jn] && V[jn][s]); o.bills = r2(o.bills + a); if (vr) o.vrent = r2(o.vrent + a); o.sups[s] = 1;
     var x = oAcBillOut_(b, P); o.D.bills.push({ id: id, sup: s, supName: oUncell_((X.sups[s] || {}).Name || s), inv: x.inv, d: x.d, ex: a, vat: x.vat, bal: x.bal, st: x.st, vrent: vr }); });
-  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { var id = String(e.ExpID); if (blank(e.ExpID) || seen['E|' + id]) return; seen['E|' + id] = 1; var o = J(oUncell_(e.JobNo)); if (!o) return;
+  if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { var id = String(e.ExpID); if (blank(e.ExpID) || seen['E|' + id] || /^(Draft|Cancelled)$/.test(String(e.Status || '').trim())) return; seen['E|' + id] = 1; var o = J(oUncell_(e.JobNo)); if (!o) return; // B17: a recurring draft / cancelled expense is not a cost
     var a = r2(num(e.Amount)); o.exp = r2(o.exp + a); o.D.exps.push({ id: id, d: oDay_(e.ExpDate), cat: oUncell_(e.Category), payee: oUncell_(e.Payee), notes: oUncell_(e.Notes), amt: a }); });
   Object.keys(V).forEach(function (jn) { J(jn); }); // a job with only vendor-rental challans still shows (vendor rent not billed yet)
   Object.keys(out).forEach(function (jn) { var o = out[jn]; o.inc = r2(o.inv + o.dn - o.cn); o.cost = r2(o.bills + o.exp); o.pl = r2(o.inc - o.cost); o.pct = o.inc > 0.005 ? Math.round(o.pl / o.inc * 1000) / 10 : null;
@@ -5681,6 +5681,218 @@ function officeTermSave(token, x) {
   });
 }
 OFFICE_WEB_API_.push('officeSetGet', 'officeSetSave', 'officeTermSave');
+// ----------------------------------------------------------------- Batch 17 (29 Nov): AC › Expenses — daily + monthly, recurring monthly, site claims from the office
+// An expense = one Expenses row (EXP-): date, category (IE_CATS_), payee, Amount = before VAT + VAT (input VAT, 0 = no VAT), method (cash = petty cash),
+// job or Office (JobNo blank), receipt photo (optional, Drive file in "Expense receipts"), notes. Status: blank / Confirmed = counts; Draft = a recurring
+// month not confirmed yet; Cancelled. A Draft or Cancelled row keeps its money in AmountOff and leaves Amount blank, so every sum of Expenses.Amount
+// (job P/L, the sheet reports, cash out) counts only real expenses — nothing else needs to know about drafts.
+// Recurring (tab RecurExp, REX-): payee, category, amount, VAT, method, job / Office, day of month → one Draft per month (from its first month, at most
+// 12 months back), made when an AC 2+ login opens the screen (officeRecRun); Confirm (amount / date / method may change) makes it count; Skip = cancel.
+// Site claims (ExpenseClaims, field app) are approved (→ an Expenses row, engine approveClaim) or rejected from here.
+// Rights: see AC 1+ / Director; record, confirm, skip a draft, recurring, claims: AC 2+; cancel a confirmed expense: AC 3 / Director (reason).
+// officeExpList(token)                      -> {can, today, exps, recs, claims, jobs, cats, methods, due}
+// officeExpSave(token, x)                   x = {nonce, date, cat, payee, amt (total paid), vat (part of it, 0 = no VAT), method, ref, job ('' = Office), pic, notes} -> {id}
+// officeExpConfirm(token, id, ev, x)        a Draft -> Confirmed; x = {date, amt, vat, method, ref} -> {id}
+// officeExpCancel(token, id, ev, why)       -> {id}
+// officeExpPicPut(token, b64)               a receipt photo (PNG / JPG, max 1 MB) -> {id}
+// officeExpClaim(token, id, x)              x = {ok: true, method, ref, date} | {ok: false, note} -> {id, exp?}
+// officeRecSave(token, x)                   x = {id + ev | nonce, payee, cat, amt, vat, method, job, day, from (yyyy-mm), notes, on} -> {id, ev}
+// officeRecRun(token)                       -> {made: [EXP ids]}
+// officeExpPdf(token, month)                monthly expense PDF (PDF › Expenses, "CAE Expenses <yyyy-mm>", record no. EXP-<yyyy-mm>) -> {url, doc}
+// Codes: NOACCESS, BUSY, SLOW, BADINPUT|field, NOTFOUND, STALE, EXPSTATE|status, CLAIMSTATE|status, CLAIMROLE, CLAIMERR|text, BADIMG|why.
+var OB17_COLS_ = ['Status', 'VAT', 'AmountOff', 'MadeBy', 'CancelReason', 'Nonce', 'RecurID', 'RecurMonth'];
+var OB17_RH_ = ['RecID', 'Payee', 'Category', 'Amount', 'VAT', 'Method', 'JobNo', 'Day', 'Notes', 'FromMonth', 'Active', 'MadeBy', 'UpdatedAt'];
+var OB17_ID_ = /^EXP-\d{4,7}$/, OB17_RID_ = /^REX-\d{3,6}$/, OB17_MON_ = /^20\d\d-(0[1-9]|1[0-2])$/, OB17_CID_ = /^[\w-]{1,40}$/, OB17_BACK_ = 12;
+var OB17_OPT_ = null, OEXPIC_ADD_ = null; // officeExpPdf -> specExp_ (the month) · tests: function (db, name, mime, bytes) -> file id
+function oB17Db_(db) { if (db && !db.w4dX_) db.w4dX_ = ['Expenses']; return db; }
+function oB17See_(a) { return oIsDir_(a) || (a.AC || 0) >= 1; }
+function oB17Can_(a) { return oIsDir_(a) || (a.AC || 0) >= 2; }
+function oB17Head_(a) { return oIsDir_(a) || (a.AC || 0) >= 3; }
+function oB17Ready_(db) { return db.hasTab('RecurExp') && OB17_COLS_.every(function (c) { return db.headers('Expenses').indexOf(c) >= 0; }); }
+function oB17Setup_(env, db) { // first use: Expenses columns, RecurExp tab, REX series, Cash in the Expenses method dropdown (safe to repeat)
+  OB17_COLS_.forEach(function (c) { if (db.ensureColumn('Expenses', c) && db.ss) { var s = db.sheet('Expenses'), j = db.headers('Expenses').indexOf(c) + 1; s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).clearDataValidations(); } });
+  if (!db.hasTab('RecurExp')) db.ensureTab('RecurExp', OB17_RH_); else OB17_RH_.forEach(function (c) { db.ensureColumn('RecurExp', c); });
+  if (!find(db.rows('Sequences'), 'SeqKey', 'REX')) db.insert('Sequences', { SeqKey: 'REX', Prefix: 'REX-', Year: '', Pad: 3, LastNo: 0 });
+  if (db.ss && typeof ensureAllowed_ === 'function') { try { ensureAllowed_(db, 'Expenses', 'Method', OAC_METHODS_); } catch (e) { /* no dropdown there */ } }
+}
+function oB17W_(token, can, fn) { return oStW_(token, can, function (env, db, L) { oB17Db_(db); if (!oB17Ready_(db)) { oB17Setup_(env, db); } return fn(env, db, L); }); }
+function oB17St_(e) { var s = String(e.Status == null ? '' : e.Status).trim(); return s === 'Draft' || s === 'Cancelled' ? s : 'Confirmed'; }
+function oB17Ev_(e) { return oQHash_(JSON.stringify(['ExpID', 'ExpDate', 'Category', 'JobNo', 'Payee', 'Amount', 'AmountOff', 'VAT', 'Method', 'RefNo', 'ReceiptPhoto', 'Status', 'CancelReason'].map(function (k) { var v = e[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }))); }
+function oB17RecEv_(r) { return oQHash_(JSON.stringify(OB17_RH_.slice(0, 11).map(function (k) { var v = r[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }))); }
+function oB17Mon_(day) { return String(day).slice(0, 7); }
+function oB17MonAdd_(m, k) { var p = m.split('-').map(Number), t = p[0] * 12 + (p[1] - 1) + k; return Math.floor(t / 12) + '-' + ('0' + (t % 12 + 1)).slice(-2); }
+function oB17MonDay_(m, day) { var p = m.split('-').map(Number), last = new Date(p[0], p[1], 0).getDate(); return m + '-' + ('0' + Math.min(day, last)).slice(-2); }
+function oB17Pic_(v) { var s = oUncell_(v).trim(); return /^[\w-]{20,80}$/.test(s) ? s : ''; } // a Drive file id (a field-app photo is a path: not linked)
+function oB17Out_(e, X) {
+  var st = oB17St_(e), amt = r2(num(st === 'Confirmed' ? e.Amount : e.AmountOff)), vat = r2(num(e.VAT)), jn = oUncell_(e.JobNo), j = jn && X.jobs[jn], pic = oB17Pic_(e.ReceiptPhoto);
+  return { id: String(e.ExpID), d: oDay_(e.ExpDate), cat: oUncell_(e.Category), payee: oUncell_(e.Payee), job: jn, cust: j ? X.cust(j) : '', amt: amt, vat: vat, tot: r2(amt + vat),
+    method: oUncell_(e.Method), ref: oUncell_(e.RefNo), pic: pic, photo: !pic && !blank(e.ReceiptPhoto), notes: oUncell_(e.Notes), st: st, by: oUncell_(e.MadeBy || e.ApprovedBy),
+    reason: oUncell_(e.CancelReason), rec: oUncell_(e.RecurID), mon: oUncell_(e.RecurMonth), ev: oB17Ev_(e) };
+}
+function oB17Exp_(db, id) { var e = typeof id === 'string' && OB17_ID_.test(id) ? find(db.rows('Expenses'), 'ExpID', id) : null; if (!e) oFail_('NOTFOUND'); return e; }
+function oB17Rec_(db, id) { var r = typeof id === 'string' && OB17_RID_.test(id) && db.hasTab('RecurExp') ? find(db.rows('RecurExp'), 'RecID', id) : null; if (!r) oFail_('NOTFOUND'); return r; }
+function oB17Job_(db, v) { // '' = Office; else a job that is not cancelled (a closed job still takes a late expense, like a bill)
+  if (v == null || v === '') return '';
+  var j = typeof v === 'string' && v.length <= 40 ? find(db.rows('Jobs'), 'JobNo', v) : null; if (!j || blank(j.JobNo) || String(j.Status) === 'Cancelled') oFail_('BADINPUT|job'); return String(j.JobNo);
+}
+function oB17Money_(x, env, needDate) { // {date?, amt total, vat part, method, ref} -> {date, ex, vat, method, ref}
+  var o = {};
+  if (needDate) { o.date = oCtDay_(x.date, env, 'date'); if (!o.date || oQDn_(o.date) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|date'); }
+  var tot = oQeNum_(x.amt, 0.01, OAC_MAX_, 2, 'amount'), vat = x.vat == null || x.vat === '' || x.vat === 0 ? 0 : oQeNum_(x.vat, 0.01, OAC_MAX_, 2, 'VAT');
+  if (vat >= tot) oFail_('BADINPUT|VAT'); o.ex = r2(tot - vat); o.vat = vat;
+  o.method = OAC_METHODS_.indexOf(x.method) >= 0 ? x.method : oFail_('BADINPUT|method');
+  o.ref = oQeTxt_(x.ref, 40, 'reference no.', o.method === 'Cheque' || o.method === 'Pay order'); return o;
+}
+function oB17Cat_(v) { return IE_CATS_.indexOf(v) >= 0 ? v : oFail_('BADINPUT|category'); }
+function oB17Due_(db, cur) { // [{rec, mon}] drafts not made yet (active templates, from their first month, at most 12 months back, up to this month)
+  if (!db.hasTab('RecurExp')) return [];
+  var have = oStMap_(), out = []; db.rows('Expenses').forEach(function (e) { if (!blank(e.RecurID)) have[String(e.RecurID) + '|' + oUncell_(e.RecurMonth)] = 1; });
+  db.rows('RecurExp').forEach(function (r) { if (blank(r.RecID) || String(r.Active) === 'No') return; var f = oUncell_(r.FromMonth); if (!OB17_MON_.test(f)) f = cur;
+    var lo = oB17MonAdd_(cur, 1 - OB17_BACK_); if (f < lo) f = lo; for (var m = f; m <= cur; m = oB17MonAdd_(m, 1)) if (!have[String(r.RecID) + '|' + m]) out.push({ rec: r, mon: m }); });
+  return out;
+}
+function officeExpList(token) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oB17See_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB17Db_(env.db()); if (!db) oFail_('BUSY');
+  var X = oChCtx_(db), today = oDayOf_(env.now()), seen = oStMap_();
+  var exps = db.rows('Expenses').filter(function (e) { var n = String(e.ExpID); if (!OB17_ID_.test(n) || seen[n]) return false; seen[n] = 1; return true; }).map(function (e) { return oB17Out_(e, X); });
+  var recs = db.hasTab('RecurExp') ? db.rows('RecurExp').filter(function (r) { return !blank(r.RecID); }).map(function (r) { var ex = r2(num(r.Amount)), v = r2(num(r.VAT)), jn = oUncell_(r.JobNo);
+    return { id: String(r.RecID), payee: oUncell_(r.Payee), cat: oUncell_(r.Category), amt: ex, vat: v, tot: r2(ex + v), method: oUncell_(r.Method), job: jn, cust: X.jobs[jn] ? X.cust(X.jobs[jn]) : '', day: num(r.Day) || 1,
+      from: oUncell_(r.FromMonth), on: String(r.Active) !== 'No', notes: oUncell_(r.Notes), ev: oB17RecEv_(r) }; }) : [];
+  var SN = oStMap_(); db.rows('Staff').forEach(function (s) { SN[String(s.StaffID)] = oUncell_(s.Name || s.StaffID); });
+  var claims = db.hasTab('ExpenseClaims') ? db.rows('ExpenseClaims').filter(function (c) { return !blank(c.ClaimID); }).map(function (c) { var jn = oUncell_(c.JobNo);
+    return { id: String(c.ClaimID), d: oDay_(c.ClaimDate), by: SN[String(c.StaffID)] || oUncell_(c.StaffID), job: jn, cust: X.jobs[jn] ? X.cust(X.jobs[jn]) : '', cat: oUncell_(c.Category), payee: oUncell_(c.Payee),
+      amt: r2(num(c.Amount)), details: oUncell_(c.Details), photo: !blank(c.ReceiptPhoto), st: oUncell_(c.Status) || 'Submitted', exp: oUncell_(c.ExpID), note: oUncell_(c.OfficeNote) }; })
+    .sort(function (x, y) { return x.st === 'Submitted' && y.st !== 'Submitted' ? -1 : y.st === 'Submitted' && x.st !== 'Submitted' ? 1 : x.d < y.d ? 1 : x.d > y.d ? -1 : 0; }).slice(0, 300) : [];
+  var jobs = Object.keys(X.jobs).filter(function (n) { return String(X.jobs[n].Status) !== 'Cancelled'; }).sort().reverse().map(function (n) { var j = X.jobs[n]; return { no: n, cust: X.cust(j), st: String(j.Status || '') }; });
+  return { can: { rec: oB17Can_(a), head: oB17Head_(a) }, today: today, exps: exps, recs: recs, claims: claims, jobs: jobs, cats: IE_CATS_.slice(), methods: OAC_METHODS_.slice(), due: oB17Due_(db, oB17Mon_(today)).length };
+}
+function officeExpSave(token, x) {
+  officeGate_(token, null);
+  return oB17W_(token, oB17Can_, function (env, db, L) {
+    x = oAcObj_(x); if (typeof x.nonce !== 'string' || !OAC_NONCE_.test(x.nonce)) oFail_('BADINPUT|nonce');
+    var w0 = db.rows('Expenses').filter(function (e) { return String(e.Nonce) === x.nonce; })[0]; if (w0) return { id: String(w0.ExpID), again: true }; // a retried save: that expense, never a second (nonce kept in the row)
+    var m = oB17Money_(x, env, true), cat = oB17Cat_(x.cat), payee = oQeTxt_(x.payee, 80, 'payee', true), notes = oQeTxt_(x.notes, 200, 'note'), job = oB17Job_(db, x.job), pic = '';
+    if (x.pic != null && x.pic !== '') { var i = typeof x.pic === 'string' && /^[\w-]{6,80}$/.test(x.pic) && env.get('OEXPIC:' + x.pic) ? oSgDrv_().info(x.pic) : null; if (!i || !/^image\/(png|jpeg)$/.test(i.mime)) oFail_('BADINPUT|photo'); pic = x.pic; }
+    oQeRate_(env, L);
+    var id = oChFree_(db, 'Expenses', 'ExpID', function () { return nextId(db, 'EXP'); });
+    db.insert('Expenses', { ExpID: id, ExpDate: m.date, Category: cat, JobNo: job, Payee: oCell_(payee), Amount: m.ex, VAT: m.vat, Method: m.method, RefNo: oCell_(m.ref), ReceiptPhoto: pic, ApprovedBy: String(L.staff || ''),
+      Notes: oCell_(notes), Status: 'Confirmed', MadeBy: oCell_(String(L.name || L.email)), Nonce: x.nonce });
+    var w = oCtLog_(db, 'Expense recorded', id, cat + ' · ' + payee + ' · ' + (job || 'Office') + ' · ' + m.method + ' · Tk ' + r2(m.ex + m.vat) + (m.vat ? ' (VAT ' + m.vat + ')' : '')), o = { id: id }; if (w) o.warn = w; return o;
+  });
+}
+function officeExpConfirm(token, id, ev, x) {
+  officeGate_(token, null);
+  return oB17W_(token, oB17Can_, function (env, db, L) {
+    x = oAcObj_(x); var e = oB17Exp_(db, id); if (typeof ev !== 'number' || ev !== oB17Ev_(e)) oFail_('STALE');
+    if (oB17St_(e) !== 'Draft') oFail_('EXPSTATE|' + oB17St_(e));
+    var m = oB17Money_(x, env, true); oQeRate_(env, L);
+    db.update('Expenses', e, { ExpDate: m.date, Amount: m.ex, AmountOff: '', VAT: m.vat, Method: m.method, RefNo: oCell_(m.ref), Status: 'Confirmed', ApprovedBy: String(L.staff || ''), MadeBy: oCell_(String(L.name || L.email)) });
+    var w = oCtLog_(db, 'Expense confirmed', String(e.ExpID), oUncell_(e.RecurID) + ' ' + oUncell_(e.RecurMonth) + ' · Tk ' + r2(m.ex + m.vat)); return w ? { id: String(e.ExpID), warn: w } : { id: String(e.ExpID) };
+  });
+}
+function officeExpCancel(token, id, ev, why) {
+  officeGate_(token, null);
+  return oB17W_(token, oB17Can_, function (env, db, L) {
+    var e = oB17Exp_(db, id); if (typeof ev !== 'number' || ev !== oB17Ev_(e)) oFail_('STALE');
+    var st = oB17St_(e); if (st === 'Cancelled') oFail_('EXPSTATE|Cancelled');
+    if (st !== 'Draft' && !oB17Head_(oAcc_(L))) oFail_('NOACCESS'); // a confirmed expense: Accounts head / Director; a draft month: AC 2+ (skip)
+    var r = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
+    db.update('Expenses', e, { AmountOff: r2(num(st === 'Draft' ? e.AmountOff : e.Amount)), Amount: '', Status: 'Cancelled', CancelReason: oCell_(r) }); // Amount blank: no sum counts it
+    var w = oCtLog_(db, st === 'Draft' ? 'Recurring month skipped' : 'Expense cancelled', String(e.ExpID), r); return w ? { id: String(e.ExpID), warn: w } : { id: String(e.ExpID) };
+  });
+}
+function officeExpPicPut(token, b64) {
+  var L = officeGate_(token, null), env = oEnv_();
+  if (!oB17Can_(oAcc_(L))) oFail_('NOACCESS');
+  oSgSlow_(env, L.email);
+  var bytes = oB64Dec_(b64);
+  if (!bytes) oFail_(typeof b64 === 'string' && b64.length > Math.ceil(OSG_MAX_ / 3) * 4 + 4 ? 'BADIMG|size' : 'BADIMG|type');
+  var im = oSgImg_(bytes);
+  if (!oSgDrv_().decodes(bytes, im.mime)) oFail_('BADIMG|broken');
+  var db = env.db(); if (!db) oFail_('BUSY');
+  var name = 'Expense_receipt_' + env.now() + (im.mime === 'image/png' ? '.png' : '.jpg');
+  var id = OEXPIC_ADD_ ? OEXPIC_ADD_(db, name, im.mime, bytes)
+    : subFolder_(opsFolder_(db), 'Expense receipts').createFile(Utilities.newBlob(bytes.map(function (x) { return x << 24 >> 24; }), im.mime, name)).getId();
+  env.put('OEXPIC:' + id, { by: L.email, at: env.now() });
+  return { id: id };
+}
+function officeExpClaim(token, id, x) {
+  officeGate_(token, null);
+  return oB17W_(token, oB17Can_, function (env, db, L) {
+    x = oAcObj_(x); var c = typeof id === 'string' && OB17_CID_.test(id) && db.hasTab('ExpenseClaims') ? find(db.rows('ExpenseClaims'), 'ClaimID', id) : null; if (!c) oFail_('NOTFOUND');
+    var st = oUncell_(c.Status) || 'Submitted'; if (st !== 'Submitted') oFail_('CLAIMSTATE|' + st);
+    if (x.ok !== true) { var note = oQeTxt_(x.note, 200, 'reason', true); oQeRate_(env, L); rejectClaim(db, id, oCell_(note)); return { id: id }; }
+    var method = OAC_METHODS_.indexOf(x.method) >= 0 ? x.method : oFail_('BADINPUT|method'), ref = oQeTxt_(x.ref, 40, 'reference no.', method === 'Cheque' || method === 'Pay order');
+    var date = x.date == null || x.date === '' ? '' : oCtDay_(x.date, env, 'date'); if (date && oQDn_(date) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|date');
+    var by = !blank(L.staff) && find(db.rows('Staff'), 'StaffID', String(L.staff)) ? String(L.staff) : '';
+    oQeRate_(env, L); var r;
+    try { r = approveClaim(db, id, { method: method, refNo: oCell_(ref), date: date || undefined, by: by || undefined }); }
+    catch (e) { var msg = String(e && e.message || e); if (/only from Field or Admin/.test(msg)) oFail_('CLAIMROLE'); oFail_('CLAIMERR|' + msg.replace(/\|/g, ' ').slice(0, 160)); }
+    var ex = find(db.rows('Expenses'), 'ExpID', r.ref); if (ex) db.update('Expenses', ex, { Status: 'Confirmed', VAT: 0, MadeBy: oCell_(String(L.name || L.email)), ApprovedBy: by || ex.ApprovedBy });
+    return { id: id, exp: r.ref };
+  });
+}
+function officeRecSave(token, x) {
+  officeGate_(token, null);
+  return oB17W_(token, oB17Can_, function (env, db, L) {
+    x = oAcObj_(x); var r = null, cur = oB17Mon_(oDayOf_(env.now()));
+    if (x.id != null && x.id !== '') { r = oB17Rec_(db, x.id); if (typeof x.ev !== 'number' || x.ev !== oB17RecEv_(r)) oFail_('STALE'); }
+    else { if (typeof x.nonce !== 'string' || !OAC_NONCE_.test(x.nonce)) oFail_('BADINPUT|nonce'); var w0 = env.cget('OB17R:' + x.nonce), r0 = w0 ? find(db.rows('RecurExp'), 'RecID', w0) : null; if (r0) return { id: String(r0.RecID), ev: oB17RecEv_(r0), again: true }; }
+    var m = oB17Money_(x, env, false), cat = oB17Cat_(x.cat), payee = oQeTxt_(x.payee, 80, 'payee', true), notes = oQeTxt_(x.notes, 200, 'note'), job = oB17Job_(db, x.job);
+    var day = oQeNum_(x.day, 1, 31, 0, 'day of month'), on = x.on !== false;
+    var from = x.from == null || x.from === '' ? (r ? oUncell_(r.FromMonth) : cur) : typeof x.from === 'string' && OB17_MON_.test(x.from) && x.from >= oB17MonAdd_(cur, 1 - OB17_BACK_) && x.from <= oB17MonAdd_(cur, 12) ? x.from : oFail_('BADINPUT|first month');
+    if (r && on && String(r.Active) === 'No' && from < cur) from = cur; // on again: no drafts for the months it was off
+    oQeRate_(env, L);
+    var row = { Payee: oCell_(payee), Category: cat, Amount: m.ex, VAT: m.vat, Method: m.method, JobNo: job, Day: day, Notes: oCell_(notes), FromMonth: oCell_(from), Active: on ? 'Yes' : 'No', MadeBy: oCell_(String(L.name || L.email)), UpdatedAt: new Date(env.now()) }, id;
+    if (r) { id = String(r.RecID); db.update('RecurExp', r, row); }
+    else { id = oChFree_(db, 'RecurExp', 'RecID', function () { return nextId(db, 'REX'); }); env.cput('OB17R:' + x.nonce, id, 21600); row.RecID = id; db.insert('RecurExp', row); }
+    var w = oCtLog_(db, r ? 'Recurring expense edited' : 'Recurring expense added', id, payee + ' · ' + cat + ' · Tk ' + r2(m.ex + m.vat) + ' · day ' + day + (on ? '' : ' · off')), o = { id: id, ev: oB17RecEv_(find(db.rows('RecurExp'), 'RecID', id)) }; if (w) o.warn = w; return o;
+  });
+}
+function officeRecRun(token) {
+  officeGate_(token, null);
+  return oB17W_(token, oB17Can_, function (env, db, L) {
+    var due = oB17Due_(db, oB17Mon_(oDayOf_(env.now()))); if (!due.length) return { made: [] };
+    var ids = [], rows = due.map(function (d) { var r = d.rec, id = oChFree_(db, 'Expenses', 'ExpID', function () { var v; do { v = nextId(db, 'EXP'); } while (ids.indexOf(v) >= 0); return v; }); ids.push(id);
+      return { ExpID: id, ExpDate: oDayCell_(oB17MonDay_(d.mon, num(r.Day) || 1)), Category: oUncell_(r.Category), JobNo: oUncell_(r.JobNo), Payee: oCell_(oUncell_(r.Payee)), Amount: '', AmountOff: r2(num(r.Amount)), VAT: r2(num(r.VAT)),
+        Method: oUncell_(r.Method), RefNo: '', ReceiptPhoto: '', ApprovedBy: '', Notes: oCell_(oUncell_(r.Notes)), Status: 'Draft', MadeBy: 'Recurring ' + String(r.RecID), RecurID: String(r.RecID), RecurMonth: d.mon }; });
+    db.insert('Expenses', rows); oCtLog_(db, 'Recurring drafts made', ids.join(' '), String(L.name || L.email));
+    return { made: ids };
+  });
+}
+function oB17MonName_(m) { var p = m.split('-'); return ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'][Number(p[1]) - 1] + ' ' + p[0]; }
+function specExp_(db) {
+  var o = OB17_OPT_ || {}, mon = o.month || oB17Mon_(oDayOf_(Date.now())), X = oChCtx_(db), N = function (x) { return Math.abs(x) < 0.005 ? '—' : tk(x); };
+  var es = db.rows('Expenses').filter(function (e) { return OB17_ID_.test(String(e.ExpID)) && oB17St_(e) === 'Confirmed' && oDay_(e.ExpDate).slice(0, 7) === mon; }).map(function (e) { return oB17Out_(e, X); })
+    .sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : a.id < b.id ? -1 : 1; });
+  var C = oStMap_(), T = { n: 0, amt: 0, vat: 0, tot: 0, cash: 0 };
+  es.forEach(function (e) { var c = C[e.cat] = C[e.cat] || { n: 0, amt: 0, vat: 0, tot: 0 }; c.n++; c.amt = r2(c.amt + e.amt); c.vat = r2(c.vat + e.vat); c.tot = r2(c.tot + e.tot); T.n++; T.amt = r2(T.amt + e.amt); T.vat = r2(T.vat + e.vat); T.tot = r2(T.tot + e.tot); if (e.method === 'Cash') T.cash = r2(T.cash + e.tot); });
+  var b = [{ t: 'title', text: 'EXPENSES — ' + oB17MonName_(mon).toUpperCase(), sub: oUncell_(S(db, 'CompanyName', 'Core Access Engineering Ltd.')) + ' · ' + T.n + ' expense' + (T.n === 1 ? '' : 's') + ' · Taka' }];
+  b.push({ t: 'h', text: 'By category' });
+  var cr = IE_CATS_.concat(Object.keys(C).filter(function (k) { return IE_CATS_.indexOf(k) < 0; }).sort()).filter(function (k) { return C[k]; }).map(function (k, i) { var c = C[k]; return [String(i + 1), k, String(c.n), N(c.amt), N(c.vat), N(c.tot)]; });
+  if (cr.length) cr.push(['', 'Total', String(T.n), N(T.amt), N(T.vat), N(T.tot)]);
+  b.push(cr.length ? { t: 'grid', size: 8, cols: [{ h: 'No.', w: 26, al: 'C' }, { h: 'Category', w: 150 }, { h: 'Entries', w: 50, al: 'C' }, { h: 'Before VAT', w: 90, al: 'R' }, { h: 'VAT', w: 80, al: 'R' }, { h: 'Total', w: 90, al: 'R' }], rows: cr }
+    : { t: 'p', text: 'No expenses in this month.', size: 9 });
+  if (es.length) {
+    var dr = [], day = '', dt = 0, flush = function () { if (day) dr.push(['', '', '', '', 'Day total ' + oQDayTxt_(day), '', N(dt)]); };
+    es.forEach(function (e) { if (e.d !== day) { flush(); day = e.d; dt = 0; } dt = r2(dt + e.tot); dr.push([oQDayTxt_(e.d), e.id, e.cat, e.payee + (e.notes ? ' · ' + e.notes : ''), e.job ? e.job : 'Office', e.method + (e.vat ? ' · VAT ' + tk(e.vat) : ''), tk(e.tot)]); }); flush();
+    b.push({ t: 'h', text: 'By day · ' + es.length });
+    b.push({ t: 'grid', size: 7.5, cols: [{ h: 'Date', w: 46, al: 'C' }, { h: 'No.', w: 50 }, { h: 'Category', w: 62 }, { h: 'Payee · what for', w: 138 }, { h: 'Job / Office', w: 84 }, { h: 'Method', w: 70 }, { h: 'Total', w: 62, al: 'R' }], rows: dr });
+  }
+  b.push({ t: 'p', text: 'Confirmed expenses only (recurring months not confirmed yet and cancelled ones are left out). Before VAT + VAT = total paid' + (T.cash ? '; paid in cash (petty cash) Tk ' + tk(T.cash) : '') + '.', size: 7.5, after: 4 });
+  return { kind: 'Jobs', key: 'JobNo', id: '', folder: 'Expenses', file: 'CAE Expenses ' + mon, docTitle: 'Monthly expenses', docNo: 'EXP-' + mon, blocks: b };
+}
+if (typeof PDF_SPECS === 'object' && PDF_SPECS) PDF_SPECS.Exp = oSgWrap_('Exp', oCtlWrap_('Exp', specExp_));
+function officeExpPdf(token, month) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oB17See_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oB17Db_(env.db()); if (!db) oFail_('BUSY');
+  if (typeof month !== 'string' || !OB17_MON_.test(month)) oFail_('BADINPUT|month');
+  var st = QF5_STUB_ || {}, prev = OQ_ACT_, k = OB17_OPT_, r; OB17_OPT_ = { month: month }; OQ_ACT_ = 'office:' + L.email;
+  try { r = (st.make || makePdf)(db, 'Exp', '', { noLink: true }); } finally { OB17_OPT_ = k; OQ_ACT_ = prev; }
+  return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
+}
+OFFICE_WEB_API_.push('officeExpList', 'officeExpSave', 'officeExpConfirm', 'officeExpCancel', 'officeExpPicPut', 'officeExpClaim', 'officeRecSave', 'officeRecRun', 'officeExpPdf');
 
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {

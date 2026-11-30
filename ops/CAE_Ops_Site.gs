@@ -9,7 +9,7 @@
  *   ExpenseClaims — money spent for a job or the office, with a receipt photo (required). Status Submitted.
  * Office: Core Access › Site inspections + expense claims:
  *   Unsafe inspections (open until the office closes them with a note) · jobs on hire with no inspection in the last InspectionDays (Settings, default 7) ·
- *   claims: Approve = picks the payment method (no cash) → new Expenses row (EXP-, receipt photo copied, ApprovedBy = office staff), claim Approved + ExpID; Reject + note.
+ *   claims: Approve = picks the payment method (B17: cash / petty cash too) → new Expenses row (EXP-, receipt photo copied, ApprovedBy = office staff), claim Approved + ExpID; Reject + note.
  *   Only approved claims reach Expenses, so the reports never count a claim that is still waiting.
  */
 var CAE_IE_VERSION = 'IE1 · 13 Nov 2026';
@@ -112,7 +112,7 @@ function claimNew_(db, id) {
 function approveClaim(db, id, o) {
   o = o || {};
   var r = claimNew_(db, id), method = o.method || 'Bank transfer';
-  if (PAY_METHODS.indexOf(method) < 0) throw new Error('Method must be: ' + PAY_METHODS.join(', ') + ' (no cash)');
+  if (PAY_OUT_METHODS.indexOf(method) < 0) throw new Error('Method must be: ' + PAY_OUT_METHODS.join(', ')); // B17 (29 Nov): cash (petty cash) allowed, like other payments out
   if (!(num(r.Amount) > 0)) throw new Error(id + ': amount must be more than 0');
   if (IE_CATS_.indexOf(String(r.Category)) < 0) throw new Error(id + ': category must be ' + IE_CATS_.join(' / '));
   if (blank(r.Payee)) throw new Error(id + ': payee is missing');
@@ -290,7 +290,7 @@ function selfTestIE() {
     cl({ ClaimID: 'CL-c', Category: 'Party' });
     cl({ ClaimID: 'CL-d', ReceiptPhoto: '' });
     cl({ ClaimID: 'CL-e', Amount: 0 });
-    throws('E15 cash refused', function () { approveClaim(db, 'CL-a', { method: 'Cash' }); }, /no cash/);
+    throws('E15 an unknown method refused (B17: cash is allowed)', function () { approveClaim(db, 'CL-a', { method: 'Barter' }); }, /Method must be/);
     var r = approveClaim(db, 'CL-a', { method: 'Bank transfer', refNo: 'BT-77', by: 'STF-001' }), e = get('Expenses', 'ExpID', r.ref), c = get('ExpenseClaims', 'ClaimID', 'CL-a');
     eq('E16 expense row from the claim', [r.ref, fmtDay(dayNum(e.ExpDate)), e.Category, e.JobNo, e.Payee, e.Amount, e.Method, e.RefNo, e.ReceiptPhoto, e.ApprovedBy].join(' | '), 'EXP-00001 | 12-Nov-2026 | Transport | ' + job + ' | Truck owner | 3500 | Bank transfer | BT-77 | ExpenseClaims_Images/a.jpg | STF-001');
     eq('E17 expense note names the claim', e.Notes, 'Site claim CL-a by Core Access office: Trip to site with ties');
