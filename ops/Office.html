@@ -759,6 +759,7 @@ var TILES=[
   {d:'AC',k:'expenses',t:'Expenses',x:'Daily + monthly, recurring, site claims',ic:'cash',l:1,r:1}, /* Batch 17 */
   {d:'AC',k:'vat',t:'VAT / no-VAT books',x:'Output, input, VDS, Mushak-9.1 sheet',ic:'receipt',l:1,r:1}, /* Batch 18 */
   {d:'AC',k:'fa',t:'Fixed assets & depreciation',x:'Register, monthly run, disposal, company P/L',ic:'box',l:1,r:1}, /* Batch 19 */
+  {d:'AC',k:'trace',t:'Production trace',x:'Job to cash, items to raw material, untraced',ic:'chart',l:1,r:1,o:['PS','YW','PR']}, /* Batch 20 */
   {d:'HR',k:'users',t:'Users & access',x:'Logins, departments, levels',ic:'users',l:4,r:1},
   {d:'HR',k:'settings',t:'Settings',x:'Company, bank, taxes, terms',ic:'gear',l:4,r:1}, /* Batch 15 */
   {d:'QH',k:'docreg',t:'Document register',x:'Codes, revisions',ic:'folders',l:1,r:1}
@@ -850,6 +851,7 @@ function viewHome(f){
     if(k==='expenses') return viewExp();
     if(k==='vat') return viewVat();
     if(k==='fa') return viewFa();
+    if(k==='trace') return viewTrace();
     if(k==='jobs') return viewJobs();
     if(k==='settings') return viewSettings();
     if(k==='invoices') return viewAr('inv');
@@ -866,7 +868,7 @@ function rvNorm(r){
     docs:cuArr(c.docs).map(function(d){d=poO(d);return {type:cuS(d.type),no:cuS(d.no),job:cuS(d.job),d:dy(d.d),due:dy(d.due),days:n(d.days),tot:n(d.tot),bal:n(d.bal)};})};RV_BK.forEach(function(k){o[k[0]]=n(c[k[0]]);});return o;};
   var t=cu(r.tot);
   return {today:isDay(r.today)?r.today:ctToday(),custs:cuArr(r.custs).map(cu).filter(function(c){return c.id;}),tot:t,
-    jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust),name:cuS(j.name),type:cuS(j.type),st:cuS(j.st),quote:cuS(j.quote),inv:n(j.inv),dn:n(j.dn),cn:n(j.cn),inc:n(j.inc),bills:n(j.bills),vrent:n(j.vrent),exp:n(j.exp),cost:n(j.cost),pl:n(j.pl),
+    jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust),name:cuS(j.name),type:cuS(j.type),st:cuS(j.st),quote:cuS(j.quote),inv:n(j.inv),dn:n(j.dn),cn:n(j.cn),inc:n(j.inc),bills:n(j.bills),vrent:n(j.vrent),exp:n(j.exp),cogs:n(j.cogs),cost:n(j.cost),pl:n(j.pl),
       pct:typeof j.pct==='number'&&isFinite(j.pct)?j.pct:null,pend:stList(j.pend)};}).filter(function(j){return j.no;}),jtot:poO(r.jtot)};
 }
 function rvT(x){return Math.abs(x)<0.005?'—':tk(x);}
@@ -903,11 +905,11 @@ function rvDraw(){
       (cs.length?cs.map(function(c){return row(c);}).join(''):'<tr><td colspan="9">No customer matches.</td></tr>')+(q?'':row(T,true))+'</tbody></table></div>';
   }else{
     var js=D.jobs.filter(function(j){return hit([j.no,j.name,j.cust,j.quote,j.type,j.st]);}),J=D.jtot;
-    document.getElementById('rvcnt').textContent=js.length+' job'+(js.length===1?'':'s')+' · Taka excl. VAT · income = invoices + debit notes − credit notes; costs = supplier bills + expenses on the job'+(RV.vf==='VAT'?' · VAT documents only':RV.vf==='NOVAT'?' · without VAT only':'');
+    document.getElementById('rvcnt').textContent=js.length+' job'+(js.length===1?'':'s')+' · Taka excl. VAT · income = invoices + debit notes − credit notes; costs = supplier bills + expenses on the job + cost of goods sold (production / stock cost)'+(RV.vf==='VAT'?' · VAT documents only':RV.vf==='NOVAT'?' · without VAT only':'');
     if(!D.jobs.length){L.innerHTML='<div class="empty">No jobs yet.</div>';return;}
     L.innerHTML='<div class="meta" style="margin-bottom:10px"><span>Income</span><b>'+stTk(rvN(J.inc))+'</b><span>Costs</span><b>'+stTk(rvN(J.cost))+'</b><span>P/L</span><b>'+stTk(rvN(J.pl))+'</b>'+(rvN(J.pend)?'<span>Vendor rent not billed</span><b>'+rvN(J.pend)+' job'+(rvN(J.pend)===1?'':'s')+'</b>':'')+'</div>'+
-      '<div class="tblw"><table class="ltab"><thead><tr><th>Job</th><th>Customer</th><th>Status</th><th class="r">Income</th><th class="r">Supplier bills</th><th class="r">of which vendor rent</th><th class="r">Expenses</th><th class="r">P/L</th><th class="r">%</th></tr></thead><tbody>'+
-      (js.length?js.map(function(j){return '<tr class="go" data-j="'+esc(j.no)+'"><td><span class="qno">'+esc(j.no)+'</span>'+(j.pend.length?' <small class="tag chg" title="Vendor rent not billed yet">vendor rent not billed</small>':'')+'</td><td>'+esc(j.name)+'</td><td><small>'+esc(j.type)+' · '+esc(j.st)+'</small></td><td class="r">'+rvT(j.inc)+'</td><td class="r">'+rvT(j.bills)+'</td><td class="r">'+rvT(j.vrent)+'</td><td class="r">'+rvT(j.exp)+'</td><td class="r"><b>'+(Math.abs(j.pl)<0.005?'—':tk(j.pl))+'</b></td><td class="r">'+(j.pct==null?'—':stQ(j.pct)+'%')+'</td></tr>';}).join(''):'<tr><td colspan="9">No job matches.</td></tr>')+'</tbody></table></div>';
+      '<div class="tblw"><table class="ltab"><thead><tr><th>Job</th><th>Customer</th><th>Status</th><th class="r">Income</th><th class="r">Supplier bills</th><th class="r">of which vendor rent</th><th class="r">Expenses</th><th class="r">Cost of goods</th><th class="r">P/L</th><th class="r">%</th></tr></thead><tbody>'+
+      (js.length?js.map(function(j){return '<tr class="go" data-j="'+esc(j.no)+'"><td><span class="qno">'+esc(j.no)+'</span>'+(j.pend.length?' <small class="tag chg" title="Vendor rent not billed yet">vendor rent not billed</small>':'')+'</td><td>'+esc(j.name)+'</td><td><small>'+esc(j.type)+' · '+esc(j.st)+'</small></td><td class="r">'+rvT(j.inc)+'</td><td class="r">'+rvT(j.bills)+'</td><td class="r">'+rvT(j.vrent)+'</td><td class="r">'+rvT(j.exp)+'</td><td class="r">'+rvT(j.cogs)+'</td><td class="r"><b>'+(Math.abs(j.pl)<0.005?'—':tk(j.pl))+'</b></td><td class="r">'+(j.pct==null?'—':stQ(j.pct)+'%')+'</td></tr>';}).join(''):'<tr><td colspan="10">No job matches.</td></tr>')+'</tbody></table></div>';
   }
 }
 function rvCust(id){
@@ -926,13 +928,14 @@ function rvJob(no){
     var o=function(x){return poO(x);};
     var inv=cuArr(r.invs).map(o).map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+esc(cuS(x.kind))+' · '+esc(cuS(x.st))+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.ex))+'</td></tr>';});
     var nts=cuArr(r.notes).map(o).map(function(x){var cn=cuS(x.kind)==='Credit note';return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+esc(cuS(x.kind))+(x.reason?' · '+esc(cuS(x.reason)):'')+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+(cn?'−':'')+tk(n(x.ex))+'</td></tr>';});
-    var bl=cuArr(r.bills).map(o).map(function(x){return '<tr><td>'+esc(cuS(x.supName))+(x.vrent===true?' <small class="tag chg">vendor rent</small>':'')+'<small> '+esc(cuS(x.id))+(x.inv?' · '+esc(cuS(x.inv)):'')+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.ex))+'</td></tr>';});
+    var bl=cuArr(r.bills).map(o).map(function(x){return '<tr><td>'+esc(cuS(x.supName))+(x.vrent===true?' <small class="tag chg">vendor rent</small>':'')+'<small> '+esc(cuS(x.id))+(x.inv?' · '+esc(cuS(x.inv)):'')+(n(x.stk)?' · <span class="tag">Tk '+tk(n(x.stk))+' in stock / production cost ('+esc(cuS(x.stkWhy))+')</span>':'')+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.ex))+'</td></tr>';});
+    var cg=cuArr(r.cogs).map(o).map(function(x){return '<tr><td>'+stQ(n(x.q))+' × '+esc(cuS(x.code))+'<small> '+esc(cuS(x.ch))+' · '+(cuS(x.src)==='Stock'?'from stock':'made in '+esc(cuS(x.src)))+' @ '+tk(n(x.uc))+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.amt))+'</td></tr>';});
     var ex=cuArr(r.exps).map(o).map(function(x){return '<tr><td>'+esc(cuS(x.cat)||'Expense')+'<small> '+esc(cuS(x.payee))+(x.notes?' · '+esc(cuS(x.notes)):'')+'</small></td><td>'+fmtDay(cuS(x.d))+'</td><td class="r">'+tk(n(x.amt))+'</td></tr>';});
     var pend=cuArr(r.pend).map(o);
     V.innerHTML=cuKv([['Customer',esc(cuS(j.name))],['Job',esc(cuS(j.type))+' · '+esc(cuS(j.st))+(j.quote?' · quote '+esc(cuS(j.quote)):'')],['Income',stTk(n(j.inc))],['Costs',stTk(n(j.cost))],['P/L',stTk(n(j.pl))+(typeof j.pct==='number'?' ('+stQ(j.pct)+'%)':'')]])+
       (pend.length?'<p class="sub"><b>Vendor rent not billed yet:</b> '+pend.map(function(p){return esc(cuS(p.name))+' <small>('+stList(p.ch).map(esc).join(', ')+')</small>';}).join('; ')+'. Record their bill on this job (Supplier bills &amp; payments) so it counts here.</p>':'')+
-      tb('Invoices (excl. VAT)',['Invoice','Date','Amount'],inv)+tb('Debit / credit notes (excl. VAT)',['Note','Date','Amount'],nts)+tb('Supplier bills (excl. VAT)',['Supplier','Date','Amount'],bl)+tb('Expenses',['Expense','Date','Amount'],ex)+
-      (inv.length+nts.length+bl.length+ex.length?'':'<p class="sub">Nothing invoiced or spent on this job yet.</p>');},
+      tb('Invoices (excl. VAT)',['Invoice','Date','Amount'],inv)+tb('Debit / credit notes (excl. VAT)',['Note','Date','Amount'],nts)+tb('Supplier bills (excl. VAT)',['Supplier','Date','Amount'],bl)+tb('Expenses',['Expense','Date','Amount'],ex)+tb('Cost of goods sold (Sale challans)',['Items','Date','Cost'],cg)+
+      (inv.length+nts.length+bl.length+ex.length+cg.length?'':'<p class="sub">Nothing invoiced or spent on this job yet.</p>');},
     function(m){if(my!==RV.seq)return;if(srvGate(m))return;var V=document.getElementById('rvj');if(V)V.innerHTML='<div class="empty">'+arErr(m)+'</div>';});
 }
 
@@ -1021,17 +1024,18 @@ function faPl(){
   document.getElementById('faplm').onchange=function(){if(/^\d{4}-\d{2}$/.test(this.value)){FA.plMon=this.value;FA.pl=null;faPl();}};
   if(!FA.pl||FA.pl.to!==mon){L.innerHTML='<div class="empty">Loading…</div>';var my=FA.seq;
     call('officeFaPl',S.token,mon).then(function(r){if(my!==FA.seq||FA.tab!=='pl')return;r=poO(r);var n=chN;
-      FA.pl={to:cuS(r.to),rows:cuArr(r.rows).map(function(x){x=poO(x);return {mon:cuS(x.mon),inc:n(x.inc),jobc:n(x.jobc),gross:n(x.gross),off:n(x.off),dep:n(x.dep),gain:n(x.gain),net:n(x.net),cap:n(x.cap)};}),
+      FA.pl={to:cuS(r.to),rows:cuArr(r.rows).map(function(x){x=poO(x);return {mon:cuS(x.mon),inc:n(x.inc),jobc:n(x.jobc),cogs:n(x.cogs),gross:n(x.gross),off:n(x.off),dep:n(x.dep),gain:n(x.gain),net:n(x.net),cap:n(x.cap),stk:n(x.stk)};}),
         jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust),inc:n(j.inc),cost:n(j.cost),pl:n(j.pl)};}),cap:cuArr(r.cap).map(function(c){c=poO(c);return {id:cuS(c.id),d:cuS(c.d),sup:cuS(c.sup),ex:n(c.ex)};})};faPl();},
       function(m){if(my!==FA.seq)return;if(srvGate(m))return;L.innerHTML='<div class="empty">'+faErr(m)+'</div>';});return;}
-  var P=FA.pl,sm=function(k){return P.rows.reduce(function(s,y){return Math.round((s+y[k])*100)/100;},0);},K=['inc','jobc','gross','off','dep','gain','net'];
-  L.innerHTML='<div class="tblw"><table class="ltab"><thead><tr><th>Month</th><th class="r">Income</th><th class="r">Job costs</th><th class="r">Job profit</th><th class="r">Office costs</th><th class="r">Depreciation</th><th class="r">Gain / loss on sales</th><th class="r">Net profit</th></tr></thead><tbody>'+
+  var P=FA.pl,sm=function(k){return P.rows.reduce(function(s,y){return Math.round((s+y[k])*100)/100;},0);},K=['inc','jobc','cogs','gross','off','dep','gain','net'];
+  L.innerHTML='<div class="tblw"><table class="ltab"><thead><tr><th>Month</th><th class="r">Income</th><th class="r">Job costs</th><th class="r">Cost of goods</th><th class="r">Job profit</th><th class="r">Office costs</th><th class="r">Depreciation</th><th class="r">Gain / loss on sales</th><th class="r">Net profit</th></tr></thead><tbody>'+
     P.rows.map(function(r){return '<tr><td>'+esc(exMonTxt(r.mon))+'</td>'+K.map(function(k){return '<td class="r">'+(k==='net'?'<b>'+rvT(r[k])+'</b>':rvT(r[k]))+'</td>';}).join('')+'</tr>';}).join('')+
     '<tr><td><b>12 months</b></td>'+K.map(function(k){return '<td class="r"><b>'+rvT(sm(k))+'</b></td>';}).join('')+'</tr></tbody></table></div>'+
     '<span class="lbl">Jobs in '+esc(exMonTxt(P.to))+'</span>'+(P.jobs.length?'<div class="tblw"><table class="ltab"><thead><tr><th>Job</th><th class="r">Income</th><th class="r">Costs</th><th class="r">P/L</th></tr></thead><tbody>'+
       P.jobs.map(function(j){return '<tr><td><span class="qno">'+esc(j.no)+'</span><small>'+esc(j.cust)+'</small></td><td class="r">'+rvT(j.inc)+'</td><td class="r">'+rvT(j.cost)+'</td><td class="r">'+tk(j.pl)+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="sub">Nothing invoiced or spent on jobs in that month.</p>')+
     (P.cap.length?'<p class="sub">Capital purchases in '+esc(exMonTxt(P.to))+' (bills linked to an asset, not a cost — depreciated instead): '+P.cap.map(function(c){return esc(c.id)+' '+esc(c.sup)+' Tk '+tk(c.ex);}).join(' · ')+'.</p>':'')+
-    '<p class="sub">Income = invoices + debit notes − credit notes (before VAT). Job costs = supplier bills and expenses on jobs; office costs = bills without a job and office expenses (before VAT). Capital bills linked to an asset are left out (shown apart); depreciation from the posted monthly runs.</p>';
+    (sm('stk')?'<p class="sub">Stock bought in these months (raw-material bills carried in stock / production cost, not a cost until sold): Tk '+tk(sm('stk'))+' — '+P.rows.filter(function(r){return r.stk;}).map(function(r){return esc(exMonTxt(r.mon))+' '+tk(r.stk);}).join(' · ')+'.</p>':'')+
+    '<p class="sub">Income = invoices + debit notes − credit notes (before VAT). Job costs = supplier bills and expenses on jobs; cost of goods = items sold on Sale challans at their production / stock cost (by challan month); office costs = bills without a job and office expenses (before VAT). Raw-material bills (GRN / production / PO raw material) and capital bills linked to an asset are left out (shown apart); depreciation from the posted monthly runs. Overheads stay here, not spread onto items.</p>';
 }
 function faEdit(id){
   var D=FA.d;if(!D||!D.can.add)return;var a=id?faOf(id):null;if(id&&!a)return;var nonce=acNonce(),lk=!!(a&&a.locked);
@@ -3390,12 +3394,13 @@ function wsO(r){return r&&typeof r==='object'&&!Array.isArray(r)?r:{};}
 function wsNorm(r){
   r=wsO(r);var it=function(x){x=wsO(x);var at={},a=wsO(x.at);Object.keys(a).forEach(function(k){at[k]=stN(a[k]);});return {code:cuS(x.code),name:cuS(x.name),size:cuS(x.size),unit:cuS(x.unit),kg:stN(x.kg),yard:stN(x.yard),rep:stN(x.rep),scrap:stN(x.scrap),at:at,rm:x.rm===true,scr:x.scr===true,cost:ctNum(x.cost)};};
   var ln=function(l){l=wsO(l);return {dir:cuS(l.dir),code:cuS(l.code),q:stN(l.q),kind:cuS(l.kind),uc:ctNum(l.uc)};},rec=wsO(r.rec),arr=function(k,f){return cuArr(rec[k]).map(function(x){x=wsO(x);var o=f(x);o.no=cuS(x.no);o.d=isDay(x.d)?x.d:'';o.st=cuS(x.st);return o;}).filter(function(o){return o.no;});};
-  return {can:r.can===true,head:r.head===true,sale:r.sale===true,sx:r.sx===true,money:r.money===true,today:isDay(r.today)?r.today:ctToday(),units:stList(r.units),methods:stList(r.methods),
+  var fo=function(x,o){o.fk=cuS(x.fk);o.fj=cuS(x.fj);o.fq=cuS(x.fq);return o;},jq=function(a){return cuArr(a).map(function(x){x=wsO(x);return {no:cuS(x.no),cust:cuS(x.cust)};}).filter(function(x){return x.no;});};
+  return {can:r.can===true,head:r.head===true,sale:r.sale===true,sx:r.sx===true,money:r.money===true,today:isDay(r.today)?r.today:ctToday(),units:stList(r.units),methods:stList(r.methods),jobs:jq(r.jobs),qts:jq(r.qts),srate:ctNum(r.srate),
     items:cuArr(r.items).map(it).filter(function(x){return x.code;}),locs:cuArr(r.locs).map(function(l){l=wsO(l);return {code:cuS(l.code),name:cuS(l.name),type:cuS(l.type)};}).filter(function(l){return l.code;}),
     sups:cuArr(r.sups).map(function(x){x=wsO(x);return {id:cuS(x.id),name:cuS(x.name)};}).filter(function(x){return x.id;}),bills:cuArr(r.bills).map(function(x){x=wsO(x);return {id:cuS(x.id),sup:cuS(x.sup),ref:cuS(x.ref),job:cuS(x.job)};}).filter(function(x){return x.id;}),
     dmg:cuArr(r.dmg).map(function(x){x=wsO(x);return {id:cuS(x.id),code:cuS(x.code),qty:stN(x.qty),job:cuS(x.job)};}).filter(function(x){return x.id;}),
-    rec:{grn:arr('grn',function(x){return {code:cuS(x.code),q:stN(x.q),bq:stN(x.bq),bu:cuS(x.bu),loc:cuS(x.loc),sup:cuS(x.sup),bill:cuS(x.bill),ref:cuS(x.ref),amt:ctNum(x.amt),uc:ctNum(x.uc)};}),
-      prod:arr('prod',function(x){return {loc:cuS(x.loc),notes:cuS(x.notes),cost:ctNum(x.cost),lines:cuArr(x.lines).map(ln)};}),
+    rec:{grn:arr('grn',function(x){return fo(x,{code:cuS(x.code),q:stN(x.q),bq:stN(x.bq),bu:cuS(x.bu),loc:cuS(x.loc),sup:cuS(x.sup),bill:cuS(x.bill),ref:cuS(x.ref),amt:ctNum(x.amt),uc:ctNum(x.uc)});}),
+      prod:arr('prod',function(x){return fo(x,{loc:cuS(x.loc),notes:cuS(x.notes),cost:ctNum(x.cost),asset:cuS(x.asset),lines:cuArr(x.lines).map(ln)});}),
       conv:arr('conv',function(x){return {code:cuS(x.code),q:stN(x.q),dmg:cuS(x.dmg),wo:ctNum(x.wo),lines:cuArr(x.lines).map(ln)};}),
       ss:arr('ss',function(x){return {code:cuS(x.code),q:stN(x.q),buyer:cuS(x.buyer),method:cuS(x.method),ref:cuS(x.ref),rate:ctNum(x.rate),amt:ctNum(x.amt)};})}};
 }
@@ -3407,6 +3412,8 @@ function wsErr(m){var k=code(m).split('|');
   if(k[0]==='USED')return 'Can\'t cancel: <b>'+esc(k.slice(1).join(' '))+'</b> has moved or been used since.';
   if(k[0]==='STATE')return 'This is <b>'+esc(k[1]||'closed')+'</b> already. The list is refreshed.';
   if(k[0]==='NOTPOSTED')return 'Not posted: '+esc(k.slice(1).join('|'));
+  if(k[0]==='FAPROD')return 'This production is fixed asset <b>'+esc(k[1]||'')+'</b>. Cancel that asset first (Accounts › Fixed assets).';
+  if(k[0]==='BADINPUT'&&/^(for|job|quote)$/.test(k[1]||''))return 'Choose what it is for: '+(k[1]==='for'?'a job / order or our own stock':'an open job or a quote')+'.';
   return errText(m);}
 function wsLoad(cb){var my=++WS.seq;call('officeWsList',S.token).then(function(r){if(my!==WS.seq)return;WS.d=wsNorm(r);cb();},function(m){if(my!==WS.seq)return;if(srvGate(m))return;var L=document.getElementById('wsl');if(L)L.innerHTML='<div class="empty">Could not load the workshop: '+esc(code(m))+' <button type="button" class="btn btn-ghost btn-sm" id="wsre">Try again</button></div>';var b=document.getElementById('wsre');if(b)b.onclick=function(){wsLoad(wsDraw);};});}
 function viewWs(){
@@ -3427,8 +3434,8 @@ function wsDraw(){
     if(D.can){document.getElementById('wsin').onclick=wsInDlg;document.getElementById('wspr').onclick=wsProdDlg;document.getElementById('wsrp').onclick=wsRepDlg;}
     if(D.sale)document.getElementById('wsss').onclick=wsSaleDlg;}
   var all=[];
-  D.rec.grn.forEach(function(r){all.push({k:'grn',r:r,t:'Received',x:wsLab(r.code),q:stQ(r.q)+' '+esc(wsIt(r.code).unit)+(r.bu&&r.bu!==wsIt(r.code).unit?' (= '+stQ(r.bq)+' '+esc(r.bu)+')':'')+(r.sup?' · '+esc(r.sup):'')+(D.money&&r.amt!=null?' · '+stTk(r.amt):'')});});
-  D.rec.prod.forEach(function(r){var i=r.lines.filter(function(l){return l.dir==='In';}),o=r.lines.filter(function(l){return l.dir==='Out';});all.push({k:'prod',r:r,t:'Production',x:o.map(function(l){return stQ(l.q)+' × '+l.code;}).join(', '),q:'from '+i.map(function(l){return stQ(l.q)+' '+esc(wsIt(l.code).unit)+' '+l.code;}).join(', ')+(D.money&&r.cost!=null?' · cost '+stTk(r.cost):'')});});
+  D.rec.grn.forEach(function(r){all.push({k:'grn',r:r,t:'Received',x:wsLab(r.code),q:stQ(r.q)+' '+esc(wsIt(r.code).unit)+(r.bu&&r.bu!==wsIt(r.code).unit?' (= '+stQ(r.bq)+' '+esc(r.bu)+')':'')+(r.sup?' · '+esc(r.sup):'')+(D.money&&r.amt!=null?' · '+stTk(r.amt):'')+' · for '+esc(wsForTxt(r))});});
+  D.rec.prod.forEach(function(r){var i=r.lines.filter(function(l){return l.dir==='In';}),o=r.lines.filter(function(l){return l.dir==='Out';});all.push({k:'prod',r:r,t:'Production',x:o.map(function(l){return stQ(l.q)+' × '+l.code;}).join(', '),q:'from '+i.map(function(l){return stQ(l.q)+' '+esc(wsIt(l.code).unit)+' '+l.code;}).join(', ')+(D.money&&r.cost!=null?' · cost '+stTk(r.cost):'')+' · for '+esc(wsForTxt(r))+(r.asset?' · asset '+esc(r.asset):'')});});
   D.rec.conv.forEach(function(r){all.push({k:'conv',r:r,t:'Repair',x:stQ(r.q)+' × '+wsLab(r.code),q:(r.lines.filter(function(l){return l.kind==='Output';}).map(function(l){return '→ '+stQ(l.q)+' × '+l.code;}).join(', ')||'all scrapped')+(r.dmg?' · '+esc(r.dmg):'')});});
   D.rec.ss.forEach(function(r){all.push({k:'ss',r:r,t:'Scrap sale',x:stKg(r.q)+' kg '+wsLab(r.code),q:esc(r.buyer)+' · '+esc(r.method)+(D.money&&r.amt!=null?' · '+stTk(r.amt):'')});});
   var show=all.filter(function(x){return WS.f==='all'||x.k===WS.f;}).sort(function(x,y){return x.r.d<y.r.d?1:x.r.d>y.r.d?-1:x.r.no<y.r.no?1:-1;});
@@ -3449,10 +3456,18 @@ function wsNum(id,dp){var e=document.getElementById(id);return e?stNumIn(e.value
 function wsV(id){var e=document.getElementById(id);return e?e.value.trim():'';}
 function wsYard(){return WS.d.locs.filter(function(l){return l.type==='Yard';}).map(function(l){return {v:l.code,t:l.code+' · '+l.name};});}
 function wsScrapSel(id){var s=WS.d.items.filter(function(i){return i.scr;});return chSel(id,'Scrap item',s.map(function(i){return {v:i.code,t:wsLab(i.code)+' (kg)'};}),s.length?s[0].code:'');}
+/* Batch 20: what a GRN / production order is for (required): Job (a job, or a quote with no job yet) or own stock */
+function wsForTxt(r){return !r.fk?'not tagged':r.fk==='Job'?'job '+(r.fj||('quote '+r.fq)):r.fk;}
+function wsForFld(id,kinds,D){var o=[{v:'',t:'— choose —'}].concat(kinds.map(function(k){return {v:k,t:k==='Job'?'A job / order':k};}));
+  var jp=[{v:'',t:'— job or quote —'}].concat(D.jobs.map(function(j){return {v:'J:'+j.no,t:j.no+' · '+j.cust};})).concat(D.qts.map(function(q){return {v:'Q:'+q.no,t:'Quote '+q.no+' · '+q.cust+' (no job yet)'};}));
+  return '<div class="f2">'+chSel(id,'Made / bought for',o,'')+'<div id="'+id+'jw" hidden>'+chSel(id+'j','Job or quote',jp,'')+'</div></div>';}
+function wsForOn(id){var s=document.getElementById(id);if(s)s.onchange=function(){document.getElementById(id+'jw').hidden=this.value!=='Job';};}
+function wsForGet(id,p){var k=wsV(id);if(!k){dlgErr('Choose what it is for: a job / order or our own stock.');return false;}p.for=k;if(k!=='Job')return true;
+  var j=wsV(id+'j');if(!j){dlgErr('Choose the job or the quote it is for.');return false;}if(j.slice(0,2)==='J:')p.job=j.slice(2);else p.quote=j.slice(2);return true;}
 function wsInDlg(){
   var D=WS.d,nonce=acNonce(),io=wsItOpts(function(){return true;});if(!io.length){toast('No active stock items. Add the raw material in Stock › New item (class Raw material).');return;}
   var my=openDlg('<h3 id="dlgt">Receive raw material</h3><p class="sub">Bought stock into the yard (GRN). Choose the unit it was bought in: kg ↔ tonne is converted, and kg → m / nos uses the item\'s weight per unit.</p><div id="derr"></div>'+
-    '<div class="f2">'+cuFld('wid','Date',D.today,{t:'date'})+chSel('wil','Into',wsYard(),(wsYard()[0]||{}).v)+'</div>'+chSel('wii','Item',io,io[0].v)+
+    '<div class="f2">'+cuFld('wid','Date',D.today,{t:'date'})+chSel('wil','Into',wsYard(),(wsYard()[0]||{}).v)+'</div>'+chSel('wii','Item',io,io[0].v)+wsForFld('wif',['Job','Own stock'],D)+
     '<div class="f2">'+cuFld('wiq','Qty bought','',{im:'decimal'})+chSel('wiu','Unit bought in',D.units.map(function(u){return {v:u,t:u};}),'')+'</div><p class="tag" id="wih">&nbsp;</p>'+
     '<div class="f2">'+chSel('wis','Supplier (optional)',[{v:'',t:'— not recorded —'}].concat(D.sups.map(function(s){return {v:s.id,t:s.name+' · '+s.id};})),'')+(D.money?chSel('wib','Supplier bill (optional)',[{v:'',t:'— none —'}],''):'')+'</div>'+
     '<div class="f2">'+(D.money?cuFld('wic','Price per bought unit (Tk, optional)','',{im:'decimal'}):'')+cuFld('wir','Supplier\'s invoice / DO no.','',{m:40})+'</div>'+cuFld('win','Note','',{m:300})+
@@ -3461,32 +3476,33 @@ function wsInDlg(){
     if(u&&u!==i.unit){var v=W[u]&&W[i.unit]?q*W[u]/W[i.unit]:W[u]&&i.kg?q*W[u]/i.kg:null;t=v==null?'Counted in '+i.unit+': '+u+' can\'t be converted (enter '+i.unit+' or set the weight per '+i.unit+').':q>0?'= '+stKg(v)+' '+i.unit+' into stock':'Counted in '+i.unit+'.';}else t='Counted in '+(i.unit||'its unit')+'.';h.textContent=t;};
   var unitTo=function(){var i=wsIt(wsV('wii')),s=document.getElementById('wiu');if(s){if(D.units.indexOf(i.unit)<0&&i.unit){s.insertAdjacentHTML('afterbegin','<option value="'+esc(i.unit)+'">'+esc(i.unit)+'</option>');}s.value=i.unit;}hint();};
   var bills=function(){var b=document.getElementById('wib');if(!b)return;var sv=wsV('wis');b.innerHTML=wsOpts([{v:'',t:'— none —'}].concat(D.bills.filter(function(x){return !sv||x.sup===sv;}).map(function(x){return {v:x.id,t:x.id+(x.ref?' · '+x.ref:'')+' · '+x.sup+(x.job?' · '+x.job:'')};})),'');};
-  document.getElementById('wii').onchange=unitTo;document.getElementById('wiu').onchange=hint;document.getElementById('wiq').oninput=hint;document.getElementById('wis').onchange=bills;unitTo();bills();
+  wsForOn('wif');document.getElementById('wii').onchange=unitTo;document.getElementById('wiu').onchange=hint;document.getElementById('wiq').oninput=hint;document.getElementById('wis').onchange=bills;unitTo();bills();
   document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
   var yes=document.getElementById('dyes');yes.onclick=function(){if(DLG.busy)return;dlgErr('');
     var q=wsNum('wiq',3),c=D.money?wsNum('wic',4):'';if(!isDay(wsV('wid'))){dlgErr('The date is needed.');return;}if(q===null||q===''||!(q>0)){dlgErr('The quantity must be above 0 (3 decimals at most).');return;}if(c===null){dlgErr('The price must be a number.');return;}
-    var p={nonce:nonce,date:wsV('wid'),item:wsV('wii'),qty:q,unit:wsV('wiu'),loc:wsV('wil'),sup:wsV('wis'),ref:wsV('wir'),notes:wsV('win')};if(D.money){p.bill=wsV('wib');if(c!=='')p.cost=c;}
+    var p={nonce:nonce,date:wsV('wid'),item:wsV('wii'),qty:q,unit:wsV('wiu'),loc:wsV('wil'),sup:wsV('wis'),ref:wsV('wir'),notes:wsV('win')};if(D.money){p.bill=wsV('wib');if(c!=='')p.cost=c;}if(!wsForGet('wif',p))return;
     wsSend('officeStockIn',p,yes,function(r){return (r.no||'GRN')+' posted: '+stKg(r.qty)+' '+wsIt(p.item).unit+' of '+p.item+' into '+p.loc+'.'+(r.warn?' (log line not written)':'');});};
 }
 function wsProdDlg(){
   var D=WS.d,nonce=acNonce(),src=wsItOpts(function(i){return !i.scr&&i.yard>0;}),mk=wsItOpts(function(i){return !i.scr;});
   if(!src.length){toast('Nothing in the yard to use. Receive the raw material first.');return;}
   var my=openDlg('<h3 id="dlgt">Production order</h3><p class="sub">Raw material from the yard is used up; the items made go into the yard (an offcut back to raw = a raw item under <b>Made</b>); scrap goes to scrap stock (kg) for sale. '+(D.money?'The raw cost is carried onto the made items (by weight when all are weighed).':'')+'</p><div id="derr"></div>'+
-    '<div class="f2">'+cuFld('wpd','Date',D.today,{t:'date'})+chSel('wpl','Yard',wsYard(),(wsYard()[0]||{}).v)+'</div>'+
+    '<div class="f2">'+cuFld('wpd','Date',D.today,{t:'date'})+chSel('wpl','Yard',wsYard(),(wsYard()[0]||{}).v)+'</div>'+wsForFld('wpf',['Job','Sale stock','Rental fleet'],D)+
     '<span class="lbl">Used (raw material)</span><div id="wpi"></div><button type="button" class="btn btn-ghost btn-sm" id="wpia">'+ic('plus')+'Add line</button>'+
     '<span class="lbl">Made (into stock)</span><div id="wpo"></div><button type="button" class="btn btn-ghost btn-sm" id="wpoa">'+ic('plus')+'Add line</button>'+
-    '<div class="f2">'+wsScrapSel('wps')+cuFld('wpk','Scrap (kg, optional)','',{im:'decimal'})+'</div><p class="tag" id="wph">&nbsp;</p>'+cuFld('wpn','Note','',{m:300})+
+    '<div class="f2">'+wsScrapSel('wps')+cuFld('wpk','Scrap (kg, optional)','',{im:'decimal'})+'</div>'+(D.money?'<div class="f2">'+cuFld('wpr','Scrap value (Tk / kg)',D.srate!=null&&D.srate>0?String(D.srate):'',{im:'decimal'})+'<p class="sub">Scrap at its sale value lowers the cost (blank = the average scrap sale rate).</p></div>':'')+'<p class="tag" id="wph">&nbsp;</p>'+cuFld('wpn','Note','',{m:300})+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Post production</button></div>');
   var bi=document.getElementById('wpi'),bo=document.getElementById('wpo');
   var kg=function(box){var t=0,ok=true;[].forEach.call(box.children,function(d){var c=d.querySelector('.wli').value,q=stNumIn(d.querySelector('.wlq').value,3);if(!c||!(q>0))return;var w=wsIt(c).kg;if(!w)ok=false;t+=q*w;});return ok?t:null;};
   var hint=function(){var a=kg(bi),b=kg(bo),s=wsNum('wpk',3)||0,h=document.getElementById('wph');if(h)h.textContent=a!=null&&b!=null?'Weight: used '+stKg(a)+' kg · made '+stKg(b)+' kg + scrap '+stKg(s)+' kg'+(Math.abs(a-b-s)>0.02*Math.max(a,1)?' — check the quantities (not equal)':''):'Weight check: some items have no weight set.';};
   var add=function(box,o){var d=wsLine(box,o,'');d.querySelector('.wlq').oninput=hint;d.querySelector('.wli').onchange=hint;};
   add(bi,src);add(bo,mk);document.getElementById('wpia').onclick=function(){if(!DLG.busy&&bi.children.length<60)add(bi,src);};document.getElementById('wpoa').onclick=function(){if(!DLG.busy&&bo.children.length<60)add(bo,mk);};
-  document.getElementById('wpk').oninput=hint;document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  wsForOn('wpf');document.getElementById('wpk').oninput=hint;document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
   var yes=document.getElementById('dyes');yes.onclick=function(){if(DLG.busy)return;dlgErr('');if(!isDay(wsV('wpd'))){dlgErr('The date is needed.');return;}
     var ins=wsRows(bi,'Used');if(!ins)return;var outs=wsRows(bo,'Made');if(!outs)return;if(!ins.length||!outs.length){dlgErr('Add what was used and what was made.');return;}
     var k=wsNum('wpk',3);if(k===null||(k!==''&&!(k>0))){dlgErr('Scrap must be a weight above 0 (kg), or blank.');return;}
-    var p={nonce:nonce,date:wsV('wpd'),loc:wsV('wpl'),ins:ins,outs:outs,notes:wsV('wpn')};if(k!=='')p.scrap={item:wsV('wps'),qty:k};
+    var p={nonce:nonce,date:wsV('wpd'),loc:wsV('wpl'),ins:ins,outs:outs,notes:wsV('wpn')};if(k!==''){p.scrap={item:wsV('wps'),qty:k};var sr=D.money?wsNum('wpr',2):'';if(sr===null){dlgErr('The scrap value must be a number (Tk / kg).');return;}if(sr!=='')p.scrapRate=sr;}
+    if(!wsForGet('wpf',p))return;
     wsSend('officeProdSave',p,yes,function(r){return (r.no||'Production')+' posted: '+outs.length+' item'+(outs.length===1?'':'s')+' made into '+p.loc+'.';});};
 }
 function wsRepDlg(){
@@ -3524,16 +3540,116 @@ function wsSaleDlg(){
 function wsView(k,no){
   var D=WS.d;if(!D)return;var r=(D.rec[k]||[]).filter(function(x){return x.no===no;})[0];if(!r)return;
   var kv=[['Date',fmtDay(r.d)],['Status',esc(r.st)]],ls='';
+  if(k==='grn'||k==='prod')kv.push(['For',esc(wsForTxt(r))+(r.asset?' · fixed asset '+esc(r.asset):'')]);
   if(k==='grn'){var u=wsIt(r.code).unit;kv.push(['Item',esc(wsLab(r.code))],['Qty',stKg(r.q)+' '+esc(u)+(r.bu&&r.bu!==u?' (bought as '+stKg(r.bq)+' '+esc(r.bu)+')':'')],['Into',esc(r.loc)],['Supplier',esc(r.sup||'—')],['Bill',esc(r.bill||'—')],['Ref',esc(r.ref||'—')]);if(D.money)kv.push(['Amount',r.amt!=null?stTk(r.amt)+(r.uc!=null?' · '+stTk(r.uc)+' per '+esc(u):''):'not recorded']);}
   else if(k==='ss'){kv.push(['Scrap',stKg(r.q)+' kg '+esc(wsLab(r.code))],['Buyer',esc(r.buyer)],['Paid by',esc(r.method)+(r.ref?' · '+esc(r.ref):'')]);if(D.money)kv.push(['Rate · amount',stTk(r.rate)+' / kg · '+stTk(r.amt)]);}
   else{if(k==='conv')kv.push(['From repair',stQ(r.q)+' × '+esc(wsLab(r.code))+(r.dmg?' · '+esc(r.dmg):'')]);else kv.push(['Yard',esc(r.loc)]);if(D.money&&k==='prod'&&r.cost!=null)kv.push(['Raw cost',stTk(r.cost)]);if(D.money&&k==='conv'&&r.wo!=null)kv.push(['Written off',stTk(r.wo)]);
     ls='<table class="ltab"><thead><tr><th></th><th>Item</th><th class="r">Qty</th>'+(D.money&&k==='prod'?'<th class="r">Unit cost</th>':'')+'</tr></thead><tbody>'+r.lines.map(function(l){var d=k==='conv'?(l.kind==='Output'?'Made':'Scrap'):l.dir==='In'?'Used':l.dir==='Out'?'Made':'Scrap';return '<tr><td>'+d+'</td><td>'+esc(wsLab(l.code))+'</td><td class="r">'+stKg(l.q)+' '+esc(wsIt(l.code).unit)+'</td>'+(D.money&&k==='prod'?'<td class="r">'+(l.uc!=null?stTk(l.uc):'')+'</td>':'')+'</tr>';}).join('')+'</tbody></table>';}
   var canX=r.st==='Posted'&&(k==='ss'?D.sx:D.head),fn={grn:'officeStockInCancel',prod:'officeProdCancel',conv:'officeRepairCancel',ss:'officeScrapSaleCancel'}[k];
   var my=openDlg('<h3 id="dlgt">'+esc(r.no)+'</h3><div id="derr"></div>'+cuKv(kv)+ls+(canX?'<div class="f2">'+cuFld('wxr','Cancel reason','',{m:200})+'<div></div></div>':'')+
-    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(canX?'<button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel it</button>':'')+'</div>');
-  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(k==='prod'&&r.st==='Posted'?'<button type="button" class="btn btn-ghost" id="wstr">'+ic('chart')+'Trace + cost</button>':'')+(canX?'<button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel it</button>':'')+'</div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};var tb=document.getElementById('wstr');if(tb)tb.onclick=function(){if(!DLG.busy)ptProd(r.no);};
   if(canX){var yes=document.getElementById('dyes');yes.onclick=function(){if(DLG.busy)return;var why=wsV('wxr');if(!why){dlgErr('The reason is needed.');return;}
     DLG.busy=true;busyBtn(yes,true,'Cancelling…');var m0=DLG.seq;call(fn,S.token,r.no,why).then(function(){if(m0!==DLG.seq)return;closeDlg();toast(r.no+' cancelled; stock moved back.');wsReload();},function(m){if(m0!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(srvGate(m))return;dlgErr(wsErr(m));});};}
+}
+/* ======================= Production trace (Batch 20): job → cash, items → raw material, untraced records ======================= */
+var PT={d:null,seq:0,tab:'jobs',q:''},PT_TABS=[['jobs','Jobs'],['prods','Production orders'],['untr','Untraced']];
+function ptErr(m){var k=code(m).split('|');
+  switch(k[0]){
+    case 'LINKED': return k[1]==='stock'?'That bill is already in stock cost (linked from a raw-material receipt).':'Already a cost of <b>'+esc(k[1]||'another production')+'</b>. Take it off there first.';
+    case 'FALOCK': return 'This production is a fixed asset now: its cost and tag are fixed. Cancel the asset first (Accounts › Fixed assets).';
+    case 'NOTFLEET': return 'Only a production made for the <b>rental fleet</b> becomes a fixed asset.';
+    case 'NOCOST': return 'This production has no cost yet — record the raw material cost first.';
+    case 'NOACCESS': return 'Not allowed for this login (tag: Yard / Accounts / Procurement staff; link costs: Accounts staff; fixed asset: Accounts staff).';
+    default: return wsErr(m);
+  }}
+function ptNorm(r){r=poO(r);var n=chN,dy=function(v){return isDay(v)?v:'';},c=poO(r.can),pk=poO(r.pick),jq=function(a){return cuArr(a).map(function(x){x=poO(x);return {no:cuS(x.no),cust:cuS(x.cust)};}).filter(function(x){return x.no;});};
+  return {today:isDay(r.today)?r.today:ctToday(),money:r.money===true,can:{tag:c.tag===true,link:c.link===true,fa:c.fa===true},kinds:stList(r.kinds),gkinds:stList(r.gkinds),pick:{jobs:jq(pk.jobs),qts:jq(pk.qts)},
+    jobs:cuArr(r.jobs).map(function(j){j=poO(j);return {no:cuS(j.no),cust:cuS(j.cust),st:cuS(j.st),type:cuS(j.type),quote:cuS(j.quote),np:n(j.np),ng:n(j.ng),inc:ctNum(j.inc),cogs:ctNum(j.cogs),cost:ctNum(j.cost),pl:ctNum(j.pl)};}).filter(function(j){return j.no;}),
+    prods:cuArr(r.prods).map(ptPo).filter(function(p){return p.no;}),
+    untr:cuArr(r.untr).map(function(u){u=poO(u);return {t:cuS(u.t),id:cuS(u.id),d:dy(u.d),what:cuS(u.what),why:cuS(u.why)};}).filter(function(u){return u.id;})};}
+function ptPo(p){p=poO(p);return {no:cuS(p.no),d:isDay(p.d)?p.d:'',kind:cuS(p.kind),job:cuS(p.job),quote:cuS(p.quote),cust:cuS(p.cust),asset:cuS(p.asset),tot:ctNum(p.tot),mat:ctNum(p.mat),dsum:ctNum(p.dsum),sval:ctNum(p.sval),
+  outs:cuArr(p.outs).map(function(x){x=poO(x);return {code:cuS(x.code),q:chN(x.q),sold:chN(x.sold),uc:ctNum(x.uc),cost:ctNum(x.cost)};})};}
+function ptFor(p){return !p.kind?'<span class="tag chg">not tagged</span>':p.kind==='Job'?'job '+esc(p.job||('quote '+p.quote)):esc(p.kind);}
+function viewTrace(tab){
+  document.title='Core Access · Production trace';PT.d=null;PT.tab=tab||PT.tab||'jobs';PT.q='';
+  shell('Production trace','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="ptb">'+ic('back')+' Home</button>'+
+    '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="ptq" type="search" placeholder="Search job, customer, production, item or record no." autocomplete="off" aria-label="Search"></div></div>'+
+    '<div class="chips t-violet" id="pttb"></div><p class="cnt" id="ptcnt">&nbsp;</p><div id="ptl"><div class="empty">Loading…</div></div>');
+  document.getElementById('ptb').onclick=function(){PT.seq++;viewHome();};
+  document.getElementById('ptq').oninput=function(){PT.q=this.value.trim().toLowerCase();ptDraw();};
+  document.getElementById('pttb').onclick=function(e){var b=e.target.closest?e.target.closest('.chip'):null;if(b){PT.tab=b.getAttribute('data-t');ptDraw();}};
+  document.getElementById('ptl').onclick=function(e){var t=e.target.closest?e.target.closest('tr.go'):null;if(!t)return;var j=t.getAttribute('data-j'),p=t.getAttribute('data-p'),u=t.getAttribute('data-u');
+    if(j)ptJob(j);else if(p)ptProd(p);else if(u)ptTag(u);};
+  ptLoad();
+}
+function ptLoad(){var my=++PT.seq,L=document.getElementById('ptl');if(L&&PT.d)L.innerHTML='<div class="empty">Loading…</div>';
+  call('officeTrList',S.token).then(function(r){if(my!==PT.seq)return;PT.d=ptNorm(r);ptDraw();},function(m){if(my!==PT.seq)return;if(srvGate(m))return;var L=document.getElementById('ptl');if(L)L.innerHTML='<div class="empty">'+ptErr(m)+'</div>';});}
+function ptDraw(){
+  var L=document.getElementById('ptl'),D=PT.d;if(!L||!D)return;var M=D.money,q=PT.q,hit=function(a){return !q||a.join(' ').toLowerCase().indexOf(q)>=0;};
+  var cnt={jobs:D.jobs.length,prods:D.prods.length,untr:D.untr.length};
+  document.getElementById('pttb').innerHTML=PT_TABS.map(function(x){return '<button type="button" class="chip'+(PT.tab===x[0]?' on':'')+'" data-t="'+x[0]+'" aria-pressed="'+(PT.tab===x[0])+'">'+x[1]+(cnt[x[0]]?' <b>'+cnt[x[0]]+'</b>':'')+'</button>';}).join('');
+  var tbl=function(h,rows,none){return '<div class="tblw"><table class="ltab"><thead><tr>'+h.map(function(y){return '<th'+(y.r?' class="r"':'')+'>'+y.t+'</th>';}).join('')+'</tr></thead><tbody>'+(rows.length?rows.join(''):'<tr><td colspan="'+h.length+'">'+(q?'Nothing matches.':none)+'</td></tr>')+'</tbody></table></div>';};
+  if(PT.tab==='jobs'){var js=D.jobs.filter(function(j){return hit([j.no,j.cust,j.quote,j.type,j.st]);});
+    document.getElementById('ptcnt').textContent=js.length+' job'+(js.length===1?'':'s')+' · click one for the whole chain: quote → contract → PO → GRN → production → challans → invoices → receipts'+(M?' · Taka excl. VAT':'');
+    L.innerHTML=tbl([{t:'Job'},{t:'Customer'},{t:'Status'},{t:'GRN',r:1},{t:'Production',r:1}].concat(M?[{t:'Income',r:1},{t:'Cost of goods',r:1},{t:'All costs',r:1},{t:'Profit',r:1}]:[]),
+      js.map(function(j){return '<tr class="go" data-j="'+esc(j.no)+'"><td><span class="qno">'+esc(j.no)+'</span>'+(j.quote?'<small>'+esc(j.quote)+'</small>':'')+'</td><td>'+esc(j.cust)+'</td><td><small>'+esc(j.type)+' · '+esc(j.st)+'</small></td><td class="r">'+(j.ng||'—')+'</td><td class="r">'+(j.np||'—')+'</td>'+
+        (M?'<td class="r">'+rvT(chN(j.inc))+'</td><td class="r">'+rvT(chN(j.cogs))+'</td><td class="r">'+rvT(chN(j.cost))+'</td><td class="r"><b>'+rvT(chN(j.pl))+'</b></td>':'')+'</tr>';}),'No jobs yet.');}
+  else if(PT.tab==='prods'){var ps=D.prods.filter(function(p){return hit([p.no,p.kind,p.job,p.quote,p.cust,p.asset].concat(p.outs.map(function(x){return x.code;})));});
+    document.getElementById('ptcnt').textContent=ps.length+' posted production order'+(ps.length===1?'':'s')+(M?' · cost = raw material + direct costs − scrap value':'');
+    L.innerHTML=tbl([{t:'Production'},{t:'For'},{t:'Made'},{t:'Gone to its job',r:1}].concat(M?[{t:'Cost',r:1}]:[]),
+      ps.map(function(p){var made=p.outs.reduce(function(s,x){return s+x.q;},0),sold=p.outs.reduce(function(s,x){return s+x.sold;},0);return '<tr class="go" data-p="'+esc(p.no)+'"><td><span class="qno">'+esc(p.no)+'</span><small>'+fmtDay(p.d)+'</small></td><td>'+ptFor(p)+(p.cust?'<small>'+esc(p.cust)+'</small>':'')+(p.asset?'<small>fixed asset '+esc(p.asset)+'</small>':'')+'</td><td>'+p.outs.map(function(x){return stQ(x.q)+' × '+esc(x.code);}).join(', ')+'</td><td class="r">'+(p.kind==='Job'?stQ(sold)+' of '+stQ(made):'—')+'</td>'+(M?'<td class="r">'+(p.tot!=null?tk(p.tot):'—')+'</td>':'')+'</tr>';}),'No production orders yet.');}
+  else{var us=D.untr.filter(function(u){return hit([u.t,u.id,u.what,u.why]);});
+    document.getElementById('ptcnt').textContent=us.length?us.length+' record'+(us.length===1?'':'s')+' with no job or stock link — '+(D.can.tag?'click one to tag it':'a Yard / Accounts / Procurement staff login tags them'):'Everything is traced.';
+    L.innerHTML=tbl([{t:'Record'},{t:'What'},{t:'Why'}],us.map(function(u){return '<tr class="go" data-u="'+esc(u.t+'|'+u.id)+'"><td><span class="qno">'+esc(u.id)+'</span><small>'+esc({PRD:'Production',GRN:'Raw material in',PO:'Purchase order',BILL:'Supplier bill'}[u.t]||u.t)+' · '+fmtDay(u.d)+'</small></td><td>'+esc(u.what)+'</td><td><small>'+esc(u.why)+'</small></td></tr>';}),'Nothing untraced.');}
+}
+function ptTb(t,h,rows){return rows.length?'<span class="lbl">'+t+'</span><div class="tblw"><table class="ltab"><thead><tr>'+h.map(function(x){return '<th'+(x.charAt(0)==='>'?' class="r"':'')+'>'+esc(x.replace(/^>/,''))+'</th>';}).join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table></div>':'';}
+function ptJob(no){
+  var my=openDlg('<h3 id="dlgt">'+esc(no)+' · trace</h3><div id="ptj"><div class="empty">Loading the chain…</div></div><div id="derr"></div><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  document.getElementById('ptj').onclick=function(e){var t=e.target.closest?e.target.closest('tr.go'):null;if(t&&t.getAttribute('data-p'))ptProd(t.getAttribute('data-p'));};
+  call('officeTrJob',S.token,no).then(function(r){if(my!==DLG.seq)return;var V=document.getElementById('ptj');if(!V)return;r=poO(r);var M=r.money===true,j=poO(r.job),n=chN,a=function(k){return cuArr(r[k]).map(poO);},T=function(x){return M?'<td class="r">'+(typeof x==='number'?tk(x):'—')+'</td>':'';};
+    var pl=poO(r.pl);
+    V.innerHTML=cuKv([['Customer',esc(cuS(j.cust))],['Job',esc(cuS(j.type))+' · '+esc(cuS(j.st))],['Quote',j.quote?esc(cuS(j.quote))+' <small>'+esc(cuS(j.qst))+(j.qsub?' · '+esc(cuS(j.qsub)):'')+(M&&typeof j.qtot==='number'?' · '+stTk(j.qtot):'')+'</small>':'—'],
+        ['Contract',j.order||j.okind?esc(cuS(j.okind))+' '+esc(cuS(j.order))+(j.odate?' · '+fmtDay(cuS(j.odate)):''):'no client order yet']].concat(M?[['Income',stTk(n(pl.inc))],['Supplier bills',stTk(n(pl.bills))],['Expenses',stTk(n(pl.exp))],['Cost of goods',stTk(n(pl.cogs))],['Profit',stTk(n(pl.pl))+(typeof pl.pct==='number'?' ('+stQ(pl.pct)+'%)':'')]]:[]))+
+      ptTb('Purchase orders / RFQ',['PO','Supplier','Status'].concat(M?['>Total']:[]),a('pos').map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+fmtDay(cuS(x.d))+(x.rfq?' · '+esc(cuS(x.rfq)):'')+'</small></td><td>'+esc(cuS(x.sup))+'</td><td>'+esc(cuS(x.st))+'</td>'+T(x.tot)+'</tr>';}))+
+      ptTb('Raw material received (GRN)',['GRN','Item','Supplier · bill'].concat(M?['>Amount']:[]),a('grns').map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+fmtDay(cuS(x.d))+'</small></td><td>'+stQ(n(x.q))+' × '+esc(cuS(x.code))+'</td><td>'+esc(cuS(x.sup)||'—')+(x.bill?' · '+esc(cuS(x.bill)):'')+'</td>'+T(x.amt)+'</tr>';}))+
+      ptTb('Production orders for this job',['Production','Made','Gone to the job'].concat(M?['>Cost']:[]),a('prods').map(ptPo).map(function(p){return '<tr class="go" data-p="'+esc(p.no)+'"><td><span class="qno">'+esc(p.no)+'</span><small>'+fmtDay(p.d)+'</small></td><td>'+p.outs.map(function(x){return stQ(x.q)+' × '+esc(x.code);}).join(', ')+'</td><td>'+p.outs.map(function(x){return stQ(x.sold)+' of '+stQ(x.q);}).join(', ')+'</td>'+T(p.tot)+'</tr>';}))+
+      ptTb('Challans',['Challan','Kind','Status'].concat(M?['>Cost of goods']:[]),a('chs').map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+fmtDay(cuS(x.d))+'</small></td><td>'+esc(cuS(x.kind))+(x.src==='Vendor'?' <small>vendor / bought</small>':'')+'</td><td>'+esc(cuS(x.st))+'</td>'+T(x.cogs)+'</tr>';}))+
+      (M?ptTb('Cost of goods sold',['Items','Challan','>Cost'],a('cogs').map(function(x){return '<tr><td>'+stQ(n(x.q))+' × '+esc(cuS(x.code))+' <small>'+(cuS(x.src)==='Stock'?'from stock':'made in '+esc(cuS(x.src)))+' @ '+tk(n(x.uc))+'</small></td><td>'+esc(cuS(x.ch))+'</td><td class="r">'+tk(n(x.amt))+'</td></tr>';})):'')+
+      ptTb('Invoices',['Invoice','Status'].concat(M?['>Total','>Owed']:[]),a('invs').map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+esc(cuS(x.kind))+' · '+fmtDay(cuS(x.d))+'</small></td><td>'+esc(cuS(x.st))+'</td>'+T(x.tot)+T(x.bal)+'</tr>';}))+
+      ptTb('Money received',['Receipt','For'].concat(M?['>Amount']:[]),a('rcs').map(function(x){return '<tr><td><span class="qno">'+esc(cuS(x.no))+'</span><small>'+esc(cuS(x.method))+' · '+fmtDay(cuS(x.d))+'</small></td><td>'+stList(x.docs).map(esc).join(', ')+'</td>'+T(x.amt)+'</tr>';}));},
+    function(m){if(my!==DLG.seq)return;if(srvGate(m))return;var V=document.getElementById('ptj');if(V)V.innerHTML='<div class="empty">'+ptErr(m)+'</div>';});
+}
+function ptProd(id){
+  var my=openDlg('<h3 id="dlgt">'+esc(id)+' · trace + cost</h3><div id="ptp"><div class="empty">Loading…</div></div><div id="derr"></div><div class="dfoot" id="ptpf"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  call('officeTrProd',S.token,id).then(function(r){if(my!==DLG.seq)return;var V=document.getElementById('ptp');if(!V)return;r=poO(r);var p=ptPo(r),M=typeof p.tot==='number',n=chN,a=function(k){return cuArr(r[k]).map(poO);};
+    var cand=poO(r.cand),cx=cuArr(cand.exps).map(poO),cb=cuArr(cand.bills).map(poO),canL=!!r.cand,fl=p.kind==='Rental fleet'&&!p.asset&&r.canFa===true;
+    V.innerHTML=cuKv([['For',ptFor(p)+(p.cust?' · '+esc(p.cust):'')],['Date',fmtDay(p.d)],['Yard',esc(cuS(r.loc))],['Fixed asset',p.asset?esc(p.asset):''],['Note',esc(cuS(r.notes))]].concat(M?[['Raw material',stTk(p.mat)],['Direct costs',stTk(p.dsum)],['Scrap value',n(r.kg)?'− '+stTk(p.sval)+' <small>('+stKg(n(r.kg))+' kg × '+tk(n(r.rate))+')</small>':''],['Production cost',stTk(p.tot)]]:[]))+
+      ptTb('Raw material used ← where it came from',['Item','Sources (latest)'].concat(M?['>Cost']:[]),a('ins').map(function(x){return '<tr><td>'+stQ(n(x.q))+' × '+esc(cuS(x.code))+(M&&typeof x.uc==='number'?'<small>@ '+tk(x.uc)+'</small>':'')+'</td><td><small>'+(cuArr(x.src).map(poO).map(function(s){return esc(cuS(s.t))+' '+esc(cuS(s.no))+' · '+fmtDay(cuS(s.d))+' · '+stQ(n(s.q))+(s.sup?' · '+esc(cuS(s.sup)):'')+(s.bill?' · bill '+esc(cuS(s.bill)):'')+(M&&typeof s.uc==='number'?' @ '+tk(s.uc):'');}).join('<br>')||'no receipt found (opening stock?)')+'</small></td>'+(M?'<td class="r">'+(typeof x.cost==='number'?tk(x.cost):'—')+'</td>':'')+'</tr>';}))+
+      (M?ptTb('Direct costs (labour, power, gas, consumables, sub-contract)',['Cost','>Amount'],a('dir').map(function(x){return '<tr><td>'+(x.t==='E'?'Expense ':'Bill ')+'<span class="qno">'+esc(cuS(x.id))+'</span><small>'+fmtDay(cuS(x.d))+' · '+esc(cuS(x.what))+'</small>'+(canL?' <button type="button" class="st-mini ptul" data-t="'+esc(cuS(x.t))+'" data-i="'+esc(cuS(x.id))+'">Take off</button>':'')+'</td><td class="r">'+tk(n(x.amt))+'</td></tr>';})):'')+
+      ptTb('Made',['Item','>Qty'].concat(M?['>Unit cost','>Cost']:[]),p.outs.map(function(x){return '<tr><td>'+esc(x.code)+'</td><td class="r">'+stQ(x.q)+'</td>'+(M?'<td class="r">'+tk(n(x.uc))+'</td><td class="r">'+tk(n(x.cost))+'</td>':'')+'</tr>';}))+
+      ptTb('Gone to the job (Sale challans)',['Job · challan','>Qty'].concat(M?['>Cost of goods']:[]),a('sold').map(function(x){return '<tr><td>'+esc(cuS(x.job))+' · '+esc(cuS(x.ch))+'<small>'+fmtDay(cuS(x.d))+'</small></td><td class="r">'+stQ(n(x.q))+' × '+esc(cuS(x.code))+'</td>'+(M?'<td class="r">'+tk(n(x.amt))+'</td>':'')+'</tr>';}))+
+      (canL&&(cx.length||cb.length)?'<span class="lbl">Link a direct cost</span><div class="f2">'+chSel('ptlk','Expense or supplier bill',[{v:'',t:'— choose —'}].concat(cx.map(function(e){return {v:'E|'+e.id,t:'Expense '+e.id+' · '+cuS(e.what)+' · Tk '+tk(n(e.amt))+(e.job?' · '+cuS(e.job):'')};})).concat(cb.map(function(b){return {v:'B|'+b.id,t:'Bill '+b.id+' · '+cuS(b.what)+' · Tk '+tk(n(b.amt))+(b.job?' · '+cuS(b.job):'')};})),'')+'<div><button type="button" class="btn btn-ghost" id="ptlkb">'+ic('plus')+'Link to this production</button></div></div>':'')+
+      (p.kind==='Rental fleet'&&!p.asset?'<p class="sub">Rental fleet made: add it to the fixed asset register (Scaffold, depreciated) at the production cost.</p>':'');
+    var f=document.getElementById('ptpf');if(fl)f.insertAdjacentHTML('beforeend','<button type="button" class="btn btn-primary" id="ptfa">'+ic('box')+'Add to fixed assets (SCF)</button>');
+    var done=function(b,msg){return [function(){if(my!==DLG.seq)return;DLG.busy=false;toast(msg);ptProd(id);if(document.getElementById('ptl'))ptLoad();},function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(b,false);if(srvGate(m))return;dlgErr(ptErr(m));}];};
+    var lk=function(t,i,on,b){if(DLG.busy)return;dlgErr('');DLG.busy=true;busyBtn(b,true,'Working…');var h=done(b,on?i+' is now a cost of '+id+'.':i+' taken off '+id+'.');call('officeTrLink',S.token,{prod:id,t:t,id:i,on:on}).then(h[0],h[1]);};
+    var b=document.getElementById('ptlkb');if(b)b.onclick=function(){var v=wsV('ptlk');if(!v){dlgErr('Choose the expense or bill.');return;}lk(v.charAt(0),v.slice(2),true,this);};
+    [].forEach.call(V.querySelectorAll('.ptul'),function(x){x.onclick=function(){lk(this.getAttribute('data-t'),this.getAttribute('data-i'),false,this);};});
+    b=document.getElementById('ptfa');if(b)b.onclick=function(){if(DLG.busy)return;dlgErr('');DLG.busy=true;busyBtn(this,true,'Adding…');var bb=this;call('officeTrAsset',S.token,id).then(function(o){o=poO(o);done(bb,'Fixed asset '+cuS(o.id)+' added from '+id+'.')[0]();},done(bb,'')[1]);};},
+    function(m){if(my!==DLG.seq)return;if(srvGate(m))return;var V=document.getElementById('ptp');if(V)V.innerHTML='<div class="empty">'+ptErr(m)+'</div>';});
+}
+function ptTag(key){
+  var D=PT.d,u=D?D.untr.filter(function(x){return x.t+'|'+x.id===key;})[0]:null;if(!u)return;
+  if(!D.can.tag){toast('A Yard, Accounts or Procurement staff login tags it.');return;}
+  var ks=u.t==='PRD'?D.kinds:D.gkinds,job=u.t==='PO'||u.t==='BILL',P={jobs:D.pick.jobs,qts:job?[]:D.pick.qts};
+  var my=openDlg('<h3 id="dlgt">Tag '+esc(u.id)+'</h3><p class="sub">'+esc(u.what)+' — '+esc(u.why)+'.'+(job?' A job is written on the '+(u.t==='PO'?'PO':'bill')+' (only when it has none).':'')+'</p><div id="derr"></div>'+wsForFld('ptf',ks,P)+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">'+ic('check')+'Save tag</button></div>');
+  wsForOn('ptf');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  var y=document.getElementById('dyes');y.onclick=function(){if(DLG.busy)return;dlgErr('');var p={t:u.t,id:u.id};if(!wsForGet('ptf',p))return;
+    DLG.busy=true;busyBtn(y,true,'Saving…');call('officeTrTag',S.token,p).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();toast(u.id+' tagged.');ptLoad();},function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(y,false);if(srvGate(m))return;dlgErr(ptErr(m));});};
 }
 /* ======================= YW › stock (M3) ======================= */
 var ST={rows:[],loaded:false,can:false,head:false,money:false,price:false,cats:[],units:[],defs:[],locs:[],today:'',q:'',f:'all',low:false,seq:0,c:null};

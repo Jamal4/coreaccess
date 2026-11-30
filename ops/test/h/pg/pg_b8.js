@@ -52,6 +52,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('B8P2 receive: unit follows the item (m), units list has kg / tonne / nos', $('#wiu').value === 'm' && ['kg', 'tonne', 'nos'].every(u => $$('#wiu option').some(o => o.value === u)) && !!$('#wic'));
   sel('#wiu', 'kg'); type($('#wiq'), '712'); type($('#wic'), '100');
   ok('B8P3 receive: kg -> m shown from the weight per m', /= 200 m into stock/.test($('#wih').textContent), $('#wih').textContent);
+  sel('#wif', 'Own stock'); /* B20: what it is for (required) */
   click($('#dyes')); await wait(150);
   ok('B8P4 GRN posted + listed, 200 m in the yard', /CAE\/GRN\/2026\/001 posted: 200 m/.test(toast()) && /CAE\/GRN\/2026\/001/.test($('#wsl').textContent) && at('RM-0001', 'LOC-YARD') === 200, toast());
   click($('#wspr')); await wait(30);
@@ -60,6 +61,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   sel('#wpo .wli', 'RL-B8S'); type($('#wpo .wlq'), '20'); click($('#wpoa')); await wait(5);
   const o2 = L('#wpo', 1); o2.querySelector('.wli').value = 'RL-B8L'; o2.querySelector('.wli').dispatchEvent(new w.Event('change', { bubbles: true })); type(o2.querySelector('.wlq'), '10'); type($('#wpk'), '5');
   ok('B8P5 production: weight check line (427.2 kg used, 130 made + 5 scrap: not equal)', /used 427[.,]2 kg · made 130 kg \+ scrap 5 kg — check/.test($('#wph').textContent), $('#wph').textContent);
+  sel('#wpf', 'Sale stock'); /* B20 */
   click($('#dyes')); await wait(150);
   ok('B8P6 production posted: 80 m left, 20 + 10 made, 5 kg scrap', /CAE\/PRD\/2026\/001 posted: 2 items made/.test(toast()) && at('RM-0001', 'LOC-YARD') === 80 && at('RL-B8S', 'LOC-YARD') === 20 && at('RL-B8L', 'LOC-YARD') === 10 && at('SCR-0001', 'LOC-SCRAP') === 5, toast());
   click($('#wspr')); await wait(30); sel('#wpi .wli', 'RM-0001'); type($('#wpi .wlq'), '1'); click($('#dyes')); await wait(30);
