@@ -260,7 +260,7 @@ textarea.inp{height:auto;min-height:84px;padding:10px 14px;resize:vertical;line-
 .cl .cm{font-size:11px;font-weight:700;letter-spacing:.4px;text-transform:uppercase;color:var(--amber);display:block}
 .tv{display:inline;border:0;border-radius:6px;padding:1px 6px;margin:0 1px;font:inherit;font-weight:700;cursor:pointer;line-height:1.5}
 span.tv{cursor:default}
-.v-std{background:var(--tealbg);color:var(--teal2)} .v-cust{background:var(--skybg);color:var(--sky)} .v-quote{background:var(--amberbg);color:var(--amber)} .v-fill{background:var(--redbg);color:#fb7185;outline:1px dashed rgba(244,63,94,.6)}
+.v-std{background:var(--tealbg);color:var(--teal2)} .v-cust{background:var(--skybg);color:var(--sky)} .v-quote{background:var(--amberbg);color:var(--amber)} .v-fill{background:var(--redbg);color:#fb7185;outline:1px dashed rgba(244,63,94,.6)} .v-fill.v-sug{background:var(--amberbg);color:var(--amber);outline:1px dashed rgba(245,158,11,.7)} .fa-row{display:grid;grid-template-columns:70px 1fr;gap:8px;align-items:center;margin:0 0 8px} .fa-list{max-height:55vh;overflow:auto;padding-right:4px}
 .tv:focus-visible{outline:2px solid var(--teal2);outline-offset:1px}
 .vars{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px;margin-bottom:6px}
 .var{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);font-size:13.5px}
@@ -3298,7 +3298,7 @@ function poEdit(p){
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">'+(p?'Save':'Save draft')+'</button></div>');
   var box=document.getElementById('pel');(p&&p.lines.length?p.lines:[null]).forEach(function(l){poLineRow(box,l,true);});
   document.getElementById('pela').onclick=function(){if(!DLG.busy&&box.children.length<60)poLineRow(box,null,true);};
-  var nv=function(){document.getElementById('penv').hidden=document.getElementById('pes').value!=='+';};document.getElementById('pes').onchange=nv;
+  var nv=function(){var sv=document.getElementById('pes').value;document.getElementById('penv').hidden=sv!=='+';if(!p&&sv&&sv!=='+')poLast(sv);};document.getElementById('pes').onchange=nv;
   var tot=function(){var s=0;[].forEach.call(box.children,function(e){var q=stNumIn(e.querySelector('.plq').value,3),r=stNumIn(e.querySelector('.plr').value,2);if(q>0&&r>=0&&r!=='')s+=Math.round(q*r*100)/100;});var v=stNumIn(document.getElementById('pev').value,2)||0,t=document.getElementById('petot');if(t)t.textContent='Tk '+tk(s)+' + VAT Tk '+tk(Math.round(s*v)/100)+' = Tk '+tk(s+Math.round(s*v)/100);};
   box.addEventListener('input',tot);box.addEventListener('change',tot);document.getElementById('pev').oninput=tot;tot();
   document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
@@ -3309,6 +3309,13 @@ function poEdit(p){
     if(p){x.no=p.no;x.ev=p.ev;}else x.nonce=nonce;
     poSend(function(){return call('officePoSave',S.token,x);},yes,function(r){poReload(function(){poView(r.no);toast((r.no||'PO')+' saved'+(p?'.':' as a draft.'));});});};
 }
+/* B22: a new PO to a supplier starts from its last PO (deliver to, VAT %, note); the line rates show the last price already */
+function poLast(sup){var L=null;(PO.d.pos||[]).forEach(function(x){if(x.sup===sup&&x.st!=='Cancelled'&&(!L||String(x.d)>=String(L.d)))L=x;});if(!L)return;
+  var t=document.getElementById('pet'),v=document.getElementById('pev'),n=document.getElementById('pen'),did=[];
+  if(t&&L.to&&[].some.call(t.options,function(o){return o.value===L.to;})){t.value=L.to;did.push('deliver to');}
+  if(v&&L.vat!=null){v.value=String(L.vat);v.dispatchEvent(new Event('input'));did.push('VAT '+L.vat+' %');}
+  if(n&&!n.value&&L.notes){n.value=L.notes;did.push('note');}
+  if(did.length)toast('As on '+L.no+': '+did.join(', ')+'.');}
 function poView(no){
   var D=PO.d,p=poOf(no);if(!p){toast(no+' is not in the list.');return;}var M=D.money,open=PO_OPEN.indexOf(p.st)>=0,stl=p.lines.filter(function(l){return l.stock;});
   var kv=[['Supplier',esc(poSup(p.sup))],['Date',fmtDay(p.d)],['Status',esc(p.st)+(p.reason?' · '+esc(p.reason):'')],['Deliver to',esc(poLoc(p.to))],['Job',esc(p.job||'—')]];if(p.rfq)kv.push(['From RFQ',esc(p.rfq)]);if(p.notes)kv.push(['Note',esc(p.notes)]);if(p.by)kv.push(['Made by',esc(p.by)]);
@@ -4639,8 +4646,11 @@ function nqfull(r){
   var t=r.tot&&typeof r.tot==='object'?r.tot:null;
   b.tot=t?{sub:num0(t.sub),vatPct:num0(t.vatPct),vat:num0(t.vat),incl:t.incl===true,cash:t.cash===true,atPct:num0(t.atPct),at:num0(t.at),aitPct:num0(t.aitPct),ait:num0(t.ait),total:num0(t.total),advPct:num0(t.advPct),advance:num0(t.advance),words:String(t.words||'')}:null;
   if(!b.tot)b.money=false;
-  b.terms=nterms(r.terms);b.fill=(+r.fill>0)?Math.floor(+r.fill):0;b.changed=(+r.changed>0)?Math.floor(+r.changed):0;return b;
+  b.terms=nterms(r.terms);b.sug=nsug(r.sug);b.fill=(+r.fill>0)?Math.floor(+r.fill):0;b.changed=(+r.changed>0)?Math.floor(+r.changed):0;return b;
 }
+/* B22: suggested text per fill-in {clauseId:[text per [ ] in order]} ('' = none) */
+function nsug(g){var o={};if(g&&typeof g==='object'&&!Array.isArray(g))Object.keys(g).forEach(function(k){if(Array.isArray(g[k]))o[k]=g[k].map(function(x){return typeof x==='string'&&!/[\[\]{}]/.test(x)?x.slice(0,200):'';});});return o;}
+function sugOf(id,i){var a=QS.cur&&QS.cur.sug&&QS.cur.sug[id];return a&&a[i]?a[i]:'';}
 function nterms(T){
   T=T||{};var V=(Array.isArray(T.vars)?T.vars:[]).map(function(v){v=v||{};var kind=v.kind==='pick'||v.kind==='fixed'?v.kind:'num',ok=function(x){return kind==='num'?typeof x==='number'&&isFinite(x):typeof x==='string';};
     return {k:String(v.k||''),label:String(v.label||v.k||''),unit:String(v.unit||''),kind:kind,opts:kind==='pick'&&Array.isArray(v.opts)?v.opts.map(String):[],
@@ -4665,7 +4675,8 @@ function clauseHtml(c,vars,edit){
       out+=live&&v.kind!=='fixed'?'<button type="button" class="tv v-'+vsrc(v)+'" data-var="'+esc(v.k)+'" title="'+esc(v.label)+' — click to change">'+esc(lab)+'</button>':'<span class="tv v-'+(v.kind==='fixed'?'std':vsrc(v))+'" title="'+esc(v.label)+'">'+esc(lab)+'</span>';
     } else if(NOFILL.indexOf(m[2])>=0){out+=esc(m[0]);}
     else {
-      out+=live?'<button type="button" class="tv v-fill" data-fill="'+fi+'" title="Fill in for this quote">['+esc(m[2])+']</button>':'<span class="tv v-fill">['+esc(m[2])+']</span>';
+      var sg=sugOf(c.id,fi);
+      out+=live?'<button type="button" class="tv v-fill'+(sg?' v-sug':'')+'" data-fill="'+fi+'" title="'+(sg?'Suggested: '+esc(sg)+' — click to fill':'Fill in for this quote')+'">['+esc(m[2])+']</button>':'<span class="tv v-fill">['+esc(m[2])+']</span>';
       fi++;
     }
   }
@@ -4725,8 +4736,8 @@ function quoteDraw(){
   /* terms */
   var T=q.terms;
   h+='<div class="box" id="qterms"><div class="qrow" style="margin-bottom:6px"><h4 style="margin:0">Terms &amp; conditions</h4><span class="sp"></span>'+
-      '<span class="tag'+(q.changed?' chg':'')+'">'+q.changed+' change'+(q.changed===1?'':'s')+'</span><span class="tag'+(q.fill?' fill':'')+'">'+q.fill+' to fill</span></div>'+
-    '<div class="legend"><span><i class="v-std"></i>Standard (company settings)</span><span><i class="v-cust"></i>From the customer</span><span><i class="v-quote"></i>Changed for this quote</span><span><i class="v-fill"></i>Still to fill</span></div>';
+      '<span class="tag'+(q.changed?' chg':'')+'">'+q.changed+' change'+(q.changed===1?'':'s')+'</span><span class="tag'+(q.fill?' fill':'')+'">'+q.fill+' to fill</span>'+(edit&&q.fill?'<button type="button" class="btn btn-primary btn-sm" id="tfall">'+ic('edit')+'Fill all</button>':'')+'</div>'+
+    '<div class="legend"><span><i class="v-std"></i>Standard (company settings)</span><span><i class="v-cust"></i>From the customer</span><span><i class="v-quote"></i>Changed for this quote</span><span><i class="v-fill"></i>Still to fill</span><span><i class="v-fill v-sug"></i>To fill · suggestion ready</span></div>';
   if(q.locked)h+='<div class="lockn">'+ic('lock')+'<div>'+(q.locked==='JOB'?'Terms are locked: this quote has job <b>'+esc(q.job)+'</b>. A change now goes by a variation.':'Terms are locked while the quote is <b>'+esc(q.status)+'</b>. <b>Revise</b> the quote to change them.')+'</div></div>';
   else if(!q.can)h+='<p class="ro">'+ic('eye')+'View only — Sales staff, a Sales Head or a Director change the terms.</p>';
   h+='<div class="vars">'+T.vars.filter(function(v){return v.kind!=='fixed';}).map(function(v){var s=vsrc(v);
@@ -4757,6 +4768,7 @@ function quoteDraw(){
   document.getElementById('tonly').onclick=function(e){var b=e.target.closest?e.target.closest('button[data-o]'):null;if(!b)return;QS.only=b.getAttribute('data-o')==='1';quoteDraw();};
   if(edit){
     document.getElementById('tadd').onclick=function(){clauseAddDlg(-1,'Special Conditions');};
+    var fa=document.getElementById('tfall');if(fa)fa.onclick=fillAllDlg;
     document.getElementById('treset').onclick=function(){askDlg('Put all terms back to standard?','Every change, removed clause, added clause and filled-in text on '+esc(q.no)+' goes back to the standard <b>'+esc(T.set)+'</b> terms. The lines and prices stay as they are.','All to standard',true,
       function(){return termOp({k:'resetAll'});},function(r){termDone(r,'Terms are back to standard.');},function(){quoteLoad(q.no);});};
     document.getElementById('qterms').onclick=function(e){
@@ -4811,13 +4823,35 @@ function varDlg(k){
 function fillDlg(id,idx){
   var c=findClause(id);if(!c)return;
   var hit=fills(c.text)[idx];if(!hit)return;
-  var d=formDlg('Fill in: '+esc(hit.what),'This clause is changed for this quote only.','<label class="fld"><span>'+esc(hit.what)+'</span><input class="inp np" id="fin" maxlength="200" autocomplete="off"></label><div class="fpv" id="fpre"></div>','Save',
+  var d=formDlg('Fill in: '+esc(hit.what),'This clause is changed for this quote only.','<label class="fld"><span>'+esc(hit.what)+'</span><input class="inp np" id="fin" maxlength="200" autocomplete="off" value="'+esc(sugOf(id,idx))+'"></label>'+(sugOf(id,idx)?'<small style="color:var(--dim)">Suggested from the quote / settings — change it if needed.</small>':'')+'<div class="fpv" id="fpre"></div>','Save',
     function(){var x=document.getElementById('fin'),s=x.value.trim();if(!s){x.classList.add('bad');return 'Type the text to fill in.';}
       if(/[\[\]{}]/.test(s)){x.classList.add('bad');return 'Leave out [ ] and { } — they mark fields.';}
       return {k:'clause',id:id,text:c.text.slice(0,hit.at)+s+c.text.slice(hit.at+hit.len)};},'Filled in.');
   var fin=document.getElementById('fin'),pre=function(){var s=fin.value.trim()||'['+hit.what+']';document.getElementById('fpre').textContent=c.text.slice(0,hit.at)+s+c.text.slice(hit.at+hit.len);};
   fin.oninput=pre;pre();fin.onkeydown=function(ev){if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();document.getElementById('fok').click();}};
-  setTimeout(function(){if(d.my===DLG.seq)fin.focus();},30);
+  setTimeout(function(){if(d.my===DLG.seq){fin.focus();fin.select();}},30);
+}
+/* B22 Fill all: every fill-in still red in one form (suggestions typed in), Enter = next field, one save */
+function fillAllDlg(){
+  var q=QS.cur;if(!q)return;var all=[];
+  q.terms.secs.forEach(function(s,si){s.cl.forEach(function(c,ci){if(c.st==='removed')return;fills(c.text).forEach(function(h,i){all.push({id:c.id,n:c.no||((s.no||si+1)+'.'+(ci+1)),i:i,h:h,c:c});});});});
+  if(!all.length){toast('Nothing left to fill.');return;}
+  var ready=all.filter(function(x){return sugOf(x.id,x.i);}).length;
+  var body='<div class="fa-list" id="falist">'+all.map(function(x,k){var sg=sugOf(x.id,x.i);
+    return '<div class="fa-row"><b>'+esc(x.n)+'</b><label class="fld" style="margin:0"><span>'+esc(x.h.what.length>90?x.h.what.slice(0,90)+'…':x.h.what)+'</span><input class="inp np fa-in" data-k="'+k+'" maxlength="200" autocomplete="off" value="'+esc(sg)+'"'+(sg?' title="Suggested from the quote / settings"':'')+'></label></div>';}).join('')+'</div>'+
+    '<small style="color:var(--dim)">Enter = next field. Blank fields stay red (fill them later).</small>';
+  var d=formDlg('Fill all ('+all.length+')',ready?ready+' of '+all.length+' are already typed in from the quote and settings — check them, fill the rest, then save once.':'Type each value; blank ones stay to fill. One save for all.',body,'Save all',
+    function(){
+      var ins=[].slice.call(document.querySelectorAll('#falist .fa-in')),by={},order=[],bad='';
+      ins.forEach(function(e){var x=all[+e.getAttribute('data-k')],v=e.value.trim();e.classList.remove('bad');if(!v)return;
+        if(/[\[\]{}]/.test(v)){e.classList.add('bad');bad='Leave out [ ] and { } — they mark fields.';return;}
+        if(!by[x.id]){by[x.id]={c:x.c,v:[]};order.push(x.id);}by[x.id].v[x.i]=v;});
+      if(bad)return bad;if(!order.length)return 'Type at least one value (or Cancel).';
+      return {k:'fills',fills:order.map(function(id){var o=by[id],t=o.c.text,hs=fills(t);for(var i=hs.length-1;i>=0;i--)if(o.v[i])t=t.slice(0,hs[i].at)+o.v[i]+t.slice(hs[i].at+hs[i].len);return {id:id,text:t};})};
+    },'Filled in.');
+  var ins=[].slice.call(document.querySelectorAll('#falist .fa-in'));
+  ins.forEach(function(e,k){e.onkeydown=function(ev){if(ev.key==='Enter'&&!ev.isComposing){ev.preventDefault();var nx=ins[k+1];if(nx){nx.focus();nx.select();}else document.getElementById('fok').click();}};});
+  var first=ins.filter(function(e){return !e.value;})[0]||ins[0];setTimeout(function(){if(d.my===DLG.seq&&first){first.focus();first.select();}},30);
 }
 function clauseDlg(id){
   var c=findClause(id);if(!c)return;
@@ -4960,7 +4994,8 @@ function qeForm(r){
       forSale:i.forSale===true,forHire:i.forHire===true,isSet:i.isSet===true,pic:i.pic===true,sale:typeof i.sale==='number'?i.sale:null,hire:typeof i.hire==='number'?i.hire:null};}).filter(function(i){return i.code;}),
     customers:arr(r.customers).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||''),contact:String(c.contact||''),phone:String(c.phone||''),email:String(c.email||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
     sites:arr(r.sites).map(function(c){c=c||{};return {id:String(c.id||''),cust:String(c.cust||''),project:String(c.project||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
-    staff:arr(r.staff).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||'')};}).filter(function(c){return c.id;}),quote:null};
+    staff:arr(r.staff).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||'')};}).filter(function(c){return c.id;}),quote:null,
+    last:r.last&&typeof r.last==='object'&&!Array.isArray(r.last)?r.last:{}}; /* B22: each customer's last quote (advance / VAT / cash / scaffold type) */
   if(!o.today){var d=new Date();o.today=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
   var x=r.quote;
   if(x&&typeof x==='object'){o.quote={no:String(x.no||''),rev:+x.rev||0,status:String(x.status||'Draft'),ev:typeof x.ev==='number'?x.ev:0,type:['Rental','Sale','Project'].indexOf(x.type)>=0?x.type:'',
@@ -4990,7 +5025,7 @@ function viewQuoteEdit(no,cu){ /* M1: cu = customer to pick on a new quote */
       :{no:'',rev:0,status:'Draft',ev:0,type:'',cust:'',site:'',attention:'',subject:'',date:today,valid:qeAddDays(today,D.set.validDays),prep:D.myStaff,adv:D.set.adv,vat:'add',cash:false,sc:'',pic:'',lines:[qeLine(),qeLine(),qeLine()]};
     QE.picImg=x&&x.pic?x.pic.img:'';
     if(!D.staff.some(function(s){return s.id===QE.q.prep;}))QE.q.prep='';
-    if(!x&&cu&&D.customers.some(function(c){return c.id===cu;}))QE.q.cust=cu;
+    if(!x&&cu&&D.customers.some(function(c){return c.id===cu;})){QE.q.cust=cu;qeLast(cu);}
     if(!isDirector(S.user.depts))QE.q.prep=D.staff.some(function(s){return s.id===D.myStaff;})?D.myStaff:''; /* D2: the person who saves is the preparer (signs the PDF) */
     qeDraw();
   },function(m){
@@ -5061,7 +5096,13 @@ function qeDraw(){
 /* a save in flight: buttons off, the form can not be changed until the reply (redraws keep it) */
 function qeLock(){var el=document.getElementById('qe'),on=QE.saving===true;if(!el)return;if(on)el.setAttribute('inert','');else el.removeAttribute('inert');el.setAttribute('aria-busy',on?'true':'false');
   ['qesave','qesavep'].forEach(function(id){var b=document.getElementById(id);if(b&&on)b.disabled=true;});}
-function qeSubj(){var s=qeSite();return (QE.q.type==='Rental'?'Scaffold material on hire':QE.q.type==='Sale'?'Supply of scaffold material':'Scaffold work')+(s?' — '+s.project:'');}
+function qeSubj(){var s=qeSite(),sc=QE.q.sc?String(QE.q.sc):'';return (QE.q.type==='Rental'?(sc||'Scaffold material')+' on hire':QE.q.type==='Sale'?'Supply of '+(sc?sc.toLowerCase()+' material':'scaffold material'):(sc?sc+' work':'Scaffold work'))+(s?' — '+s.project:'');}
+/* B22: a new quote follows the customer's last quote (advance, VAT, cash, scaffold type); the person can change each */
+function qeLast(cust){var q=QE.q,L=QE.d&&QE.d.last&&QE.d.last[cust];if(q.no||!L||typeof L!=='object')return;var did=[];
+  if(typeof L.adv==='number'&&isFinite(L.adv)&&L.adv>=0&&L.adv<=100){q.adv=String(L.adv);did.push('advance '+L.adv+' %');}
+  if(QE.d.money===true&&['add','incl','none'].indexOf(L.vat)>=0){q.vat=L.vat;q.cash=L.cash===true;did.push(L.vat==='none'?'no VAT':L.vat==='incl'?'VAT included':'VAT on top');if(L.cash===true)did.push('cash accepted');}
+  if(!q.sc&&scOk(L.sc)){q.sc=L.sc;did.push(L.sc);}
+  if(did.length)toast('As on '+String(L.no||'the last quote')+': '+did.join(', ')+'.');}
 function qeBindType(){
   [].forEach.call(document.querySelectorAll('.qe-type'),function(b){b.onclick=function(){
     var t=b.getAttribute('data-t'),q=QE.q;if(t===q.type)return;
@@ -5108,7 +5149,7 @@ function qeCombo(inp,kind){
   qePickOpen(inp,ops.map(function(o){return {g:'',v:o.v,html:'<b>'+esc(o.b)+'</b>'+(o.s?'<small>'+esc(o.s)+'</small>':'')};}),function(v){
     if(v==='+')return kind==='cust'?qeCustDlg(inp.value.trim()):qeSiteDlg(inp.value.trim());
     QE.dirty=true;
-    if(kind==='cust'){if(q.cust!==v){q.cust=v;q.site='';}}else q.site=v;
+    if(kind==='cust'){if(q.cust!==v){q.cust=v;q.site='';qeLast(v);}}else q.site=v;
     qeDraw();var nx=document.getElementById(kind==='cust'?'qesi':'qeat');if(nx)nx.focus();
   });
 }
@@ -5465,7 +5506,7 @@ function qeSave(pdf){
   if(c.e.length){box.innerHTML='<div class="msg warn">'+ic('alert')+'<div>Please check: '+c.e.slice(0,6).join(' · ')+(c.e.length>6?' · …':'')+'</div></div>';return;}
   box.innerHTML='';
   var b1=document.getElementById('qesave');if(b1&&b1.disabled)return;
-  var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim(),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,sc:scOk(q.sc),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
+  var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim()||((qeCust()||{}).contact||''),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,sc:scOk(q.sc),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
     lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};o.rate=qeNum(l.rate)||0;return o;})};
   var cu=qeCust(),si=qeSite(),s={d:d,q:JSON.parse(JSON.stringify(q)),qd:QE.d,cust:cu?cu.name:'',project:si?si.project:'',type:q.type};
   if(!J)J=QE.job={id:++QB.n,busy:false,next:null,pdf:false,no:q.no||'',ev:q.ev};
