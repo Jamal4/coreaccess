@@ -3756,7 +3756,7 @@ function oSgApply_(db, what, s) {
   if (OSG_SIGN_) s.blocks.splice(i >= 0 ? i : s.blocks.length, 0, sg); // off: kept for a later change of mind
   var es = OB23_ON_; // B23: an e-stamped copy (asked for in the office app) — one block at the very end, clear of the other side's boxes
   if (es && es.what === what) {
-    s.blocks.push({ t: 'osign', head: OSG_HEAD_, s: es.s, role: 'Date: ' + es.d, stamp: es.seal });
+    s.blocks.push({ t: 'osign', head: OSG_HEAD_, headIn: true, s: es.s, role: '', date: es.d, stamp: es.seal });
     s.blocks.push({ t: 'p', text: 'E-stamped copy — signed electronically by ' + es.s.name + (es.s.title ? ', ' + es.s.title : '') + ', on ' + es.d + '.', size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
     if (typeof s.file === 'string') s.file = s.file + ' (e-stamp ' + es.tag + ')';
     return s;
@@ -3810,16 +3810,18 @@ function oSgTileAt_(cell, fileId, w, h) { // B21 (user 30 Nov): a quote line's i
 }
 if (typeof BLOCKS_ === 'object' && BLOCKS_) BLOCKS_.osign = function (body, b) {
   var s = b.s || null;
-  para_(body, b.head || OSG_HEAD_, { size: 9, bold: true, color: 'teal', before: 6, after: 0 });
+  if (!b.headIn) para_(body, b.head || OSG_HEAD_, { size: 9, bold: true, color: 'teal', before: 6, after: 0 });
   var tb = body.appendTable([['', '']]); tb.setBorderWidth(0); tb.setColumnWidth(0, 160); tb.setColumnWidth(1, 80); // the stamp sits right beside the signature (left half, clear of the other side's box)
   var c0 = tb.getCell(0, 0), c1 = tb.getCell(0, 1);
   [c0, c1].forEach(function (c) { c.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(0).setPaddingRight(4); c.setVerticalAlignment(DocumentApp.VerticalAlignment.BOTTOM); });
   var p0 = c0.getChild(0).asParagraph(), has = oSgImgInto_(p0, s && s.sig, 150, 46);
+  if (b.headIn) { var hd = b.head || OSG_HEAD_; styleP_(c0.insertParagraph(0, hd), hd, { size: 9, bold: true, color: 'teal', before: 6, after: 2 }); } // B23: the heading travels with the block (never left alone at a page foot)
   styleP_(p0, '', { before: has ? 4 : 40, after: 0, line: 1 });
   styleP_(c0.appendParagraph('______________________________'), '______________________________', { size: 9, color: 'grey', after: 1 });
   styleP_(c0.appendParagraph(s && s.name ? s.name : 'Name: ______________________'), s && s.name ? s.name : 'Name: ______________________', { size: 9.5, bold: !!(s && s.name), after: 0 });
   var t = s ? [s.title, b.role].filter(function (x) { return !!x; }).join(' · ') : '', tl = t || (s && s.name ? '' : 'Designation: ________________');
   if (tl) styleP_(c0.appendParagraph(tl), tl, { size: 8.5, color: 'grey', after: 0 });
+  if (b.date) styleP_(c0.appendParagraph('Date: ' + b.date), 'Date: ' + b.date, { size: 8.5, color: 'grey', after: 0 }); // B23
   var p1 = c1.getChild(0).asParagraph();
   if (!oSgImgInto_(p1, b.stamp, 76, 76)) styleP_(p1, '', { after: 0 });
 };

@@ -13,9 +13,9 @@
               [L.stamp, ids.indexOf('STF-002+*') >= 0, ids.indexOf('STF-004+') >= 0, ids.filter(function (x) { return /STF-10/.test(x); }).length].join('|'), 'true|true|true|0');
             clr(); var r = officeEStampPdf(tD, 'Invoice', inv, 'STF-004'), b = got.sp.blocks, last = b[b.length - 1], os2 = b[b.length - 2], lg = db.rows('Log').filter(function (l) { return l.Action === 'E-stamp' && String(l.Ref) === inv; });
             eq('B23-3 e-stamped copy: block at the very end (signature, company stamp when no own seal, name, designation, date), the e-stamp line instead of "no signature required", own file name, not linked, logged, OB23 off after',
-              [os2.t, os2.s && os2.s.name, os2.s && os2.s.sig, os2.stamp, os2.role, /^E-stamped copy — signed electronically by Md\. Mohosin Miah, Managing Director, on 20 November 2026\.$/.test(last.text),
+              [os2.t, os2.s && os2.s.name, os2.s && os2.s.sig, os2.stamp, os2.headIn + ':' + os2.role + ':' + os2.date, /^E-stamped copy — signed electronically by Md\. Mohosin Miah, Managing Director, on 20 November 2026\.$/.test(last.text),
                 b.some(function (x) { return x.text === OSG_LINE_; }), / \(e-stamp Md\. Mohosin Miah\)$/.test(got.sp.file), got.o.noLink, find(db.rows('Invoices'), 'InvNo', inv).PDF === pdf0, lg.length, /company stamp · made by dir6@t\.com/.test(String(lg[0] && lg[0].Details)), r.by, OB23_ON_ === null].join('|'),
-              'osign|Md. Mohosin Miah|B23-SIG4-FILE|B23-STAMP-FILE|Date: 20 November 2026|true|false|true|true|true|1|true|Md. Mohosin Miah|true');
+              'osign|Md. Mohosin Miah|B23-SIG4-FILE|B23-STAMP-FILE|true::20 November 2026|true|false|true|true|true|1|true|Md. Mohosin Miah|true');
             clr(); var sv = officeSealSave(tD, 'STF-004', P), sk = e6.get('OSG_SEAL:STF-004'); clr(); officeEStampPdf(tD, 'Challan', ch, 'STF-004'); var b2 = got.sp.blocks, o2 = b2[b2.length - 2];
             clr(); var e1 = E(function () { officeSealSave(tD, 'STF-101', P); }); clr(); var g1 = officeSealGet(tD, 'STF-004'); clr(); officeSealRemove(tD, 'STF-004'); clr(); var L2 = officeEStampList(tD).dirs.filter(function (d) { return d.id === 'STF-004'; })[0];
             eq('B23-4 a director\'s own seal: saved by a Director (logged), used on the next e-stamp (challan, posted), a non-director staff refused, read back with its picture, removed -> off',
@@ -26,5 +26,5 @@
             var st0 = ir.Status; ir.Status = 'Cancelled'; clr(); var e7 = E(function () { officeEStampPdf(tD, 'Invoice', inv, 'STF-004'); }); ir.Status = st0;
             var nb = PDF_SPECS.Invoice(db, inv).blocks;
             eq('B23-5 refused: director without signature NOSIG, other document kind, unknown no., draft challan, cancelled invoice; the normal PDF still ends "no signature required" with no e-stamp block',
-              [e2, e3, e4, e5, e7, nb[nb.length - 1].text === OSG_LINE_, nb.some(function (x) { return /^Date: /.test(String(x.role || '')) || /^E-stamped/.test(String(x.text || '')); })].join('|'), 'NOSIG|BADINPUT|what|NOTFOUND|ESTATE|Draft|ESTATE|Cancelled|true|false');
+              [e2, e3, e4, e5, e7, nb[nb.length - 1].text === OSG_LINE_, nb.some(function (x) { return !!x.date || /^E-stamped/.test(String(x.text || '')); })].join('|'), 'NOSIG|BADINPUT|what|NOTFOUND|ESTATE|Draft|ESTATE|Cancelled|true|false');
           } catch (e) { eq('B23 crash', String(e && e.message || e).slice(0, 200), 'no crash'); } finally { QF5_STUB_ = k5; OB23_ON_ = null; } })();
