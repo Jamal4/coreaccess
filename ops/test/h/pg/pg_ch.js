@@ -80,8 +80,8 @@ V(`oSaveLogin_(PE, { email: 'ps2@p.com', name: 'ps2 user', depts: { PS: 2 }, pas
   { // B6: challan PDF = download, the extra tab closes itself; Print = the PDF, tab kept
     const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
     V("QF5_STUB_.mk0 = QF5_STUB_.make; QF5_STUB_.make = function () { return { url: 'https://drive.google.com/file/d/CH1abcdefghijklmnopqrstuv/view', file: 'x.pdf', placeholders: 0 }; }");
-    let P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#cvp')); await wait(150);
-    ok('B6c challan PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
+    let P = pop(); w.open = () => P; click($('#cvp')); await wait(150);
+    ok('B6c challan PDF: opens the Drive copy, nothing downloaded', /^https:\/\/(docs|drive)\.google\.com\//.test(P.href) && !/export=download/.test(P.href) && !P.shut && /Drive/.test(toast()), [P.href, P.shut, toast()]);
     P = pop(); click($('#cvpr')); await wait(150);
     ok('B6d challan Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
     w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ V('QF5_STUB_.make = QF5_STUB_.mk0'); }

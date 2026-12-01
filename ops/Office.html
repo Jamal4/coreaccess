@@ -2382,8 +2382,8 @@ function chPostDlg(c){
     if(pv&&!veh&&!vd){pv.classList.add('bad');return dlgErr('Vehicle no. is needed to post a '+esc(c.kind.toLowerCase())+'.');}
     DLG.busy=true;busyBtn(yes,true,'Posting…');var w=null;if(LIVE)try{w=window.open('','_blank');}catch(x){}
     call('officeChallanPost',S.token,c.no,c.ev,veh).then(function(r){if(my!==DLG.seq){if(w)try{w.close();}catch(x){}return;}DLG.busy=false;closeDlg();r=chObj(r);var u=cuS(r.url);
-      if(/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)w.location.href=u;}else if(w)try{w.close();}catch(x){}
-      CH.d=null;chView(c.no);toast('Posted. '+(vd?'No stock moved (vendor rental)':chN(r.out)>0?'Moved what our stock has; '+stQ(r.out)+' from outside (not our stock)':'Stock moved')+(u?' · PDF made.':' · the PDF could not be made now — press PDF.'));},
+      if(/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)docTab(w,u,true);}else if(w)try{w.close();}catch(x){}
+      CH.d=null;chView(c.no);toast('Posted. '+(vd?'No stock moved (vendor rental)':chN(r.out)>0?'Moved what our stock has; '+stQ(r.out)+' from outside (not our stock)':'Stock moved')+(u?' · PDF saved in Drive.':' · the PDF could not be made now — press PDF.'));},
       function(m){if(w)try{w.close();}catch(x){}if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var k=code(m).split('|')[0];
         if(k==='STALE'||k==='CHSTATE'||k==='CHPART'){closeDlg();CH.d=null;chView(c.no);toast(chErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(chErr(m));});};
   setTimeout(function(){if(my===DLG.seq)yes.focus();},30);
@@ -2792,7 +2792,7 @@ function trPdfDlg(){
     var w=null;if(LIVE)try{w=window.open('','_blank');}catch(e){}busyBtn(yes,true,'Making PDF…');
     if(np){TR.par=c('rpp');trSkipSave();trDraw();}
     call('officeTrackPdf',S.token,{cols:pc,partners:np?c('rpp'):false,skip:Object.keys(TR.skip)}).then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();var u=cuS(r&&r.url);
-      if(!/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would download.');return;}
+      if(!/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would open from Drive.');return;}
       if(w)docTab(w,u,false);else toast('PDF made — allow pop-ups to open it.');},
       function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(w)try{w.close();}catch(e){}if(srvGate(m))return;dlgErr(code(m)==='NOTHING'?'Nothing to print yet.':errText(m));});
   };
@@ -2903,8 +2903,7 @@ function arDraw(){
       '<div class="qc">'+esc(c.name)+'</div><div class="qrow"><span class="tag">'+(c.phone?esc(c.phone):'')+(c.adv>0.005?' · advance asked Tk '+tk(c.adv):'')+(c.onacc>0.005?' · Tk '+tk(c.onacc)+' not applied':'')+'</span><span class="sp"></span>'+(c.owed>0.005?'<b style="color:var(--orange)">owes Tk '+tk(c.owed)+'</b>':'<span class="tag">nothing owed</span>')+'</div></button>';}).join(''):'<div class="empty">No customers match.</div>';
   }
 }
-/* Batch 1 (29 Nov): every document = PDF (download), Print (opens the PDF to print), Email, Cancel. pr = print (open), else download */
-function docDl(u){var m=String(u).match(/\/d\/([\w-]{20,})/)||String(u).match(/[?&]id=([\w-]{20,})/);return m&&/^https:\/\/drive\.google\.com\//.test(u)?'https://drive.google.com/uc?export=download&id='+m[1]:u;}
+/* Batch 1 (29 Nov): every document = PDF, Print, Email, Cancel; both PDF and Print open the copy kept in Drive (user 1 Dec) */
 function docBtns(p,mail){return '<button type="button" class="btn btn-ghost btn-sm" id="'+p+'pr">'+ic('doc')+'Print</button>'+(mail?'<button type="button" class="btn btn-ghost btn-sm" id="'+p+'em">'+ic('mail')+'Email</button>':'');}
 function docErr(m){var k=code(m).split('|');switch(k[0]){case 'NOEMAIL':return 'No email address on file — type one in <b>To</b>.';case 'SENTNOW':return 'It was emailed a moment ago — nothing sent again.';case 'LIMIT':return 'Daily email limit reached (30 per login). Try tomorrow.';
   case 'BADINPUT':return k[1]==='to'||k[1]==='cc'?'Check the email address'+(k[1]==='cc'?'es in Cc':'es in To')+' (up to 10, comma-separated).':k[1]==='message'?'The message is too long.':arErr(m);default:return arErr(m);}}
@@ -2926,16 +2925,15 @@ function docMailDlg(what,no,after){
 }
 function arShell(title,body){shell('Accounts · '+title,'<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="arvb">'+ic('back')+' Invoices & receipts</button></div><div id="arv">'+body+'</div>');document.getElementById('arvb').onclick=function(){viewAr(AR.tab,true);};}
 function arFresh(fn){AR.d=null;arLoad(fn,function(m){var v=document.getElementById('arv');if(v)v.innerHTML='<div class="empty">Could not load: '+esc(code(m))+'</div>';});}
-/* B5: a download never replaces the page in the tab opened in the click, so that tab stayed blank (live MR/001; the file did download).
-   The app may not write into that tab (Apps Script sandbox) -> say where the file went and close the tab once Chrome has the download. */
-var DOC_DL_CLOSE=10000;
-function docTab(w,u,pr){var d=pr?u:docDl(u);w.location.href=d;
-  if(d!==u){toast('The PDF is downloading — find it in your Downloads.');setTimeout(function(){try{w.close();}catch(x){}},DOC_DL_CLOSE);}}
+/* PDF in Drive (user 1 Dec, replaces B5): nothing is downloaded to the computer. Every PDF is made and kept in Drive;
+   PDF and Print open that Drive copy in the new tab (print / share from there), and the toast says which Drive folder holds it. */
+function docTab(w,u,pr){w.location.href=u;toast('Saved in Drive — opened from Drive (nothing downloaded).');
+  call('officePdfWhere',S.token,u).then(function(r){var p=cuS(r&&r.path);if(p)toast('Saved in Drive › '+p+(r.file?' › '+cuS(r.file):'')+'.');},function(){});}
 function arPdf(fn,no,b,pr){
   var ok=function(u){return /^https:\/\/(docs|drive)\.google\.com\//.test(u);},w=null;if(LIVE)try{w=window.open('','_blank');}catch(x){}
   busyBtn(b,true,'Making PDF…');
   call(fn,S.token,no).then(function(r){busyBtn(b,false);var u=cuS(r&&r.url);
-    if(!ok(u)){if(w)try{w.close();}catch(x){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would '+(pr?'open to print':'download')+'.');return;}
+    if(!ok(u)){if(w)try{w.close();}catch(x){}toast(LIVE?'The PDF link looks wrong.':'Preview: the PDF would open from Drive.');return;}
     if(w)docTab(w,u,pr);else toast('Allow pop-ups to open the PDF.');},
     function(m){busyBtn(b,false);if(w)try{w.close();}catch(x){}if(srvGate(m))return;toast(arErr(m).replace(/<[^>]+>/g,''));});
 }

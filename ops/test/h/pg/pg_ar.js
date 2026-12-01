@@ -105,8 +105,8 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   click($('#arp')); await wait(150); ok('AR5c PDF made + linked', /^https:\/\/drive/.test(DB(`String(find(PD.rows('Payments'), 'PayID', '${mr}').PDF)`)) && /Preview|pop-ups/.test(toast()), toast());
   { // B5: PDF = download -> the tab opened in the click is closed once the download is with Chrome (it stayed blank), the page says where the file went; Print = the PDF itself, tab kept
     const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
-    let P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#arp')); await wait(120);
-    ok('B5a receipt PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
+    let P = pop(); w.open = () => P; click($('#arp')); await wait(120);
+    ok('B5a receipt PDF: opens the Drive copy, nothing downloaded', /^https:\/\/(docs|drive)\.google\.com\//.test(P.href) && !/export=download/.test(P.href) && !P.shut && /Drive/.test(toast()), [P.href, P.shut, toast()]);
     P = pop(); click($('#arppr')); await wait(150);
     ok('B5b receipt Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
     w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ }
