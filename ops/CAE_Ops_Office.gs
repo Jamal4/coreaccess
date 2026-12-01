@@ -3774,6 +3774,7 @@ function oSgApply_(db, what, s) {
     s.blocks.push({ t: 'osign', head: OSG_HEAD_, headIn: true, s: es.s, role: '', date: es.d, stamp: es.seal });
     s.blocks.push({ t: 'p', text: 'E-stamped copy — signed electronically by ' + es.s.name + (es.s.title ? ', ' + es.s.title : '') + ', on ' + es.d + '.', size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
     if (typeof s.file === 'string') s.file = s.file + ' (e-stamp ' + es.tag + ')';
+    s.after = oSgNoSplit_; // B23b: the block never splits across a page (heading left behind)
     return s;
   }
   s.blocks.push({ t: 'p', text: OSG_LINE_, size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
@@ -3787,6 +3788,20 @@ function oSgWrap_(what, f) {
 }
 if (typeof PDF_SPECS === 'object' && PDF_SPECS) Object.keys(PDF_SPECS).forEach(function (k) { PDF_SPECS[k] = oSgWrap_(k, PDF_SPECS[k]); });
 // One image into a paragraph, scaled to fit w x h points (ratio kept). Any error: no image (the PDF is still made).
+// B23b (live 1 Dec 21:30: the heading stayed on page 1, the rest went to page 2): the last table of the Doc (= the e-stamp block)
+// gets "row may not overflow across pages" through the Docs API (DocumentApp has no such setting). false = not done (the PDF is still made).
+var OSG_FETCH_ = null; // tests: function (url, opts) -> { code, text }
+function oSgNoSplit_(docId) {
+  try {
+    if (typeof docId !== 'string' || !/^[\w-]{10,80}$/.test(docId)) return false;
+    var f = OSG_FETCH_ || function (u, o) { var r = UrlFetchApp.fetch(u, o); return { code: r.getResponseCode(), text: r.getContentText() }; };
+    var h = { Authorization: 'Bearer ' + (OSG_FETCH_ ? 'test' : ScriptApp.getOAuthToken()) }, base = 'https://docs.googleapis.com/v1/documents/' + docId;
+    var g = f(base + '?fields=body.content(startIndex,table.rows)', { headers: h, muteHttpExceptions: true }); if (g.code !== 200) return false;
+    var t = null; ((JSON.parse(g.text).body || {}).content || []).forEach(function (e) { if (e && e.table) t = e; }); if (!t || !(t.startIndex >= 0)) return false;
+    var rq = { requests: [{ updateTableRowStyle: { tableStartLocation: { index: t.startIndex }, rowIndices: [0], tableRowStyle: { preventOverflow: true }, fields: 'preventOverflow' } }] };
+    return f(base + ':batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify(rq), headers: h, muteHttpExceptions: true }).code === 200;
+  } catch (e) { return false; }
+}
 function oSgImgInto_(p, fileId, w, h) {
   if (!fileId || OSG_NOIMG_) return false;
   OSG_IMGUSED_ = true;

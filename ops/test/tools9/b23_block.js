@@ -48,3 +48,9 @@
               [cols.join(','), seen.length, kids[0].t === OSG_HEAD_, sigp.k.join(' '), ln.t.length === 48 && /^_+$/.test(ln.t), kids.slice(3).map(function (p) { return p.t; }).join('|')].join(' / '),
               '1,0:270 / 0 / true / img sp5 fs20 img / true / Jamal Uddin|Director|Date: 1 December 2026');
           } catch (e) { eq('B23b crash', String(e && e.message || e).slice(0, 200), 'no crash'); } })();
+        (function () { try {
+            var seen = [], kf = OSG_FETCH_; OSG_FETCH_ = function (u, o) { seen.push((o.method || 'get') + ' ' + u.replace(/^.*documents\//, '') + (o.payload ? ' ' + o.payload : '')); return u.indexOf(':batchUpdate') > 0 ? { code: 200, text: '{}' } : { code: 200, text: JSON.stringify({ body: { content: [{ startIndex: 1 }, { startIndex: 40, table: { rows: 3 } }, { startIndex: 90 }, { startIndex: 120, table: { rows: 1 } }, { startIndex: 400 }] } }) }; };
+            var ok = oSgNoSplit_('DOC-ID-1234567'); var bad = oSgNoSplit_('../x'); OSG_FETCH_ = function () { return { code: 403, text: '' }; }; var no = oSgNoSplit_('DOC-ID-1234567'); OSG_FETCH_ = function () { throw new Error('net'); }; var th = oSgNoSplit_('DOC-ID-1234567'); OSG_FETCH_ = kf;
+            eq('B23-8 the e-stamp table (the last table of the Doc) gets preventOverflow through the Docs API; bad id / refused / error = false, never a throw',
+              [ok, seen.length, /"index":120/.test(seen[1]) && /"preventOverflow":true/.test(seen[1]), bad, no, th].join('|'), 'true|2|true|false|false|false');
+          } catch (e) { eq('B23-8 crash', String(e && e.message || e).slice(0, 200), 'no crash'); } })();

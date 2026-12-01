@@ -522,6 +522,7 @@ function makePdf(db, what, no, o) {
   trashSame_(docDir, spec.file); trashSame_(root, spec.file + '.pdf');
   var copy = DriveApp.getFileById(baseDocId_(db)).makeCopy(spec.file, docDir), doc = DocumentApp.openById(copy.getId());
   renderInto(doc, spec, co); doc.saveAndClose();
+  if (typeof spec.after === 'function') { try { spec.after(copy.getId()); } catch (e) { /* B23b: a finishing touch only; the PDF is still made */ } }
   var pdf = root.createFile(copy.getAs(MimeType.PDF).setName(spec.file + '.pdf'));
   if (!keep) copy.setTrashed(true);
   var row = find(db.rows(spec.kind), spec.key, no);
