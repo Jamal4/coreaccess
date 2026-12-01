@@ -1246,7 +1246,7 @@ function oQView_(db, env, q, L) {
     pdf: oQPdfFresh_(env, q, pv.v, true) || (oQLocked_(db, q) ? String(q.PDF || '') : ''), myEmail: String(L.email), tv: tv, money: M, can: oQCan_(a), locked: oQLocked_(db, q), lines: lines,
     tot: t ? { sub: t.subtotal, vatPct: r2(num(t.vatPct) * 100), vat: t.vat, incl: !!t.incl, cash: cashOk_(q), atPct: r2(num(t.atPct) * 100), at: t.at || 0, aitPct: r2(num(t.aitPct) * 100), ait: t.ait || 0,
       total: t.total, advPct: r2(num(t.advancePct) * 100), advance: t.advance, words: typeof qf4Words_ === 'function' ? qf4Words_(t.total) : takaWords(t.total) } : null,
-    terms: T.view, fill: T.fill, changed: T.changed
+    terms: T.view, fill: T.fill, changed: T.changed, sug: (function () { try { return oB22Sug_(db, q, T); } catch (e) { return {}; } })() // B22
   };
 }
 function oQCan_(a) { return oIsDir_(a) || (a.SC || 0) >= 2; }
@@ -1298,6 +1298,12 @@ function officeQuoteTerm(token, no, tv, op) {
     var pb = oUncell_(q.PreparedBy).trim(); // D2: the preparer signs the PDF -> only they (or a Director) change the terms
     if (pb && !oIsDir_(oAcc_(L)) && pb !== String(L.staff || '')) oFail_('QPREP');
     if (!op || typeof op !== 'object' || Array.isArray(op)) oFail_('BADINPUT|change');
+    return oQTermApply_(env, db, q, no, oB22Ops_(db, q, op), L);
+  });
+}
+// one or more term changes in one write (B22: Fill all / auto-fill = many clause changes, one save)
+function oQTermApply_(env, db, q, no, ops, L, noView) {
+  {
     var T = oQTerms_(db, q), type = oQType_(q), fields = qtFieldsFor_(type), set = {}, cls = [], add = [];
     fields.forEach(function (f) { set[f[0]] = qtCustom_(f, q, T.std); });
     // qtSave_ writes every row of the quote again: texts read back from the sheet get their text mark again (no formula ever)
@@ -1305,9 +1311,10 @@ function officeQuoteTerm(token, no, tv, op) {
     T.ov.filter(function (o) { return o.Action === 'Add'; }).forEach(function (o) { add.push({ section: String(o.Section), title: oQCell_(o.Title), text: oQCell_(o.Text) }); });
     var stdOf = function (id) { var r = T.base.filter(function (x) { return String(x.ClauseID) === id; })[0]; return r ? String(r.Text).trim() : null; };
     var txt = function (s) { var c = oQClauseText_(s); if (!c) oFail_('BADINPUT|wording'); var u = oQUntok_(c, T.keys); if (u === null) oFail_('BADINPUT|wording'); return u; };
+    var mine = function (id) { for (var i = 0; i < cls.length; i++) if (cls[i].id === id) return i; return -1; };
+    ops.forEach(function (op) {
     var cid = function () { var id = typeof op.id === 'string' ? op.id : ''; if (/^A\d{1,3}$/.test(id) && +id.slice(1) < add.length) return { added: +id.slice(1) };
       if (id && T.base.some(function (r) { return String(r.ClauseID) === id; })) return { base: id }; oFail_('NOTFOUND'); };
-    var mine = function (id) { for (var i = 0; i < cls.length; i++) if (cls[i].id === id) return i; return -1; };
     if (op.k === 'var') {
       var f = fields.filter(function (x) { return OQ_TOK_[x[0]] === op.key; })[0]; if (!f) oFail_('BADINPUT|field');
       if (op.value === null) set[f[0]] = '';
@@ -1329,6 +1336,7 @@ function officeQuoteTerm(token, no, tv, op) {
       add.push({ section: sec, title: '', text: oQCell_(txt(op.text)) });
     } else if (op.k === 'resetAll') { Object.keys(set).forEach(function (k) { set[k] = ''; }); cls = []; add = []; }
     else oFail_('BADINPUT|change');
+    });
     // qtSave_ deletes this quote's QuoteTerms rows and writes them again: if the sheet fails in between, the old rows go back
     var raw = qtRows_(db, q.QuoteNo), keep = raw.map(function (o) { /* CR run 16: all stored rows (T.ov leaves out blank ones) */ var x = {}; QT_HEAD_.forEach(function (k) { x[k] = o[k]; }); x.Title = oQRaw_(o.Title); x.Text = oQRaw_(o.Text); return x; });
     var hd = db.headers('Quotes'), h0 = {}; // CR16: qtSave_ writes the quote row first; on a failure it goes back too
@@ -1341,9 +1349,10 @@ function officeQuoteTerm(token, no, tv, op) {
       oFail_('BUSY');
     }
     oQPdfStale_(env, env.db() || db, q.QuoteNo, true);
+    if (noView) return null; // B22: auto-fill inside a save (the save sends the view)
     var fresh = env.db() || db; // the sheet as it is now (a row cache can still hold the text marks)
     return oQView_(fresh, env, oQRow_(fresh, no), L);
-  });
+  }
 }
 // PDF: the stored one while it is current; a locked quote (job, Accepted / Lost ...) never gets a new one; only SC Staff+ make one.
 // Made outside the script lock (a PDF takes ~10 s); one make per quote at a time (BUSY, flag set under the lock).
@@ -1562,7 +1571,7 @@ function officeQuoteForm(token, no) {
   var out = { scTypes: OB9_SC_.slice(), picOk: db.headers('Quotes').indexOf('PicID') >= 0, money: M, today: oDayOf_(env.now()), myStaff: String(L.staff || ''), set: oQeSet_(db, q), units: units, items: list, kits: kits,
     customers: db.rows('Customers').filter(function (c) { return !blank(c.CustID) && (oCuSt_(c) === 'Active' || (q && String(c.CustID) === String(q.CustID))); }).map(oQeCustOut_), // M1: Inactive ones are not offered (an edit keeps its own)
     sites: db.rows('Sites').filter(function (s) { return !blank(s.SiteID); }).map(oQeSiteOut_),
-    staff: db.rows('Staff').filter(function (s) { return !blank(s.StaffID) && !blank(s.Name); }).map(function (s) { return { id: String(s.StaffID), name: oUncell_(s.Name) }; }), quote: null };
+    staff: db.rows('Staff').filter(function (s) { return !blank(s.StaffID) && !blank(s.Name); }).map(function (s) { return { id: String(s.StaffID), name: oUncell_(s.Name) }; }), quote: null, last: q ? {} : oB22Last_(db, '') }; // B22: a new quote follows the customer's last one
   if (q) {
     var d0 = oQDn_(q.QuoteDate), vd = qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : out.set.validDays;
     out.quote = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), type: oQType_(q) === 'Service' ? 'Project' : oQType_(q), cust: String(q.CustID || ''), site: String(q.SiteID || ''),
@@ -3438,6 +3447,7 @@ function officeQuoteSave(token, d) {
     if (Object.keys(p).length) { oB4Cols_(d2, p); uiPutRow_(d2, 'Quotes', q2, p); oB4Refill_(d2, bp); }
     if (p.Rev != null) { try { log_(d2, 'Quote revised', ref, 'Rev ' + p.Rev + ' (edited in the web app)'); } catch (e) { /* log only */ } env.del('OQRV:' + ref); }
     oB9Put_(d2, ref, b9); // B9: after the change check (the type alone makes no revision)
+    oB22AfterSave_(env, env.db() || d2, ref, L); // B22: fill-ins worked out from the quote (the save stands either way)
     var d3 = env.db() || d2, q3 = must(d3, 'Quotes', 'QuoteNo', ref), out = { no: ref, rev: num(q3.Rev), status: String(q3.Status || 'Draft'), was: was, changed: changed };
     try { out.ev = oQeEv_(d3, q3); } catch (e) { /* W4g: the page then opens the form again for the next save */ }
     if (made) made.ev = out.ev;
@@ -7713,6 +7723,113 @@ function selfTestOffice() {
   finally { OFFICE_ENV_ = keep; OFFICE_CFG_.kdfIters = keepIt; OFFICE_CFG_.maxPerMin = keepPm; }
   log.unshift('OF ' + pass + ' passed, ' + fail + ' failed');
   return { pass: pass, fail: fail, log: log };
+}
+
+// ===================== Batch 22 — auto-fill from the scope + fill mode =====================
+// The terms' [ ] fill-ins are filled from what the quote already says (lines, 📐 measure, project, scaffold type) and from
+// HR › Settings defaults; nothing is guessed (a price, a date or an unknown stays red). Fill all = every fill-in in one save.
+OB15_F_.push(['StartWorkingDays', 'hire', 'Start within (working days)', 'i', 0, 365, 'Fills "within [__] working days" (Programme / Delivery) on new quotes. 0 = leave it to fill by hand.'],
+  ['SecurityDepositTk', 'hire', 'Security deposit (Tk)', 'n', 0, 1e9, 'Fills the security deposit "BDT [amount]" on new Rental / Project quotes. 0 = leave it to fill by hand.'],
+  ['CancelMinChargeTk', 'hire', 'Minimum cancellation charge (Tk)', 'n', 0, 1e9, 'Fills "a minimum charge of BDT [amount]" on new Rental / Project quotes. 0 = leave it to fill by hand.'],
+  ['ReturnHandlingPct', 'hire', 'Sale returns handling charge (%)', 'n', 0, 100, 'Fills "a handling charge of [__]%" on new Sale quotes. 0 = leave it to fill by hand.']);
+var OB22_NOFILL_ = ['to fill in Settings', 'verify with accountant'];
+var OB22_SYS_ = { 'Ringlock scaffold': 'Ringlock scaffolding', 'Tubular scaffold': 'Tube and coupler scaffolding', 'Frame scaffold': 'Frame scaffolding', 'Aluminium scaffold': 'Aluminium mobile towers' };
+function oB22Hits_(s) { var re = /\[([^\]"]*)\]/g, m, o = []; s = String(s); while ((m = re.exec(s))) if (OB22_NOFILL_.indexOf(m[1]) < 0) o.push({ at: m.index, len: m[0].length, what: m[1] }); return o; } // = the page's fills()
+function oB22Tk_(n) { var s = String(Math.round(n)), last = s.slice(-3), rest = s.slice(0, -3); return (rest ? rest.replace(/\B(?=(\d{2})+(?!\d))/g, ',') + ',' : '') + last; } // lakh grouping
+function oB22Nm_(n) { return String(Math.round(n * 100) / 100); }
+function oB22Set_(db, k) { var v = num(S(db, k, 0)); return isFinite(v) && v > 0 ? v : 0; }
+// what the quote says, once per quote
+function oB22Ctx_(db, q) {
+  var site = blank(q.SiteID) ? null : find(db.rows('Sites'), 'SiteID', q.SiteID), proj = site && !blank(site.Project) ? oUncell_(site.Project).trim() : '';
+  var ls = oQLines_(db, q.QuoteNo).filter(function (l) { return l.Optional !== 'Yes' || l.Selected === 'Yes'; }), area = 0, vol = 0, h = 0, ds = [];
+  ls.forEach(function (l) {
+    var u = String(l.Unit || '').replace(/\s*\/\s*month$/i, '').trim(), qy = num(l.Qty);
+    if (isFinite(qy) && qy > 0) { if (/^(m²|m2|sqm)$/i.test(u)) area += qy; else if (/^(m³|m3|cum)$/i.test(u)) vol += qy; }
+    var dh = num(l.DimH); if (isFinite(dh) && dh > h) h = dh;
+    var d = oUncell_(l.Description).replace(/\s+/g, ' ').trim().slice(0, 90); if (d && ds.indexOf(d) < 0) ds.push(d);
+  });
+  var sc = oB9Sc_(q), ty = oQType_(q), works;
+  if (ty === 'Rental' || ty === 'Sale') works = (sc ? sc.toLowerCase().replace('scaffold', 'scaffolding') : 'scaffolding') + (ty === 'Sale' ? ' supplied' : ' on hire') + (proj ? ' for ' + proj : '');
+  else works = ds.length ? ds.slice(0, 3).join('; ') + (ds.length > 3 ? ' and ' + (ds.length - 3) + ' more item' + (ds.length > 4 ? 's' : '') : '') + (proj ? ' — ' + proj : '') : '';
+  return { proj: proj, area: area, vol: vol, h: h, sc: sc, works: works.charAt(0).toUpperCase() + works.slice(1) };
+}
+// one fill-in -> its value ('' = stays to fill)
+function oB22One_(db, C, what, ctx) {
+  var w = String(what).trim(), lw = w.toLowerCase(), cx = String(ctx).toLowerCase();
+  if (w.indexOf('[') >= 0) return ''; // a field inside a field: by hand (Settings › Terms refuses them now)
+  if (/^\d+(\.\d+)?$/.test(w)) return w; // the template's own default number ([7] days, [15] days ...)
+  if (/^(daily|weekly|fortnightly|monthly)$/.test(lw)) return w;
+  if (/^description\b/.test(lw)) return C.works;
+  if (lw === 'area') return C.area > 0 ? oB22Nm_(C.area) : '';
+  if (lw === 'volume') return C.vol > 0 ? oB22Nm_(C.vol) : '';
+  if (lw === 'height') return C.h > 0 ? oB22Nm_(C.h) : '';
+  if (/ringlock|tube and coupler|mobile tower/.test(lw)) return C.sc ? OB22_SYS_[C.sc] : '';
+  if (/client information/.test(lw)) return 'client information';
+  if (lw === 'site') return C.proj;
+  if (/^_+$/.test(lw) || lw === '') {
+    if (/working days/.test(cx)) { var d = oB22Set_(db, 'StartWorkingDays'); return d ? oB22Nm_(d) : ''; }
+    if (/handling charge/.test(cx)) { var p = oB22Set_(db, 'ReturnHandlingPct'); return p ? oB22Nm_(p) : ''; }
+    return '';
+  }
+  if (lw === 'amount') {
+    if (/security deposit/.test(cx)) { var s = oB22Set_(db, 'SecurityDepositTk'); return s ? oB22Tk_(s) : ''; }
+    if (/minimum charge/.test(cx)) { var m = oB22Set_(db, 'CancelMinChargeTk'); return m ? oB22Tk_(m) : ''; }
+  }
+  return '';
+}
+// {clauseId: [value per fill-in, in order]} for every clause still holding a fill-in (page text, {Key} tokens)
+function oB22Sug_(db, q, T) {
+  var C = oB22Ctx_(db, q), out = {};
+  T.view.secs.forEach(function (s) { s.cl.forEach(function (c) {
+    if (c.st === 'removed') return; var hs = oB22Hits_(c.text); if (!hs.length) return;
+    out[c.id] = hs.map(function (h) { var v = oB22One_(db, C, h.what, c.text.slice(Math.max(0, h.at - 90), h.at + h.len + 60)); return /[\[\]{}"]/.test(v) ? '' : String(v).slice(0, 200); });
+  }); });
+  return out;
+}
+function oB22Put_(text, vals) { var hs = oB22Hits_(text), t = String(text); for (var i = hs.length - 1; i >= 0; i--) if (vals[i]) t = t.slice(0, hs[i].at) + vals[i] + t.slice(hs[i].at + hs[i].len); return t; }
+function oB22Auto_(db, q, T) { // the clause changes auto-fill makes (only fill-ins with a value)
+  var sg = oB22Sug_(db, q, T), ops = [];
+  T.view.secs.forEach(function (s) { s.cl.forEach(function (c) { var v = sg[c.id]; if (!v || !v.some(Boolean)) return; ops.push({ k: 'clause', id: c.id, text: oB22Put_(oUncell_(c.text), v) }); }); });
+  return ops;
+}
+// officeQuoteTerm op -> the list of changes: {k:'fills', fills:[{id, text}]} (Fill all) | {k:'auto'} | one change as before
+function oB22Ops_(db, q, op) {
+  if (op.k === 'fills') {
+    var f = op.fills, seen = {};
+    if (!Array.isArray(f) || !f.length || f.length > 80) oFail_('BADINPUT|fills');
+    return f.map(function (x) {
+      if (!x || typeof x !== 'object' || typeof x.id !== 'string' || typeof x.text !== 'string' || seen[x.id]) oFail_('BADINPUT|fills');
+      seen[x.id] = 1; return { k: 'clause', id: x.id, text: x.text };
+    });
+  }
+  if (op.k === 'auto') { var a = oB22Auto_(db, q, oQTerms_(db, q)); if (!a.length) oFail_('NOAUTO'); return a; }
+  return [op];
+}
+// after a quote save: a Draft quote not locked gets every fill-in that can be worked out (the save stands if this fails)
+var OB22_AUTO_ON_ = true;
+function oB22AfterSave_(env, db, ref, L) {
+  if (!OB22_AUTO_ON_) return 0;
+  try {
+    var q = oQRow_(db, ref); if (oQLocked_(db, q) || !(blank(q.Status) || String(q.Status) === 'Draft')) return 0;
+    var T = oQTerms_(db, q), ops = oB22Auto_(db, q, T), was = {}, n = 0; if (!ops.length) return 0;
+    T.view.secs.forEach(function (s) { s.cl.forEach(function (c) { was[c.id] = c.text; }); });
+    ops.forEach(function (o) { n += oB22Hits_(was[o.id]).length - oB22Hits_(o.text).length; });
+    oQTermApply_(env, db, q, ref, ops, L, true);
+    try { log_(env.db() || db, 'Terms auto-filled', ref, n + ' field' + (n === 1 ? '' : 's') + ' from the quote / settings'); } catch (e) { /* log only */ }
+    return n;
+  } catch (e) { return 0; }
+}
+// officeQuoteForm: each customer's latest quote -> advance / VAT / cash / scaffold type for a new quote to that customer
+function oB22Last_(db, skip) {
+  var o = {};
+  db.rows('Quotes').forEach(function (q) {
+    if (blank(q.CustID) || !oQNo_(String(q.QuoteNo)) || String(q.QuoteNo) === skip || String(q.Status) === 'Cancelled') return;
+    var k = String(q.CustID), d = oQDn_(q.QuoteDate) || 0, cur = o[k];
+    if (cur && cur.d > d) return; // same day: the later row (made later) wins
+    o[k] = { d: d, no: String(q.QuoteNo), adv: blank(q.AdvancePct) ? null : r2(num(q.AdvancePct) * 100), vat: oB4Mode_(q), cash: cashOk_(q), sc: oB9Sc_(q) };
+  });
+  Object.keys(o).forEach(function (k) { delete o[k].d; });
+  return o;
 }
 
 // LAST statement of the LAST file: guard every public function of the project (see header).
