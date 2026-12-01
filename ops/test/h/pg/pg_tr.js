@@ -61,8 +61,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('TRP8 PDF made with amounts + partners', V("PAMT.join(',')") === 'Track:true:true' && !$('#dlg'), V("PAMT.join(',')"));
   { // B6: track record PDF = download, the extra tab closes itself
     const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
-    const P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#rpdf')); await wait(40); click($('#dyes')); await wait(150);
-    ok('B6e track record PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
+    const P = pop(); w.open = () => P; click($('#rpdf')); await wait(40); click($('#dyes')); await wait(150);
+    ok('B6e track record PDF: opens the Drive copy, nothing downloaded', /^https:\/\/(docs|drive)\.google\.com\//.test(P.href) && !/export=download/.test(P.href) && !P.shut && /Drive/.test(toast()), [P.href, P.shut, toast()]);
     w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ V('PAMT.length = 1'); }
   { // B7: table, columns ticked by the user (kept), the PDF prints the ticked ones; status moves on by itself
     const th = () => $$('#rlist thead th').map(e => e.textContent).join('|');

@@ -105,8 +105,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     && /drive\.google\.com/.test(db("String(must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').PDF)")) && /^PDF$/.test($('#qpdf').textContent.trim()) && !!$('#qprt') && !$('#qpdf').disabled, JSON.stringify(TT) + ' ' + busy0);
   { // B6: quote PDF = download, the extra tab closes itself; Print = the PDF, tab kept
     const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };
-    let P = pop(); w.open = () => P; w.DOC_DL_CLOSE = 40; click($('#qpdf')); await wait(120);
-    ok('B6a quote PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
+    let P = pop(); w.open = () => P; click($('#qpdf')); await wait(120);
+    ok('B6a quote PDF: opens the Drive copy, nothing downloaded', /^https:\/\/(docs|drive)\.google\.com\//.test(P.href) && !/export=download/.test(P.href) && !P.shut && /Drive/.test(toast()), [P.href, P.shut, toast()]);
     P = pop(); click($('#qprt')); await wait(120);
     ok('B6b quote Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
     w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ TT.length = 0; }

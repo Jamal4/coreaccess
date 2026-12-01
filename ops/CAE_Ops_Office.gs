@@ -1008,6 +1008,20 @@ if (typeof makePdf === 'function' && !makePdf.officePdf_) {
 }
 // ---- one-time move. drive = {base: Core Access Ops folder, file: id -> file}. apply false = plan only, nothing changes.
 function oPdfIdOf_(url) { var m = String(url || '').match(/\/d\/([\w-]{20,})/) || String(url || '').match(/[?&]id=([\w-]{20,})/); return m ? m[1] : ''; }
+
+// PDF in Drive (user 1 Dec): every PDF lives in Drive; the PDF / Print buttons open the Drive copy (nothing downloaded).
+// This says where it is: the folder path under the Core Access Ops folder ('' = not a file of ours / not found).
+function officePdfWhere(token, url) {
+  officeGate_(token, null);
+  var id = oPdfIdOf_(url); if (!id) return { path: '' };
+  var db = oEnv_().db(); if (!db) return { path: '' };
+  var root = String(S(db, 'DriveFolderID', '') || ''); if (!root) return { path: '' };
+  try {
+    var f = DriveApp.getFileById(id), it = f.getParents(), out = [];
+    for (var i = 0; i < 10 && it.hasNext(); i++) { var p = it.next(); if (p.getId() === root) return { path: out.reverse().join(' › '), file: f.getName() }; out.push(p.getName()); it = p.getParents(); }
+  } catch (e) { /* not ours / no access */ }
+  return { path: '' };
+}
 function oPdfMove_(db, drive, apply, now) {
   var out = { moves: [], left: [], links: { ok: 0, bad: [] }, apply: !!apply };
   var pdf = oSubFind_(drive.base, { n: 'PDF' });
@@ -4888,7 +4902,7 @@ function officeTrackPdf(token, o) {
 var OFFICE_WEB_API_ = ['doGet', 'officeLogin', 'officeMe', 'officeLogout', // later screens add theirs (each starts with officeGate_)
   'officeUsersList', 'officeStaffList', 'officeUserSave', 'officeUserReset', 'officeUserBlock', 'officeUserSignOutAll',
   'officeDocList', 'officeDocSave', 'officeDocRevise', 'officeDocStatus',
-  'officeQuoteList', 'officeQuoteGet', 'officeQuoteTerm', 'officeQuotePdf', 'officeQuoteEmail',
+  'officeQuoteList', 'officeQuoteGet', 'officeQuoteTerm', 'officeQuotePdf', 'officeQuoteEmail', 'officePdfWhere',
   'officeQuoteForm', 'officeCustomerAdd', 'officeSiteAdd', 'officeQuoteSave',
   'officeCustList', 'officeCustGet', 'officeCustomerSave', 'officeSiteSave',
   'officeContractList', 'officeContractGet', 'officeContractMake', 'officeContractSave', 'officeContractFab', 'officeContractAdvance', 'officeContractCancel',
