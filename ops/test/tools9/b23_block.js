@@ -34,23 +34,18 @@
             OB17_OPT_ = { month: '2025-12' }; OB18_OPT_ = null; var a = [t('Track'), t('Recv'), t('Exp'), t('Vat'), t('Fa'), t('Quote'), t('Challan')].join(','); OB17_OPT_ = k7; OB18_OPT_ = k8;
             eq('B23-6 reports go to PDF > <report> > <year> (expenses = the month\'s year); numbered documents / challans keep their own path', a,
               'PDF>Track record>2026,PDF>Receivables>2026,PDF>Expenses>2025,PDF>VAT books>2026,PDF>Fixed assets>2026,-,-');
-            var seen = [], P = function () { var p = { t: '', k: [] }; ['setSpacingBefore', 'setSpacingAfter', 'setLineSpacing', 'setAlignment'].forEach(function (m) { p[m] = function () { return p; }; });
+            var kids = [], P = function () { var p = { t: '', k: [], h: null }; ['setSpacingBefore', 'setSpacingAfter', 'setLineSpacing', 'setAlignment'].forEach(function (m) { p[m] = function () { return p; }; });
+                p.setHeading = function (h) { p.h = h; return p; };
                 p.editAsText = function () { var x = {}; ['setFontFamily', 'setFontSize', 'setForegroundColor', 'setBold', 'setItalic'].forEach(function (m) { x[m] = function () { return x; }; }); return x; };
                 p.appendText = function (s) { p.k.push('sp' + s.length); var x = { setFontFamily: function () { return x; }, setFontSize: function (n) { p.k.push('fs' + n); return x; } }; return x; };
                 p.appendInlineImage = function () { var im = { w: 300, h: 100, getWidth: function () { return im.w; }, getHeight: function () { return im.h; }, setWidth: function (v) { im.w = v; return im; }, setHeight: function (v) { im.h = v; return im; } }; p.k.push('img'); return im; }; return p; };
-            var kids = [P()], cell = { getChild: function (i) { return { asParagraph: function () { return kids[i]; } }; }, appendParagraph: function (s) { var p = P(); p.t = s; kids.push(p); return p; }, insertParagraph: function (i, s) { var p = P(); p.t = s; kids.splice(i, 0, p); return p; } };
-            ['setPaddingTop', 'setPaddingBottom', 'setPaddingLeft', 'setPaddingRight', 'setVerticalAlignment'].forEach(function (m) { cell[m] = function () { return cell; }; });
-            var cols = [], body = { appendParagraph: function () { seen.push('p'); return P(); }, appendTable: function (a) { cols.push(a[0].length); var tb = { setBorderWidth: function () { return tb; }, setColumnWidth: function (i, w) { cols.push(i + ':' + w); return tb; }, getCell: function () { return cell; } }; return tb; } };
+            var tables = 0, body = { appendParagraph: function (t) { var p = P(); p.t = t; kids.push(p); return p; }, appendTable: function () { tables++; throw new Error('no table'); } };
+            var kph = DocumentApp.ParagraphHeading; if (!kph) DocumentApp.ParagraphHeading = { HEADING6: 'HEADING6' };
             var kd = OSG_DRV_; OSG_DRV_ = { blob: function () { return { w: 1 }; }, info: function () { return { size: 1 }; } };
             try { BLOCKS_.osign(body, { t: 'osign', head: OSG_HEAD_, headIn: true, s: { name: 'Jamal Uddin', title: 'Director', sig: 'S1' }, role: '', date: '1 December 2026', stamp: 'ST1' }); } finally { OSG_DRV_ = kd; }
+            var h6 = DocumentApp.ParagraphHeading.HEADING6; if (!kph) delete DocumentApp.ParagraphHeading;
             var sigp = kids[1], ln = kids[2];
-            eq('B23-7 e-stamp block: one 270 pt cell, heading inside, signature + 5 spaces of 20 pt (1 cm) + stamp in the same paragraph, then the line under both (138 + 28 + 76 pt = 48 underscores), name, designation, date',
-              [cols.join(','), seen.length, kids[0].t === OSG_HEAD_, sigp.k.join(' '), ln.t.length === 48 && /^_+$/.test(ln.t), kids.slice(3).map(function (p) { return p.t; }).join('|')].join(' / '),
-              '1,0:270 / 0 / true / img sp5 fs20 img / true / Jamal Uddin|Director|Date: 1 December 2026');
+            eq('B23-7 e-stamp block: no table, every line Heading 6 (keep with next = one page), heading, signature + 5 spaces of 20 pt (1 cm) + stamp in one paragraph, the line under both (138 + 28 + 76 pt = 48 underscores), name, designation, date',
+              [tables, kids.every(function (p) { return p.h === h6; }), kids[0].t === OSG_HEAD_, sigp.k.join(' '), ln.t.length === 48 && /^_+$/.test(ln.t), kids.slice(3).map(function (p) { return p.t; }).join('|')].join(' / '),
+              '0 / true / true / img sp5 fs20 img / true / Jamal Uddin|Director|Date: 1 December 2026');
           } catch (e) { eq('B23b crash', String(e && e.message || e).slice(0, 200), 'no crash'); } })();
-        (function () { try {
-            var seen = [], kf = OSG_FETCH_; OSG_FETCH_ = function (u, o) { seen.push((o.method || 'get') + ' ' + u.replace(/^.*documents\//, '') + (o.payload ? ' ' + o.payload : '')); return u.indexOf(':batchUpdate') > 0 ? { code: 200, text: '{}' } : { code: 200, text: JSON.stringify({ body: { content: [{ startIndex: 1 }, { startIndex: 40, table: { rows: 3 } }, { startIndex: 90 }, { startIndex: 120, table: { rows: 1 } }, { startIndex: 400 }] } }) }; };
-            var ok = oSgNoSplit_('DOC-ID-1234567'); var bad = oSgNoSplit_('../x'); OSG_FETCH_ = function () { return { code: 403, text: '' }; }; var no = oSgNoSplit_('DOC-ID-1234567'); OSG_FETCH_ = function () { throw new Error('net'); }; var th = oSgNoSplit_('DOC-ID-1234567'); OSG_FETCH_ = kf;
-            eq('B23-8 the e-stamp table (the last table of the Doc) gets preventOverflow through the Docs API; bad id / refused / error = false, never a throw',
-              [ok, seen.length, /"index":120/.test(seen[1]) && /"preventOverflow":true/.test(seen[1]), bad, no, th].join('|'), 'true|2|true|false|false|false');
-          } catch (e) { eq('B23-8 crash', String(e && e.message || e).slice(0, 200), 'no crash'); } })();

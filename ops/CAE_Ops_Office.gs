@@ -3774,7 +3774,6 @@ function oSgApply_(db, what, s) {
     s.blocks.push({ t: 'osign', head: OSG_HEAD_, headIn: true, s: es.s, role: '', date: es.d, stamp: es.seal });
     s.blocks.push({ t: 'p', text: 'E-stamped copy — signed electronically by ' + es.s.name + (es.s.title ? ', ' + es.s.title : '') + ', on ' + es.d + '.', size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
     if (typeof s.file === 'string') s.file = s.file + ' (e-stamp ' + es.tag + ')';
-    s.after = oSgNoSplit_; // B23b: the block never splits across a page (heading left behind)
     return s;
   }
   s.blocks.push({ t: 'p', text: OSG_LINE_, size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
@@ -3788,20 +3787,6 @@ function oSgWrap_(what, f) {
 }
 if (typeof PDF_SPECS === 'object' && PDF_SPECS) Object.keys(PDF_SPECS).forEach(function (k) { PDF_SPECS[k] = oSgWrap_(k, PDF_SPECS[k]); });
 // One image into a paragraph, scaled to fit w x h points (ratio kept). Any error: no image (the PDF is still made).
-// B23b (live 1 Dec 21:30: the heading stayed on page 1, the rest went to page 2): the last table of the Doc (= the e-stamp block)
-// gets "row may not overflow across pages" through the Docs API (DocumentApp has no such setting). false = not done (the PDF is still made).
-var OSG_FETCH_ = null; // tests: function (url, opts) -> { code, text }
-function oSgNoSplit_(docId) {
-  try {
-    if (typeof docId !== 'string' || !/^[\w-]{10,80}$/.test(docId)) return false;
-    var f = OSG_FETCH_ || function (u, o) { var r = UrlFetchApp.fetch(u, o); return { code: r.getResponseCode(), text: r.getContentText() }; };
-    var h = { Authorization: 'Bearer ' + (OSG_FETCH_ ? 'test' : ScriptApp.getOAuthToken()) }, base = 'https://docs.googleapis.com/v1/documents/' + docId;
-    var g = f(base + '?fields=body.content(startIndex,table.rows)', { headers: h, muteHttpExceptions: true }); if (g.code !== 200) return false;
-    var t = null; ((JSON.parse(g.text).body || {}).content || []).forEach(function (e) { if (e && e.table) t = e; }); if (!t || !(t.startIndex >= 0)) return false;
-    var rq = { requests: [{ updateTableRowStyle: { tableStartLocation: { index: t.startIndex }, rowIndices: [0], tableRowStyle: { preventOverflow: true }, fields: 'preventOverflow' } }] };
-    return f(base + ':batchUpdate', { method: 'post', contentType: 'application/json', payload: JSON.stringify(rq), headers: h, muteHttpExceptions: true }).code === 200;
-  } catch (e) { return false; }
-}
 function oSgImgInto_(p, fileId, w, h) {
   if (!fileId || OSG_NOIMG_) return false;
   OSG_IMGUSED_ = true;
@@ -3838,8 +3823,27 @@ function oSgTileAt_(cell, fileId, w, h) { // B21 (user 30 Nov): a quote line's i
     return true;
   } catch (e) { try { if (t) t.removeFromParent(); } catch (x) { /* left as it is */ } return false; }
 }
+// B23b (user 1 Dec 21:45 "the whole sign block should stay in the same page, not split"): a table row may run across a page
+// (live: the heading stayed at the foot of page 1) and DocumentApp can't stop it (Docs API off in this project). So the e-stamp
+// block is plain paragraphs in a Heading 6 style: Google Docs headings "keep with next", so every line pulls the next one and
+// the whole block moves to the next page together; the last line (the e-stamp note, normal text) closes the chain.
+// Row: signature, 5 spaces of 20 pt Arial (= 1 cm), seal / stamp, both on the line; then name, designation, date.
+function oSgBlockKeep_(body, b, s) {
+  var H = DocumentApp.ParagraphHeading.HEADING6, P = function (t) { var p = body.appendParagraph(t); p.setHeading(H); return p; };
+  var hd = b.head || OSG_HEAD_; styleP_(P(hd), hd, { size: 9, bold: true, color: 'teal', before: 6, after: 2 });
+  var p0 = P(''), sw = oSgImgInto_(p0, s && s.sig, 150, 46), tw = 0;
+  styleP_(p0, '', { before: sw ? 4 : 40, after: 0, line: 1 });
+  if (b.stamp && !OSG_NOIMG_) { var tx = p0.appendText(new Array((sw ? 5 : 32) + 1).join(' ')); tx.setFontFamily('Arial'); tx.setFontSize(20); tw = oSgImgInto_(p0, b.stamp, 76, 76); }
+  var lw = Math.max(150, (sw || 150) + (tw ? 28 + tw : 0)), ln = new Array(Math.round(lw / 5) + 1).join('_');
+  styleP_(P(ln), ln, { size: 9, color: 'grey', after: 1 });
+  var nm = s && s.name ? s.name : 'Name: ______________________'; styleP_(P(nm), nm, { size: 9.5, bold: !!(s && s.name), after: 0 });
+  var t = s ? [s.title, b.role].filter(function (x) { return !!x; }).join(' · ') : '', tl = t || (s && s.name ? '' : 'Designation: ________________');
+  if (tl) styleP_(P(tl), tl, { size: 8.5, color: 'grey', after: 0 });
+  if (b.date) styleP_(P('Date: ' + b.date), 'Date: ' + b.date, { size: 8.5, color: 'grey', after: 0 });
+}
 if (typeof BLOCKS_ === 'object' && BLOCKS_) BLOCKS_.osign = function (body, b) { // B23b (user 1 Dec 21:11): signature and stamp side by side on one row, ~1 cm apart, both above the line; name / designation / date under the line
   var s = b.s || null;
+  if (b.headIn) return oSgBlockKeep_(body, b, s); // B23 e-stamp: no table, kept on one page
   if (!b.headIn) para_(body, b.head || OSG_HEAD_, { size: 9, bold: true, color: 'teal', before: 6, after: 0 });
   var tb = body.appendTable([['']]); tb.setBorderWidth(0); tb.setColumnWidth(0, 270); // one cell: the block stays together
   var c0 = tb.getCell(0, 0); c0.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(0).setPaddingRight(4); c0.setVerticalAlignment(DocumentApp.VerticalAlignment.BOTTOM);
