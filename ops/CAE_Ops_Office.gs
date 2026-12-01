@@ -3823,23 +3823,30 @@ function oSgTileAt_(cell, fileId, w, h) { // B21 (user 30 Nov): a quote line's i
     return true;
   } catch (e) { try { if (t) t.removeFromParent(); } catch (x) { /* left as it is */ } return false; }
 }
-// B23b (user 1 Dec 21:45 "the whole sign block should stay in the same page, not split"): a table row may run across a page
-// (live: the heading stayed at the foot of page 1) and DocumentApp can't stop it (Docs API off in this project). So the e-stamp
-// block is plain paragraphs in a Heading 6 style: Google Docs headings "keep with next", so every line pulls the next one and
-// the whole block moves to the next page together; the last line (the e-stamp note, normal text) closes the chain.
-// Row: signature, 5 spaces of 20 pt Arial (= 1 cm), seal / stamp, both on the line; then name, designation, date.
+// B23b (user 1 Dec 21:45 "the whole sign block should stay in the same page, not split"): a table row runs across a page
+// at a line break (live: the heading stayed at the foot of page 1); DocumentApp has no "keep together" and the Docs API is
+// off in this project. A row whose other cell holds ONE picture as tall as the block has no line break to split at, so Docs
+// moves the whole row to the next page (seen live on the B23 two-column block). Cell 2 = a 1 pt wide transparent PNG.
+// Cell 1: heading, signature + 5 spaces of 20 pt Arial (= 1 cm) + seal / stamp on the line, then name, designation, date.
+var OSG_GAP_PNG_ = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4//8/AwAI/AL+eMSysAAAAABJRU5ErkJggg==';
 function oSgBlockKeep_(body, b, s) {
-  var H = DocumentApp.ParagraphHeading.HEADING6, P = function (t) { var p = body.appendParagraph(t); p.setHeading(H); return p; };
-  var hd = b.head || OSG_HEAD_; styleP_(P(hd), hd, { size: 9, bold: true, color: 'teal', before: 6, after: 2 });
-  var p0 = P(''), sw = oSgImgInto_(p0, s && s.sig, 150, 46), tw = 0;
-  styleP_(p0, '', { before: sw ? 4 : 40, after: 0, line: 1 });
-  if (b.stamp && !OSG_NOIMG_) { var tx = p0.appendText(new Array((sw ? 5 : 32) + 1).join(' ')); tx.setFontFamily('Arial'); tx.setFontSize(20); tw = oSgImgInto_(p0, b.stamp, 76, 76); }
+  var tb = body.appendTable([['', '']]); tb.setBorderWidth(0); tb.setColumnWidth(0, 270); tb.setColumnWidth(1, 6);
+  var c0 = tb.getCell(0, 0), c1 = tb.getCell(0, 1);
+  [c0, c1].forEach(function (c) { c.setPaddingTop(0).setPaddingBottom(0).setPaddingLeft(0).setPaddingRight(0); c.setVerticalAlignment(DocumentApp.VerticalAlignment.TOP); });
+  var hd = b.head || OSG_HEAD_, p0 = c0.getChild(0).asParagraph(); p0.appendText(hd); styleP_(p0, hd, { size: 9, bold: true, color: 'teal', before: 6, after: 2 });
+  var p1 = c0.appendParagraph(''), sw = oSgImgInto_(p1, s && s.sig, 150, 46), tw = 0, th = 0;
+  styleP_(p1, '', { before: sw ? 4 : 40, after: 0, line: 1 });
+  if (b.stamp && !OSG_NOIMG_) { var tx = p1.appendText(new Array((sw ? 5 : 32) + 1).join(' ')); tx.setFontFamily('Arial'); tx.setFontSize(20); tw = oSgImgInto_(p1, b.stamp, 76, 76); th = tw ? 76 : 0; }
   var lw = Math.max(150, (sw || 150) + (tw ? 28 + tw : 0)), ln = new Array(Math.round(lw / 5) + 1).join('_');
-  styleP_(P(ln), ln, { size: 9, color: 'grey', after: 1 });
-  var nm = s && s.name ? s.name : 'Name: ______________________'; styleP_(P(nm), nm, { size: 9.5, bold: !!(s && s.name), after: 0 });
+  styleP_(c0.appendParagraph(ln), ln, { size: 9, color: 'grey', after: 1 });
+  var nm = s && s.name ? s.name : 'Name: ______________________'; styleP_(c0.appendParagraph(nm), nm, { size: 9.5, bold: !!(s && s.name), after: 0 });
   var t = s ? [s.title, b.role].filter(function (x) { return !!x; }).join(' · ') : '', tl = t || (s && s.name ? '' : 'Designation: ________________');
-  if (tl) styleP_(P(tl), tl, { size: 8.5, color: 'grey', after: 0 });
-  if (b.date) styleP_(P('Date: ' + b.date), 'Date: ' + b.date, { size: 8.5, color: 'grey', after: 0 });
+  if (tl) styleP_(c0.appendParagraph(tl), tl, { size: 8.5, color: 'grey', after: 0 });
+  if (b.date) styleP_(c0.appendParagraph('Date: ' + b.date), 'Date: ' + b.date, { size: 8.5, color: 'grey', after: 0 });
+  var hgt = 19 + Math.max(sw ? 50 : 52, th + 4) + 12 + 13 + (tl ? 12 : 0) + (b.date ? 12 : 0); // block height in pt (heading, picture line, line, name, designation, date)
+  var q = c1.getChild(0).asParagraph(); styleP_(q, '', { before: 0, after: 0, line: 1 });
+  if (!OSG_NOIMG_) { try { var im = q.appendInlineImage(Utilities.newBlob(Utilities.base64Decode(OSG_GAP_PNG_), 'image/png', 'gap.png')); im.setWidth(1).setHeight(hgt); OSG_IMGUSED_ = true; } catch (e) { /* no spacer: the block may split at a page foot */ } }
+  return hgt;
 }
 if (typeof BLOCKS_ === 'object' && BLOCKS_) BLOCKS_.osign = function (body, b) { // B23b (user 1 Dec 21:11): signature and stamp side by side on one row, ~1 cm apart, both above the line; name / designation / date under the line
   var s = b.s || null;
