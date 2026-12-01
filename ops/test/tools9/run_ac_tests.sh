@@ -14,4 +14,8 @@ t="          var k9 = OW4D_TABS_; OW4D_TABS_ = ['Items', 'Customers']; var a9 = 
 
 open(p,'w',encoding='utf-8').write(s.replace(k,t+k))
 PY2
+python3 - "$T/CAE_Ops_Office.gs" tools9/b23_block.js <<'PY3'
+import sys; p=sys.argv[1]; s=open(p,encoding='utf-8').read(); k="      } finally { OSG_DRV_ = keepDrv; OSG_PICK_ = keepPick; }"
+assert s.count(k)==1; b=open(sys.argv[2],encoding='utf-8').read(); open(p,'w',encoding='utf-8').write(s.replace(k, b+k))
+PY3
 node h/h/run.js "$T" "${2:-selfTestSummary_()}" | tail -${3:-2} | head -${4:-1}; rm -rf "$T"

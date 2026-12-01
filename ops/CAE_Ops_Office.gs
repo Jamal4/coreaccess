@@ -967,9 +967,24 @@ function oPdfDir_(base, path, make) {
   }
   return f;
 }
+// B23b (user 1 Dec 21:11 "all pdfs in a subfolder by year"): the reports too -> PDF > <report> > <year> (the month's year for
+// expenses / VAT books, else this year). Challans stay in their job folder (17 Nov decision).
+var OPDF_RPT_ = { Track: 'Track record', Recv: 'Receivables', Exp: 'Expenses', Vat: 'VAT books', Fa: 'Fixed assets' };
+function oPdfRptPath_(what, now) {
+  if (typeof what !== 'string' || !oHas_(OPDF_RPT_, what)) return null;
+  var m = what === 'Exp' ? OB17_OPT_ : what === 'Vat' ? OB18_OPT_ : null, mo = m && typeof m.month === 'string' ? m.month : '';
+  var y = /^20\d\d-\d\d$/.test(mo) ? mo.slice(0, 4) : oDayOf_(now == null ? Date.now() : now).slice(0, 4);
+  return [{ n: 'PDF' }, { n: OPDF_RPT_[what] }, { n: y }];
+}
 // makePdf, new folders. make0 = the original makePdf, base() = the Core Access Ops folder.
 function oPdfMake_(db, what, no, o, make0, base, self) {
   var args = [db, what, no, o];
+  if (!(o && o.folder) && oPdfRptPath_(what)) { // B23b: reports by year
+    var rd = null; try { rd = oPdfDir_(base(), oPdfRptPath_(what), true); } catch (e) { rd = null; }
+    if (!rd) return make0.apply(self, args);
+    var o3 = {}; if (o && typeof o === 'object') Object.keys(o).forEach(function (q) { o3[q] = o[q]; }); o3.folder = rd;
+    return make0.call(self, db, what, no, o3);
+  }
   if ((o && o.folder) || typeof what !== 'string' || !oHas_(OPDF_, what)) return make0.apply(self, args);
   var dir = null;
   try { var p = oPdfPath_(db, what, no); dir = p ? oPdfDir_(base(), p, true) : null; } catch (e) { try { Logger.log('PDF folder: ' + e.message); } catch (x) { /* no logger */ } dir = null; }
@@ -3640,6 +3655,7 @@ function oSgPut_(token, pre, kind, staffId, b64) {
   var env = oEnv_();
   oSgSlow_(env, pre.email); // every try counts, refused ones too
   if (kind === 'stamp' ? !oIsDir_(oAcc_(pre)) : (typeof staffId !== 'string' || !staffId)) oFail_(kind === 'stamp' ? 'NOACCESS' : 'NOSTAFF');
+  if (kind === 'seal' && !oIsDir_(oAcc_(pre))) oFail_('NOACCESS'); // B23: a director's seal / chop = Directors only
   if (kind === 'sig' && !oIsDir_(oAcc_(pre)) && String(pre.staff || '') !== staffId.trim()) oFail_('NOACCESS'); // before any work
   var bytes = oB64Dec_(b64);
   if (!bytes) oFail_(typeof b64 === 'string' && b64.length > Math.ceil(OSG_MAX_ / 3) * 4 + 4 ? 'BADIMG|size' : 'BADIMG|type');
@@ -3653,13 +3669,14 @@ function oSgPut_(token, pre, kind, staffId, b64) {
       if (!row) oFail_(oIsDir_(oAcc_(L)) ? 'NOSTAFF' : 'NOACCESS');
       staffId = oUncell_(row.StaffID).trim();
       if (!oSgMay_(L, staffId)) oFail_('NOACCESS');
-      key = 'OSG:' + staffId; name = 'Signature_' + staffId.replace(/[^\w-]/g, '') + '_' + now;
+      if (kind === 'seal' && !oIsDir_(oAcc_(L))) oFail_('NOACCESS');
+      key = (kind === 'seal' ? 'OSG_SEAL:' : 'OSG:') + staffId; name = (kind === 'seal' ? 'Seal_' : 'Signature_') + staffId.replace(/[^\w-]/g, '') + '_' + now;
     }
     var d = oSgDrv_(), old = oSgRec_(env, key), id = d.add(name + (im.mime === 'image/png' ? '.png' : '.jpg'), im.mime, bytes);
     env.put(key, { f: id, by: L.email, at: now, n: bytes.length, m: im.mime, w: im.w, h: im.h, sys: 1 });
     if (old && old.sys === 1 && old.f !== id) d.bin(old.f); // seed files (user's own masters) stay in the folder
-    try { log_(db, kind === 'stamp' ? 'Company stamp' : 'Signature', kind === 'stamp' ? '' : staffId, 'saved by ' + L.email + ' (' + bytes.length + ' bytes)'); } catch (e) { /* log only */ }
-    return kind === 'stamp' ? oSgStampView_(env, false) : oSgView_(env, staffId, row, false);
+    try { log_(db, kind === 'stamp' ? 'Company stamp' : kind === 'seal' ? 'Director seal' : 'Signature', kind === 'stamp' ? '' : staffId, 'saved by ' + L.email + ' (' + bytes.length + ' bytes)'); } catch (e) { /* log only */ }
+    return kind === 'stamp' ? oSgStampView_(env, false) : kind === 'seal' ? oB23SealView_(env, staffId, row, false) : oSgView_(env, staffId, row, false);
   });
 }
 function officeSigSave(token, staffId, b64) { var L = officeGate_(token, null); return oSgPut_(token, L, 'sig', staffId, b64); }
@@ -3752,6 +3769,13 @@ function oSgApply_(db, what, s) {
     s.blocks.splice.apply(s.blocks, [i, 1].concat(rest.length ? [{ t: 'sig', cols: rest }] : []));
   }
   if (OSG_SIGN_) s.blocks.splice(i >= 0 ? i : s.blocks.length, 0, sg); // off: kept for a later change of mind
+  var es = OB23_ON_; // B23: an e-stamped copy (asked for in the office app) — one block at the very end, clear of the other side's boxes
+  if (es && es.what === what) {
+    s.blocks.push({ t: 'osign', head: OSG_HEAD_, headIn: true, s: es.s, role: '', date: es.d, stamp: es.seal });
+    s.blocks.push({ t: 'p', text: 'E-stamped copy — signed electronically by ' + es.s.name + (es.s.title ? ', ' + es.s.title : '') + ', on ' + es.d + '.', size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
+    if (typeof s.file === 'string') s.file = s.file + ' (e-stamp ' + es.tag + ')';
+    return s;
+  }
   s.blocks.push({ t: 'p', text: OSG_LINE_, size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
   return s;
 }
@@ -3769,8 +3793,8 @@ function oSgImgInto_(p, fileId, w, h) {
   try {
     var bl = oSgDrv_().blob(fileId); if (!bl) return false;
     var im = p.appendInlineImage(bl), iw = im.getWidth(), ih = im.getHeight(), k = Math.min(w / iw, h / ih, 1);
-    im.setWidth(Math.max(1, Math.round(iw * k))).setHeight(Math.max(1, Math.round(ih * k)));
-    return true;
+    var fw = Math.max(1, Math.round(iw * k)); im.setWidth(fw).setHeight(Math.max(1, Math.round(ih * k)));
+    return fw; // width in pt (truthy)
   } catch (e) { return false; }
 }
 function oSgImgAt_(p, fileId, w, h) { // B2: a small photo put at the start of paragraph p (a quote line's cell), the text after it
@@ -3799,20 +3823,49 @@ function oSgTileAt_(cell, fileId, w, h) { // B21 (user 30 Nov): a quote line's i
     return true;
   } catch (e) { try { if (t) t.removeFromParent(); } catch (x) { /* left as it is */ } return false; }
 }
-if (typeof BLOCKS_ === 'object' && BLOCKS_) BLOCKS_.osign = function (body, b) {
-  var s = b.s || null;
-  para_(body, b.head || OSG_HEAD_, { size: 9, bold: true, color: 'teal', before: 6, after: 0 });
-  var tb = body.appendTable([['', '']]); tb.setBorderWidth(0); tb.setColumnWidth(0, 160); tb.setColumnWidth(1, 80); // the stamp sits right beside the signature (left half, clear of the other side's box)
+// B23b (user 1 Dec 21:45 "the whole sign block should stay in the same page, not split"): a table row runs across a page
+// at a line break (live: the heading stayed at the foot of page 1); DocumentApp has no "keep together" and the Docs API is
+// off in this project. A row whose other cell holds ONE picture as tall as the block has no line break to split at, so Docs
+// moves the whole row to the next page (seen live on the B23 two-column block). Cell 2 = a 1 pt wide transparent PNG.
+// Cell 1: heading, signature + 5 spaces of 20 pt Arial (= 1 cm) + seal / stamp on the line, then name, designation, date.
+var OSG_GAP_PNG_ = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP4//8/AwAI/AL+eMSysAAAAABJRU5ErkJggg==';
+function oSgBlockKeep_(body, b, s) {
+  var tb = body.appendTable([['', '']]); tb.setBorderWidth(0); tb.setColumnWidth(0, 270); tb.setColumnWidth(1, 6);
   var c0 = tb.getCell(0, 0), c1 = tb.getCell(0, 1);
-  [c0, c1].forEach(function (c) { c.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(0).setPaddingRight(4); c.setVerticalAlignment(DocumentApp.VerticalAlignment.BOTTOM); });
-  var p0 = c0.getChild(0).asParagraph(), has = oSgImgInto_(p0, s && s.sig, 150, 46);
-  styleP_(p0, '', { before: has ? 4 : 40, after: 0, line: 1 });
-  styleP_(c0.appendParagraph('______________________________'), '______________________________', { size: 9, color: 'grey', after: 1 });
+  [c0, c1].forEach(function (c) { c.setPaddingTop(0).setPaddingBottom(0).setPaddingLeft(0).setPaddingRight(0); c.setVerticalAlignment(DocumentApp.VerticalAlignment.TOP); });
+  var hd = b.head || OSG_HEAD_, p0 = c0.getChild(0).asParagraph(); p0.appendText(hd); styleP_(p0, hd, { size: 9, bold: true, color: 'teal', before: 6, after: 2 });
+  var p1 = c0.appendParagraph(''), sw = oSgImgInto_(p1, s && s.sig, 150, 46), tw = 0, th = 0;
+  styleP_(p1, '', { before: sw ? 4 : 40, after: 0, line: 1 });
+  if (b.stamp && !OSG_NOIMG_) { var tx = p1.appendText(new Array((sw ? 5 : 32) + 1).join(' ')); tx.setFontFamily('Arial'); tx.setFontSize(20); tw = oSgImgInto_(p1, b.stamp, 76, 76); th = tw ? 76 : 0; }
+  var lw = Math.max(150, (sw || 150) + (tw ? 28 + tw : 0)), ln = new Array(Math.round(lw / 5) + 1).join('_');
+  styleP_(c0.appendParagraph(ln), ln, { size: 9, color: 'grey', after: 1 });
+  var nm = s && s.name ? s.name : 'Name: ______________________'; styleP_(c0.appendParagraph(nm), nm, { size: 9.5, bold: !!(s && s.name), after: 0 });
+  var t = s ? [s.title, b.role].filter(function (x) { return !!x; }).join(' · ') : '', tl = t || (s && s.name ? '' : 'Designation: ________________');
+  if (tl) styleP_(c0.appendParagraph(tl), tl, { size: 8.5, color: 'grey', after: 0 });
+  if (b.date) styleP_(c0.appendParagraph('Date: ' + b.date), 'Date: ' + b.date, { size: 8.5, color: 'grey', after: 0 });
+  var hgt = 19 + Math.max(sw ? 50 : 52, th + 4) + 12 + 13 + (tl ? 12 : 0) + (b.date ? 12 : 0); // block height in pt (heading, picture line, line, name, designation, date)
+  var q = c1.getChild(0).asParagraph(); styleP_(q, '', { before: 0, after: 0, line: 1 });
+  if (!OSG_NOIMG_) { try { var im = q.appendInlineImage(Utilities.newBlob(Utilities.base64Decode(OSG_GAP_PNG_), 'image/png', 'gap.png')); im.setWidth(1).setHeight(hgt); OSG_IMGUSED_ = true; } catch (e) { /* no spacer: the block may split at a page foot */ } }
+  return hgt;
+}
+if (typeof BLOCKS_ === 'object' && BLOCKS_) BLOCKS_.osign = function (body, b) { // B23b (user 1 Dec 21:11): signature and stamp side by side on one row, ~1 cm apart, both above the line; name / designation / date under the line
+  var s = b.s || null;
+  if (b.headIn) return oSgBlockKeep_(body, b, s); // B23 e-stamp: no table, kept on one page
+  if (!b.headIn) para_(body, b.head || OSG_HEAD_, { size: 9, bold: true, color: 'teal', before: 6, after: 0 });
+  var tb = body.appendTable([['']]); tb.setBorderWidth(0); tb.setColumnWidth(0, 270); // one cell: the block stays together
+  var c0 = tb.getCell(0, 0); c0.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(0).setPaddingRight(4); c0.setVerticalAlignment(DocumentApp.VerticalAlignment.BOTTOM);
+  var p0 = c0.getChild(0).asParagraph(), sw = oSgImgInto_(p0, s && s.sig, 150, 46);
+  var sp = function (n) { var tx = p0.appendText(new Array(n + 1).join(' ')); tx.setFontFamily('Arial'); tx.setFontSize(20); }; // a space of 20 pt Arial = 5.56 pt
+  if (b.headIn) { var hd = b.head || OSG_HEAD_; styleP_(c0.insertParagraph(0, hd), hd, { size: 9, bold: true, color: 'teal', before: 6, after: 2 }); } // B23: the heading travels with the block (never left alone at a page foot)
+  styleP_(p0, '', { before: sw ? 4 : 40, after: 0, line: 1 });
+  var tw = 0;
+  if (b.stamp && !OSG_NOIMG_) { sp(sw ? 5 : 32); tw = oSgImgInto_(p0, b.stamp, 76, 76); } // 5 spaces = 1 cm after the signature; no signature: 32 spaces = 178 pt of signing space first
+  var lw = Math.max(150, (sw || 150) + (tw ? 28 + tw : 0)), ln = new Array(Math.round(lw / 5) + 1).join('_'); // the line runs under signature + stamp (underscore = 5 pt at 9 pt Arial)
+  styleP_(c0.appendParagraph(ln), ln, { size: 9, color: 'grey', after: 1 });
   styleP_(c0.appendParagraph(s && s.name ? s.name : 'Name: ______________________'), s && s.name ? s.name : 'Name: ______________________', { size: 9.5, bold: !!(s && s.name), after: 0 });
   var t = s ? [s.title, b.role].filter(function (x) { return !!x; }).join(' · ') : '', tl = t || (s && s.name ? '' : 'Designation: ________________');
   if (tl) styleP_(c0.appendParagraph(tl), tl, { size: 8.5, color: 'grey', after: 0 });
-  var p1 = c1.getChild(0).asParagraph();
-  if (!oSgImgInto_(p1, b.stamp, 76, 76)) styleP_(p1, '', { after: 0 });
+  if (b.date) styleP_(c0.appendParagraph('Date: ' + b.date), 'Date: ' + b.date, { size: 8.5, color: 'grey', after: 0 }); // B23
 };
 // makePdf: o.signer (StaffID) = the name picked by whoever makes the PDF (optional documents, or commercial ones without
 // PreparedBy). Panel "Make a PDF" passes it; the Docs list gets the signer names (_signers).
@@ -7542,7 +7595,7 @@ function selfTestOffice() {
         // renderer with a fake document
         var calls = [], P2 = function () { var p = { t: '', imgs: [], setSpacingBefore: function () { return p; }, setSpacingAfter: function () { return p; }, setLineSpacing: function () { return p; }, setAlignment: function () { return p; },
           setIndentStart: function () { return p; }, setIndentFirstLine: function () { return p; }, editAsText: function () { var t = {}; ['setFontFamily', 'setFontSize', 'setForegroundColor', 'setBold', 'setItalic'].forEach(function (m) { t[m] = function () { return t; }; }); return t; },
-          appendInlineImage: function (bl) { var im = { w: bl.w, h: bl.h, getWidth: function () { return im.w; }, getHeight: function () { return im.h; }, setWidth: function (x) { im.w = x; return im; }, setHeight: function (x) { im.h = x; return im; } }; p.imgs.push(im); calls.push(im); return im; } }; return p; };
+          appendText: function (x) { var tx = { setFontFamily: function () { return tx; }, setFontSize: function () { return tx; } }; p.t += x; return tx; }, appendInlineImage: function (bl) { var im = { w: bl.w, h: bl.h, getWidth: function () { return im.w; }, getHeight: function () { return im.h; }, setWidth: function (x) { im.w = x; return im; }, setHeight: function (x) { im.h = x; return im; } }; p.imgs.push(im); calls.push(im); return im; } }; return p; };
         var paras = [], body = { appendParagraph: function (t) { var p = P2(); p.t = t; paras.push(p); return p; }, appendTable: function () {
           var mk = function () { var kids = [P2()], c = { getChild: function (i) { return { asParagraph: function () { return kids[i]; } }; }, appendParagraph: function (t) { var p = P2(); p.t = t; kids.push(p); paras.push(p); return p; } };
             ['setPaddingTop', 'setPaddingBottom', 'setPaddingLeft', 'setPaddingRight', 'setVerticalAlignment'].forEach(function (m) { c[m] = function () { return c; }; }); return c; };
@@ -7845,6 +7898,77 @@ function oB22Last_(db, skip) {
   Object.keys(o).forEach(function (k) { delete o[k].d; });
   return o;
 }
+
+// ===================== Batch 23 — e-stamp / e-sign block (user 30 Nov) =====================
+// Documents stay "computer-generated, no signature required". A Director may make an extra **e-stamped copy** of a document:
+// one block at the very end = the chosen director's signature (My signature), his own seal / chop (HR › Users & access; none =
+// the company stamp), name, designation (Staff record), date. Saved in Drive next to the normal PDF as "<file> (e-stamp <name>)",
+// never linked on the record (the normal PDF stays the record's PDF); each one is logged ("E-stamp").
+var OB23_ON_ = null; // {what, s: {id, name, title, sig}, seal, d, tag} while an e-stamped copy is made
+var OB23_DOCS_ = { Quote: ['Quotes', 'QuoteNo'], PI: ['Proformas', 'PINo'], Invoice: ['Invoices', 'InvNo'], Receipt: ['Payments', 'PayID'],
+  Note: ['Notes', 'NoteNo'], PO: ['POs', 'PONo'], RFQ: ['RFQs', 'RFQNo'], Challan: ['Challans', 'ChallanNo'] };
+function oB23IsDirRow_(s) { return !!s && oSgActive_(s) && /director|chairman/i.test(oUncell_(s.Role)); }
+function oB23SealView_(env, staffId, row, withImg) {
+  var r = oSgRec_(env, 'OSG_SEAL:' + staffId), d = oSgDrv_(), i = r ? d.info(r.f) : null, o = { staff: staffId, name: row ? oUncell_(row.Name) : '', on: !!i, bytes: i ? i.size : 0, at: r && i ? +r.at || 0 : 0, img: '' };
+  if (withImg && i && /^image\/(png|jpeg)$/.test(i.mime)) { var b = d.b64(r.f); if (b) o.img = 'data:' + i.mime + ';base64,' + b; }
+  return o;
+}
+function oB23Dir_(L) { if (!oIsDir_(oAcc_(L))) oFail_('NOACCESS'); }
+function officeSealGet(token, staffId) {
+  var L = officeGate_(token, null), env = oEnv_(); oB23Dir_(L); oSgSlow_(env, L.email, true);
+  var row = oSgStaff_(env.db(), staffId); if (!oB23IsDirRow_(row)) oFail_('NOSTAFF');
+  return oB23SealView_(env, oUncell_(row.StaffID).trim(), row, true);
+}
+function officeSealSave(token, staffId, b64) {
+  var L = officeGate_(token, null); oB23Dir_(L);
+  var row = oSgStaff_(oEnv_().db(), staffId); if (!oB23IsDirRow_(row)) oFail_('NOSTAFF');
+  return oSgPut_(token, L, 'seal', oUncell_(row.StaffID).trim(), b64);
+}
+function officeSealRemove(token, staffId) {
+  var L = officeGate_(token, null), env = oEnv_(); oB23Dir_(L); oSgSlow_(env, L.email);
+  return env.lock(function () {
+    var L2 = officeSession_(token); oB23Dir_(L2);
+    var db = env.db(), row = oSgStaff_(db, staffId); if (!oB23IsDirRow_(row)) oFail_('NOSTAFF');
+    var id = oUncell_(row.StaffID).trim(), old = oSgRec_(env, 'OSG_SEAL:' + id);
+    env.put('OSG_SEAL:' + id, { off: 1, by: L2.email, at: env.now() });
+    if (old && old.sys === 1) oSgDrv_().bin(old.f);
+    try { log_(db, 'Director seal', id, 'removed by ' + L2.email); } catch (e) { /* log only */ }
+    return oB23SealView_(env, id, row, false);
+  });
+}
+// The directors who may e-stamp (active Staff whose designation says Director / Chairman), with what is on file.
+function officeEStampList(token) {
+  var L = officeGate_(token, null), env = oEnv_(); oB23Dir_(L);
+  var db = env.db(); if (!db) oFail_('BUSY');
+  var st = oSgRec_(env, 'OSG_STAMP');
+  return { stamp: !!(st && oSgDrv_().info(st.f)), dirs: db.rows('Staff').filter(oB23IsDirRow_).map(function (s) {
+    var id = oUncell_(s.StaffID).trim(), sg = oSgRec_(env, 'OSG:' + id), se = oSgRec_(env, 'OSG_SEAL:' + id), d = oSgDrv_();
+    return { id: id, name: oUncell_(s.Name).trim(), title: oUncell_(s.Role).trim(), sig: !!(sg && d.info(sg.f)), seal: !!(se && d.info(se.f)), me: String(L.staff || '') === id };
+  }) };
+}
+// officeEStampPdf(token, what, no, staffId) -> {url, file, by}. Directors only; refused: cancelled record (ESTATE|Cancelled),
+// draft challan (ESTATE|Draft), not a director (NOSTAFF), no signature on file (NOSIG).
+function officeEStampPdf(token, what, no, staffId) {
+  var L = officeGate_(token, null), env = oEnv_(); oB23Dir_(L);
+  if (typeof what !== 'string' || !oHas_(OB23_DOCS_, what)) oFail_('BADINPUT|what');
+  if (typeof no !== 'string' || !no || no.length > 40) oFail_('NOTFOUND');
+  var db = env.db(); if (!db) oFail_('BUSY');
+  var M = OB23_DOCS_[what], row = db.hasTab(M[0]) ? find(db.rows(M[0]), M[1], no) : null; if (!row) oFail_('NOTFOUND');
+  if (String(row.Status) === 'Cancelled' || String(row.ChequeStatus || '') === 'Cancelled') oFail_('ESTATE|Cancelled');
+  if (what === 'Challan' && String(row.Status) === 'Draft') oFail_('ESTATE|Draft');
+  var srow = oSgStaff_(db, staffId); if (!oB23IsDirRow_(srow)) oFail_('NOSTAFF');
+  var id = oUncell_(srow.StaffID).trim(), sg = oSgRec_(env, 'OSG:' + id), dv = oSgDrv_(); if (!sg || !dv.info(sg.f)) oFail_('NOSIG');
+  oSgSlow_(env, L.email);
+  var se = oSgRec_(env, 'OSG_SEAL:' + id), st = oSgRec_(env, 'OSG_STAMP'), seal = se && dv.info(se.f) ? se.f : (st && dv.info(st.f) ? st.f : '');
+  var nm = oUncell_(srow.Name).trim(), d = longDate(new Date(env.now()));
+  var on = { what: what, s: { id: id, name: nm, title: oUncell_(srow.Role).trim(), sig: sg.f }, seal: seal, d: d, tag: nm.replace(/[^\w .-]/g, '').slice(0, 40) };
+  var k0 = OB23_ON_, prev = OQ_ACT_, stb = QF5_STUB_ || {}, r; OB23_ON_ = on; OQ_ACT_ = 'office:' + L.email;
+  try { r = (stb.make || makePdf)(db, what, String(row[M[1]]), { noLink: true, noLog: true }); } finally { OB23_ON_ = k0; OQ_ACT_ = prev; }
+  var url = String(r && r.url || ''); if (!/^https:\/\/(docs|drive)\.google\.com\//.test(url)) oFail_('BUSY');
+  try { log_(db, 'E-stamp', String(row[M[1]]), what + ' e-stamped copy · ' + nm + ' (' + on.s.title + ')' + (se && seal === se.f ? ' · own seal' : seal ? ' · company stamp' : ' · no seal') + ' · made by ' + L.email + ' · ' + String(r.file || '')); } catch (e) { /* log only */ }
+  return { url: url, file: String(r.file || ''), by: nm };
+}
+OFFICE_WEB_API_.push('officeSealGet', 'officeSealSave', 'officeSealRemove', 'officeEStampList', 'officeEStampPdf');
 
 // LAST statement of the LAST file: guard every public function of the project (see header).
 oGuardAll_(OFFICE_G_);

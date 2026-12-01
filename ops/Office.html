@@ -491,7 +491,7 @@ var LIVE = (typeof google!=='undefined' && google.script && google.script.run);
    itself, so no screen can leave it out. "No" = nothing is sent: the first box comes back as it was. */
 var C2={officeBillCancel:1,officeChallanCancel:1,officeContractCancel:1,officeExpCancel:1,officeFaCancel:1,officeInvCancel:1,officeNoteCancel:1,officePayCancel:1,officePoCancel:1,
   officeProdCancel:1,officeQuoteCancel:1,officeRcCancel:1,officeRepairCancel:1,officeRfqCancel:1,officeScrapSaleCancel:1,officeStockInCancel:1,
-  officeFaUndo:'undo the depreciation run',officeFaUndispose:'undo the disposal of',officeJobClose:'close and settle',officeTrackDel:'remove',officeSigRemove:'remove the signature',
+  officeFaUndo:'undo the depreciation run',officeFaUndispose:'undo the disposal of',officeJobClose:'close and settle',officeTrackDel:'remove',officeSigRemove:'remove the signature',officeSealRemove:'remove the seal',
   officeRcCheque:function(a){return a[2]==='Dishonoured'?'mark as dishonoured':'';},officeExpClaim:function(a){return a[2]&&a[2].ok===false?'reject':'';}};
 function c2Verb(fn,a){var v=Object.prototype.hasOwnProperty.call(C2,fn)?C2[fn]:'';if(typeof v==='function')v=v(a);return v===1?'cancel':v||'';}
 function c2No(a){var s='';(function f(v,d){if(s||d>2)return;if(typeof v==='string'){if(/^(CAE\/[A-Z]+\/|[A-Z]{2,5}-)[A-Za-z0-9\/-]*\d/.test(v))s=v;}
@@ -516,7 +516,7 @@ function c2Back(){ /* "No": the first box as it was (button, busy flag), nothing
 }
 function call(fn){
   var args=[].slice.call(arguments,1),v=c2Verb(fn,args);
-  if(v)return c2Ask(v,fn==='officeSigRemove'?'':c2No(args)).then(function(ok){if(!ok){c2Back();return new Promise(function(){});}return call0(fn,args);});
+  if(v)return c2Ask(v,fn==='officeSigRemove'||fn==='officeSealRemove'?'':c2No(args)).then(function(ok){if(!ok){c2Back();return new Promise(function(){});}return call0(fn,args);});
   return call0(fn,args);
 }
 function call0(fn,args){
@@ -1871,7 +1871,7 @@ function ctDraw(){
   var M=c.money,E=c.can,adv=c.adv,base=c.pi&&c.pi.amount!=null?c.pi.amount:adv,left=base==null?null:Math.max(0,ctR2(base-c.paid)),pct=c.advPct==null?null:ctR2(c.advPct*100);
   var h='<div class="qhead"><div><h2>'+esc(c.job)+'</h2><div class="sub">'+esc([c.cust,c.project].filter(Boolean).join(' · '))+'</div><div class="qrow" style="margin-top:8px"><span class="pill '+ctJs(c.status)+'">'+esc(c.status)+'</span>'+(c.type?'<span class="pill ty">'+esc(c.type)+'</span>':'')+scPill(c.sc)+'</div></div>'+
     '<div class="qacts">'+(E?'<button type="button" class="btn btn-ghost btn-sm" id="tedit">'+ic('edit')+'Edit order</button>'+(M&&!c.pi&&c.value>0&&c.quote?'<button type="button" class="btn btn-primary btn-sm" id="tadv">'+ic('cash')+'Advance invoice (PI)</button>':'')+'<button type="button" class="btn btn-danger btn-sm" id="tcx">'+ic('ban')+'Cancel contract</button>':'')+
-    (c.quote?'<button type="button" class="btn btn-ghost btn-sm" id="tquote">'+ic('doc')+'Quote '+esc(c.quote)+'</button>':'')+(M&&c.pi&&c.pi.no&&c.pi.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="tpip">'+ic('doc')+'PI PDF</button>'+docBtns('tpi',E):'')+'</div></div>';
+    (c.quote?'<button type="button" class="btn btn-ghost btn-sm" id="tquote">'+ic('doc')+'Quote '+esc(c.quote)+'</button>':'')+(M&&c.pi&&c.pi.no&&c.pi.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="tpip">'+ic('doc')+'PI PDF</button>'+docBtns('tpi',E)+esBtn('PI',c.pi.no):'')+'</div></div>';
   if(c.closed)h+='<div class="lockn">'+ic('lock')+'<div>'+(c.status==='Cancelled'?'Cancelled':'Closed')+' contract — read only.</div></div>';
   h+='<div class="qgrid"><div class="box"><h4>Client order</h4>'+cuKv([['Kind',CT_KN[c.kind]],['Number',c.no?esc(c.no):'<span class="tag chg">not given yet</span>'],['Date',fmtDay(c.date)],['Project manager',esc(c.pmName)||'—'],['From quote',c.quote?esc(c.quote)+(c.qStatus?' ('+esc(c.qStatus)+', locked)':' (locked)'):'—']])+'</div>';
   if(M){
@@ -2192,7 +2192,7 @@ function chViewDraw(c){
   var h='<div class="qhead"><div><h2>'+esc(c.no)+'</h2><div class="sub">'+sub+'</div><div class="qrow" style="margin-top:8px">'+chPill(c)+(c.src==='Vendor'?'<span class="pill ch-rent">'+(c.kind==='Sale'?'bought for this order':'vendor rental')+' · not our stock</span>':direct?'<span class="pill ch-rent">rented · direct from supplier</span>':'')+(c.dn?'<span class="pill ty">damage → '+esc(c.dn)+'</span>':'')+'</div></div><div class="qacts">';
   if(c.canEdit)h+='<button type="button" class="btn btn-ghost btn-sm" id="cve">'+ic('edit')+'Edit draft</button>';
   h+='<button type="button" class="btn '+(dr?'btn-ghost':'btn-primary')+' btn-sm" id="cvp">'+ic('doc')+(dr?'Draft PDF':'PDF')+'</button>';
-  h+=docBtns('cv',!dr&&c.st!=='Cancelled');
+  h+=docBtns('cv',!dr&&c.st!=='Cancelled')+(!dr&&c.st!=='Cancelled'?esBtn('Challan',c.no):'');
   if(c.doc)h+='<a class="btn btn-ghost btn-sm" href="'+esc(c.doc)+'" target="_blank" rel="noopener">'+ic('edit')+'Editable Doc</a>';
   if(c.canPost)h+='<button type="button" class="btn btn-primary btn-sm" id="cvo">'+ic('check')+'Post</button>';
   if(c.canCancel)h+='<button type="button" class="btn btn-danger btn-sm" id="cvc">'+ic('ban')+(dr?'Discard draft':'Cancel challan')+'</button>';
@@ -2944,7 +2944,7 @@ function arInvView(no){
   call('officeInvGet',S.token,i.no).then(function(r){if(my!==AR.seq)return;r=chObj(r);var i2=arNorm({invs:[r.inv]}).invs[0];if(i2&&i2.no===i.no)i=i2; /* CR AC2 F12: the invoice as the server reads it now */
     var ls=cuArr(r.lines).map(function(l){l=chObj(l);return {desc:cuS(l.desc),unit:cuS(l.unit),qty:chN(l.qty),months:l.months===''?'':chN(l.months),rate:chN(l.rate),amt:chN(l.amt)};}),al=cuArr(r.al).map(function(a){a=chObj(a);return {pay:cuS(a.pay),amt:chN(a.amt),d:isDay(a.d)?a.d:'',st:cuS(a.st)};});
     var cx=i.st==='Cancelled',h='<div class="qhead"><div><h2>'+esc(i.no)+'</h2><div class="sub">'+esc(c.name)+' · '+esc(i.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(AR_KIND[i.kind]||i.kind)+'</span>'+acPill(i.st)+'</div></div><div class="qacts">';
-    if(!cx&&(i.pdf||D.can.make))h+='<button type="button" class="btn btn-ghost btn-sm" id="aip">'+ic('doc')+'PDF</button>'+docBtns('ai',D.can.make);
+    if(!cx&&(i.pdf||D.can.make))h+='<button type="button" class="btn btn-ghost btn-sm" id="aip">'+ic('doc')+'PDF</button>'+docBtns('ai',D.can.make)+esBtn('Invoice',i.no);
     if(D.can.make&&!cx)h+='<button type="button" class="btn btn-ghost btn-sm" id="ais">'+ic('mail')+(i.st==='Draft'?'Mark sent':'Mushak-6.3 no.')+'</button>';
     if(D.can.make&&!cx&&i.bal>0.005)h+='<button type="button" class="btn btn-primary btn-sm" id="air">'+ic('cash')+'Record receipt</button>';
     if(D.can.make&&!cx&&i.st!=='Draft'&&i.bal>0.005)h+='<button type="button" class="btn btn-ghost btn-sm" id="aicn">'+ic('plus')+'Credit note</button>'; /* B12 */
@@ -2968,7 +2968,7 @@ function arInvView(no){
 function arRcView(id){
   var p=arRcOf(id);if(!p){viewAr('rc');toast(id+' no longer exists.');return;}var D=AR.d,c=arCus(p.cust),vd=arVoid(p),op=arOpen(p.cust);AR.seq++;
   var h='<div class="qhead"><div><h2>'+esc(p.id)+'</h2><div class="sub">Received from '+esc(c.name)+' · '+esc(p.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(p.method)+'</span>'+(vd?'<span class="pill ac-s-Cancelled">'+esc(p.st)+'</span>':p.st==='Pending'?'<span class="pill ch-s-Draft">cheque pending</span>':p.st==='Cleared'?'<span class="pill ac-s-Paid">cleared</span>':'')+'</div></div><div class="qacts">';
-  if(p.pdf||D.can.make)h+='<button type="button" class="btn btn-ghost btn-sm" id="arp">'+ic('doc')+'Money receipt PDF</button>'+docBtns('arp',D.can.make&&!vd);
+  if(p.pdf||D.can.make)h+='<button type="button" class="btn btn-ghost btn-sm" id="arp">'+ic('doc')+'Money receipt PDF</button>'+docBtns('arp',D.can.make&&!vd)+(vd?'':esBtn('Receipt',p.id));
   if(D.can.make&&!vd&&p.free>0.005&&op.length)h+='<button type="button" class="btn btn-primary btn-sm" id="ara">'+ic('check')+'Apply Tk '+tk(p.free)+'</button>';
   if(D.can.make&&!vd&&p.vds>0&&!p.m66)h+='<button type="button" class="btn btn-ghost btn-sm" id="ar6">'+ic('check')+'Mushak-6.6 received</button>';
   if(D.can.make&&p.st==='Pending')h+='<button type="button" class="btn btn-ghost btn-sm" id="arcl">'+ic('check')+'Cheque cleared</button>';
@@ -3117,7 +3117,7 @@ function arNtDraw(L,S0,has){
 function arNtView(no){
   var n=arNt(no);if(!n){viewAr('nt');toast(no+' no longer exists.');return;}var D=AR.d,c=arCus(n.cust),cx=n.st==='Cancelled',dn=n.kind==='DN';AR.cur=no;
   var h='<div class="qhead"><div><h2>'+esc(n.no)+'</h2><div class="sub">'+esc(c.name)+' · '+esc(n.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+arNtKind(n)+'</span>'+acPill(n.st)+'</div></div><div class="qacts">';
-  if(!cx&&(n.pdf||D.can.make))h+='<button type="button" class="btn btn-ghost btn-sm" id="anp">'+ic('doc')+'PDF</button>'+docBtns('an',D.can.make);
+  if(!cx&&(n.pdf||D.can.make))h+='<button type="button" class="btn btn-ghost btn-sm" id="anp">'+ic('doc')+'PDF</button>'+docBtns('an',D.can.make)+esBtn('Note',n.no);
   if(D.can.make&&!cx&&dn&&n.bal>0.005)h+='<button type="button" class="btn btn-primary btn-sm" id="anr">'+ic('cash')+'Record receipt</button>';
   if(D.can.head&&!cx&&n.paid<=0.005)h+='<button type="button" class="btn btn-danger btn-sm" id="anc">'+ic('ban')+'Cancel note</button>';
   h+='</div></div><div class="qgrid"><div class="box"><h4>'+arNtKind(n)+'</h4>'+chKv([['Date',fmtDay(n.d)],['Invoice',n.inv?'<a href="#" id="ani">'+esc(n.inv)+'</a>':'—'],['Job',esc(n.job||'—')],['Reason',esc(n.reason)],['Made by',esc(n.by)]])+'</div>'+
@@ -3322,7 +3322,7 @@ function poView(no){
     (M&&p.tot!=null?'<div class="meta"><span>Subtotal</span><b>'+stTk(p.sub)+'</b><span>VAT '+(p.vat!=null?stQ(p.vat)+'%':'')+'</span><b>'+stTk(p.vatAmt)+'</b><span>Total</span><b>'+stTk(p.tot)+'</b></div>':'');
   var bl=p.bills.length?'<span class="lbl">Supplier bills</span><div class="tblw"><table class="ltab"><tbody>'+p.bills.map(function(b){return '<tr><td><span class="qno">'+esc(b.id)+'</span>'+(b.inv?' <small>'+esc(b.inv)+'</small>':'')+'</td><td>'+fmtDay(b.d)+'</td><td>'+esc(b.st)+'</td>'+(M&&b.amt!=null?'<td class="r">'+tk(b.amt+(b.vat||0))+'</td>':'')+'</tr>';}).join('')+'</tbody></table></div>':'';
   var can=D.can,btn=function(id,icn,t,cls){return '<button type="button" class="btn '+(cls||'btn-ghost')+' btn-sm" id="'+id+'">'+ic(icn)+t+'</button>';};
-  var b=(M&&p.st!=='Cancelled'?btn('pvp','doc','PDF')+docBtns('pv',can.make):'')+(can.make&&p.st==='Draft'?btn('pve','edit','Edit')+btn('pvs','check','Mark sent'):'')+(can.recv&&open?btn('pvr','box','Receive goods','btn-primary'):'')+
+  var b=(M&&p.st!=='Cancelled'?btn('pvp','doc','PDF')+docBtns('pv',can.make)+esBtn('PO',p.no):'')+(can.make&&p.st==='Draft'?btn('pve','edit','Edit')+btn('pvs','check','Mark sent'):'')+(can.recv&&open?btn('pvr','box','Receive goods','btn-primary'):'')+
     (can.bill&&M&&p.st!=='Draft'&&p.st!=='Cancelled'?btn('pvb','cash','Record supplier bill'):'')+(can.head&&open?btn('pvx','ban',stl.some(function(l){return l.got>0;})?'Close PO':'Cancel PO','btn-danger'):'');
   openDlg('<h3 id="dlgt">'+esc(p.no)+'</h3><div id="derr"></div>'+cuKv(kv)+lt+bl+'<div class="bar" style="flex-wrap:wrap;gap:6px;margin-top:10px">'+b+'</div><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
   document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
@@ -3391,7 +3391,7 @@ function rfqView(no){
     return '<tr><td>'+esc(l.item?l.item+' · ':'')+esc(l.desc)+'</td><td class="r">'+stKg(l.q)+' '+esc(l.unit)+'</td>'+r.sups.map(function(s){var x=pr(s,l.id),b=best[l.id]&&best[l.id].sup===s;return '<td class="r">'+(x&&x.has?(M&&x.rate!=null?(b?'<b style="color:var(--teal)">'+tk(x.rate)+'</b>':tk(x.rate)):'✓'):'<small>—</small>')+'</td>';}).join('')+'</tr>';}).join('')+'</tbody></table></div>'+
     '<p class="tag">'+r.sups.map(function(s){var x=r.replies.filter(function(y){return y.sup===s&&(y.ref||y.days!=null);})[0];return x?esc(poSup(s))+': '+(x.ref?'ref '+esc(x.ref):'')+(x.days!=null?' · '+x.days+' days':''):'';}).filter(Boolean).join(' · ')+'</p>';
   var can=D.can,btn=function(id,icn,tx,cls){return '<button type="button" class="btn '+(cls||'btn-ghost')+' btn-sm" id="'+id+'">'+ic(icn)+tx+'</button>';};
-  var b=(r.st!=='Cancelled'?btn('rvp','doc','PDF')+docBtns('rv',false):'')+(can.make&&open?btn('rvm','mail','Email suppliers')+btn('rve','edit','Edit')+(M?btn('rvq','cash','Enter prices')+btn('rva','check','Pick + make PO','btn-primary'):''):'')+(can.head&&open?btn('rvx','ban','Cancel RFQ','btn-danger'):'');
+  var b=(r.st!=='Cancelled'?btn('rvp','doc','PDF')+docBtns('rv',false)+esBtn('RFQ',r.no):'')+(can.make&&open?btn('rvm','mail','Email suppliers')+btn('rve','edit','Edit')+(M?btn('rvq','cash','Enter prices')+btn('rva','check','Pick + make PO','btn-primary'):''):'')+(can.head&&open?btn('rvx','ban','Cancel RFQ','btn-danger'):'');
   openDlg('<h3 id="dlgt">'+esc(r.no)+'</h3><div id="derr"></div>'+cuKv(kv)+t+'<div class="bar" style="flex-wrap:wrap;gap:6px;margin-top:10px">'+b+'</div><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
   document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
   var e;if((e=document.getElementById('rvp')))e.onclick=function(){arPdf('officeRfqPdf',r.no,this);};if((e=document.getElementById('rvpr')))e.onclick=function(){arPdf('officeRfqPdf',r.no,this,true);};
@@ -4124,6 +4124,30 @@ function pwDlg(name,pw,note){
   setTimeout(function(){c.focus();},30);
 }
 
+/* ======================= B23 e-stamp / e-sign block (Directors) =======================
+   Documents stay computer-generated (no signature). A Director may make an extra e-stamped copy: the chosen director's
+   signature + own seal (else the company stamp), name, designation, date — saved in Drive next to the normal PDF, logged. */
+function esBtn(what,no){return S.user&&isDirector(S.user.depts)&&no?'<button type="button" class="btn btn-ghost btn-sm" data-es="'+esc(what)+'" data-esn="'+esc(no)+'">'+ic('okc')+'E-stamp</button>':'';}
+function esErr(m){var k=code(m).split('|');switch(k[0]){case 'NOSIG':return 'This director has no signature on file — add it in <b>My signature</b> (or HR › Users & access) first.';
+  case 'NOSTAFF':return 'Pick a director (a Staff record whose designation says Director / Chairman).';case 'ESTATE':return k[1]==='Draft'?'Post the challan first — a draft is not e-stamped.':'It is cancelled — not e-stamped.';
+  case 'SLOW':return 'Many e-stamps / uploads from this login in the last hour. Try again later.';default:return errText(m);}}
+function esDlg(what,no){
+  var my=openDlg('<h3 id="dlgt">E-stamp '+esc(no)+'</h3><p class="sub">Makes an extra copy of the PDF with one block at the end: the director\'s signature, his seal (else the company stamp), name, designation and today\'s date. Saved in Drive next to the normal PDF; the normal one stays computer-generated. Logged.</p><div id="derr"></div><div id="esl"><span class="spin"></span></div>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes" disabled>'+ic('okc')+'Make e-stamped PDF</button></div>');
+  var yes=document.getElementById('dyes');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  call('officeEStampList',S.token).then(function(r){if(my!==DLG.seq)return;r=chObj(r);var ds=cuArr(r.dirs).map(chObj),pick='';ds.forEach(function(d){if(!pick&&d.sig&&d.me)pick=cuS(d.id);});ds.forEach(function(d){if(!pick&&d.sig)pick=cuS(d.id);});
+    var L=document.getElementById('esl');if(!L)return;
+    L.innerHTML=ds.length?ds.map(function(d){var id=cuS(d.id);return '<label class="fld" style="flex-direction:row;align-items:center;gap:10px;margin:6px 0"><input type="radio" name="esd" value="'+esc(id)+'"'+(id===pick?' checked':'')+(d.sig?'':' disabled')+'><span><b>'+esc(cuS(d.name))+'</b> · '+esc(cuS(d.title))+'<br><small>'+(d.sig?'signature ✓':'no signature on file')+' · '+(d.seal?'own seal ✓':r.stamp?'company stamp (no own seal)':'no seal')+'</small></span></label>';}).join(''):'<div class="empty">No director in Staff (designation with Director / Chairman).</div>';
+    yes.disabled=!pick;Array.prototype.forEach.call(L.querySelectorAll('input[name=esd]'),function(x){x.onchange=function(){yes.disabled=false;};});},
+    function(m){if(my!==DLG.seq)return;if(srvGate(m))return;dlgErr(esErr(m));var L=document.getElementById('esl');if(L)L.innerHTML='';});
+  yes.onclick=function(){if(DLG.busy)return;var x=document.querySelector('input[name=esd]:checked');if(!x)return dlgErr('Pick a director.');dlgErr('');
+    var w=null;if(LIVE)try{w=window.open('','_blank');}catch(e){}DLG.busy=true;busyBtn(yes,true,'Making PDF…');
+    call('officeEStampPdf',S.token,what,no,x.value).then(function(r){if(my!==DLG.seq){if(w)try{w.close();}catch(e){}return;}DLG.busy=false;closeDlg();r=chObj(r);var u=cuS(r.url);
+      if(/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)docTab(w,u,true);else toast('E-stamped PDF saved in Drive — allow pop-ups to open it.');}else{if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong.':'Preview: the e-stamped PDF would open from Drive.');}
+      setTimeout(function(){toast('E-stamped copy of '+no+' ('+cuS(r.by)+') saved in Drive.');},2500);},
+      function(m){if(w)try{w.close();}catch(e){}if(my!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(srvGate(m))return;dlgErr(esErr(m));});};
+}
+document.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('[data-es]'):null;if(!b||b.disabled)return;esDlg(b.getAttribute('data-es'),b.getAttribute('data-esn'));});
 /* ======================= D2 signatures + company stamp (own signature, or a Director for anyone; stamp: Directors) ======================= */
 var SG_IMG=/^data:image\/(png|jpeg);base64,[A-Za-z0-9+\/]+=*$/;
 function sgImg(u,alt){return SG_IMG.test(String(u||''))?'<img alt="'+esc(alt||'Signature')+'" src="'+u+'">':'';}
@@ -4137,8 +4161,8 @@ function sgErr(m){
 }
 /* kind 'sig' (staff id + name) or 'stamp'; after() runs when something was saved or removed */
 function sigDlg(kind,staff,name,after){
-  var isS=kind==='stamp', own=!isS&&S.user&&S.user.staff===staff, data='', armed=false;
-  var my=openDlg('<h3 id="dlgt">'+(isS?'Company stamp':'Signature — '+esc(name))+'</h3><p class="sub" id="sgs">'+(isS?'Directors only · printed on every outgoing PDF.':own?'Your own signature · printed on the PDFs you prepare.':'For '+esc(name)+' (Director right).')+'</p><div id="derr"></div>'+
+  var isS=kind==='stamp', isL=kind==='seal', own=!isL&&!isS&&S.user&&S.user.staff===staff, data='', armed=false;
+  var my=openDlg('<h3 id="dlgt">'+(isS?'Company stamp':isL?'Seal / chop — '+esc(name):'Signature — '+esc(name))+'</h3><p class="sub" id="sgs">'+(isL?'Directors only · printed only on an e-stamped copy, beside '+esc(name)+'\'s signature.':isS?'Directors only · used on an e-stamped copy when the director has no own seal.':own?'Your own signature · printed only on an e-stamped copy (PDFs are computer-generated).':'For '+esc(name)+' (Director right).')+'</p><div id="derr"></div>'+
     '<div class="sgbox" id="sgp"><span class="spin"></span></div><p class="sub" id="sgi">&nbsp;</p>'+
     '<label class="sgdrop">Choose a PNG or JPG · max 1 MB · a transparent or white background works best<input type="file" id="sgf" accept="image/png,image/jpeg"></label>'+
     '<p class="sub" id="sgm"></p>'+
@@ -4146,13 +4170,13 @@ function sigDlg(kind,staff,name,after){
   var $=function(id){return document.getElementById(id);}, ok=$('sgo'), rm=$('sgr');
   var show=function(r){
     if(my!==DLG.seq)return;r=r||{};
-    if(!pk)$('sgp').innerHTML=r.on&&sgImg(r.img,isS?'Company stamp':'Signature')||'<span class="muted">'+(r.on?'On file':isS?'No stamp on file — PDFs are made without it':'No signature yet — PDFs show an empty sign line')+'</span>';
+    if(!pk)$('sgp').innerHTML=r.on&&sgImg(r.img,isS?'Company stamp':'Signature')||'<span class="muted">'+(r.on?'On file':isS?'No stamp on file — PDFs are made without it':isL?'No seal yet — e-stamped copies use the company stamp':'No signature yet — PDFs show an empty sign line')+'</span>';
     $('sgi').textContent=r.on?'On file'+(r.name?' · '+r.name:'')+' · '+sgKb(r.bytes)+(r.at?' · added '+fmtWhen(r.at):''):'';
     if(rm)rm.hidden=!r.on;
   };
   var pk=0;
   var fail=function(m){if(my!==DLG.seq)return;DLG.busy=false;busyBtn(ok,false);if(rm)busyBtn(rm,false);if(srvGate(m))return;dlgErr(sgErr(m));};
-  (isS?call('officeStampGet',S.token):call('officeSigGet',S.token,staff)).then(show,function(m){fail(m);if(my===DLG.seq&&!pk)$('sgp').innerHTML='<span class="muted">—</span>';});
+  (isS?call('officeStampGet',S.token):isL?call('officeSealGet',S.token,staff):call('officeSigGet',S.token,staff)).then(show,function(m){fail(m);if(my===DLG.seq&&!pk)$('sgp').innerHTML='<span class="muted">—</span>';});
   $('sgc').onclick=function(){if(!DLG.busy)closeDlg();};
   $('sgf').onchange=function(){
     var f=this.files&&this.files[0],m=$('sgm'),me=++pk;data='';ok.disabled=true;dlgErr('');if(!f){m.textContent='';return;}
@@ -4166,13 +4190,13 @@ function sigDlg(kind,staff,name,after){
   };
   ok.onclick=function(){
     if(DLG.busy||!data)return;DLG.busy=true;busyBtn(ok,true,'Saving…');dlgErr('');
-    (isS?call('officeStampSave',S.token,data):call('officeSigSave',S.token,staff,data)).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();toast(isS?'Company stamp saved.':'Signature saved for '+name+'.');if(after)after();},fail);
+    (isS?call('officeStampSave',S.token,data):isL?call('officeSealSave',S.token,staff,data):call('officeSigSave',S.token,staff,data)).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();toast(isS?'Company stamp saved.':isL?'Seal saved for '+name+'.':'Signature saved for '+name+'.');if(after)after();},fail);
   };
   if(rm)rm.onclick=function(){
     if(DLG.busy)return;
     if(!armed){armed=true;rm.textContent='Press again to remove';return;}
     DLG.busy=true;busyBtn(rm,true,'Removing…');dlgErr('');
-    call('officeSigRemove',S.token,staff).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();toast('Signature removed — the next PDFs show an empty sign line.');if(after)after();},fail);
+    (isL?call('officeSealRemove',S.token,staff):call('officeSigRemove',S.token,staff)).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();toast(isL?'Seal removed — e-stamped copies use the company stamp.':'Signature removed — the next PDFs show an empty sign line.');if(after)after();},fail);
   };
   setTimeout(function(){if(my===DLG.seq)$('sgc').focus();},30);
 }
@@ -4181,12 +4205,22 @@ function stampLoad(){
   var box=document.getElementById('ustamp');if(!box)return;
   call('officeStampGet',S.token).then(function(r){
     if(!document.getElementById('ustamp'))return;r=r||{};
-    box.innerHTML='<div class="stcard"><div class="sgmini">'+(r.on&&sgImg(r.img,'Company stamp')||'—')+'</div><div style="flex:1;min-width:0"><b>Company stamp</b><small>'+(r.on?'On file · '+esc(sgKb(r.bytes))+' · on every outgoing PDF':'No stamp on file')+'</small></div>'+
+    box.innerHTML='<div class="stcard"><div class="sgmini">'+(r.on&&sgImg(r.img,'Company stamp')||'—')+'</div><div style="flex:1;min-width:0"><b>Company stamp</b><small>'+(r.on?'On file · '+esc(sgKb(r.bytes))+' · on e-stamped copies of directors without an own seal':'No stamp on file')+'</small></div>'+
       '<button type="button" class="btn btn-ghost btn-sm" id="stamprep">'+ic('edit')+' Replace</button></div>';
     document.getElementById('stamprep').onclick=function(){sigDlg('stamp','','',stampLoad);};
+    sealLoad();
   },function(m){if(!document.getElementById('ustamp'))return;if(srvGate(m))return;box.innerHTML='';});
 }
 
+/* B23: each director's own seal / chop (for e-stamped copies) */
+function sealLoad(){
+  var box=document.getElementById('ustamp');if(!box)return;
+  call('officeEStampList',S.token).then(function(r){var b=document.getElementById('ustamp');if(!b)return;r=chObj(r);var ds=cuArr(r.dirs).map(chObj),old=document.getElementById('useals');if(old)old.remove();
+    var w=document.createElement('div');w.id='useals';w.innerHTML=ds.map(function(d,i){return '<div class="stcard"><div class="sgmini">'+(d.seal?ic('okc'):'—')+'</div><div style="flex:1;min-width:0"><b>Seal / chop — '+esc(cuS(d.name))+'</b><small>'+esc(cuS(d.title))+' · '+(d.seal?'own seal on file':'no own seal (e-stamp uses the company stamp)')+' · '+(d.sig?'signature ✓':'no signature yet')+'</small></div>'+
+      '<button type="button" class="btn btn-ghost btn-sm" data-seal="'+i+'">'+ic('edit')+' '+(d.seal?'Replace':'Add')+'</button></div>';}).join('');b.appendChild(w);
+    Array.prototype.forEach.call(w.querySelectorAll('[data-seal]'),function(x){var d=ds[+x.getAttribute('data-seal')];x.onclick=function(){sigDlg('seal',cuS(d.id),cuS(d.name),stampLoad);};});
+  },function(m){srvGate(m);});
+}
 /* ======================= screen: HR › Users & access (Directors) ======================= */
 var US={rows:[],me:'',q:'',f:'all',seq:0,staff:null};
 function nrow(r){
@@ -4707,7 +4741,7 @@ function quoteDraw(){
   var kv=function(rows){return '<div class="meta">'+rows.filter(function(x){return x[1];}).map(function(x){return '<span>'+x[0]+'</span><b>'+x[1]+'</b>';}).join('')+'</div>';};
   var h='<div class="qhead"><div><h2>'+esc(q.no)+(q.rev?' · Rev '+q.rev:'')+'</h2><div class="sub">'+esc(q.subject||q.project)+'</div>'+
       '<div class="qrow" style="margin-top:8px">'+(q.type?'<span class="pill ty">'+esc(q.type)+'</span>':'')+scPill(q.sc)+'<span class="pill qs-'+q.status+'">'+q.status+'</span></div></div>'+
-    '<div class="qacts">'+(q.can&&!q.locked?'<button type="button" class="btn btn-ghost btn-sm" id="qedit">'+ic('edit')+'Edit quote</button>':'')+'<button type="button" class="btn btn-ghost btn-sm" id="qpdf">'+ic('doc')+'PDF</button><button type="button" class="btn btn-ghost btn-sm" id="qprt">'+ic('doc')+'Print</button>'+
+    '<div class="qacts">'+(q.can&&!q.locked?'<button type="button" class="btn btn-ghost btn-sm" id="qedit">'+ic('edit')+'Edit quote</button>':'')+'<button type="button" class="btn btn-ghost btn-sm" id="qpdf">'+ic('doc')+'PDF</button><button type="button" class="btn btn-ghost btn-sm" id="qprt">'+ic('doc')+'Print</button>'+(q.st!=='Cancelled'?esBtn('Quote',q.no):'')+
       (q.can&&['Lost','Expired','Cancelled'].indexOf(q.status)<0?'<button type="button" class="btn btn-primary btn-sm" id="qmail">'+ic('mail')+'Email to client</button>':'')+
       (q.can&&!q.job&&['Accepted','Lost','Expired','Cancelled'].indexOf(q.status)<0?'<button type="button" class="btn btn-danger btn-sm" id="qcx">'+ic('ban')+'Cancel quote</button>':'')+
       (q.job&&q.ct?'<button type="button" class="btn btn-ghost btn-sm" id="qjob">'+ic('contract')+'Contract '+esc(q.job)+'</button>':q.can&&q.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="qct">'+ic('contract')+'Make contract</button>':'')+'</div></div>'+
