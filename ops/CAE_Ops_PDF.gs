@@ -384,7 +384,7 @@ function specNote(db, noteNo) {
 var PDF_SPECS = { Quote: specQuote, PI: specPI, Invoice: specInvoice, Challan: specChallan, PO: specPO, Note: specNote, Receipt: specReceipt }; // AC2: + money receipt
 
 // ======================================================================= Google Docs renderer
-var PDF_C = { ink: '#2B3036', teal: '#1E7F8C', accent: '#2FB3C6', grey: '#5F676E', line: '#C9CED2', band: '#F3F5F6', sky: '#EAF3F8', white: '#FFFFFF' };
+var PDF_C = { ink: '#000000', teal: '#000000', accent: '#000000', grey: '#000000', line: '#000000', band: '#F3F5F6', sky: '#EAF3F8', white: '#FFFFFF' }; // B21 (user 30 Nov): pure black on paper — text, rules and headings #000; only the light row / sum fills stay (black text on them), header bars = white on black
 var BODY_W = 482; // A4 width minus 2 cm margins, in points
 function col_(c) { return PDF_C[c] || c; }
 function segs_(v) { return Array.isArray(v) ? v : [[blank(v) ? '' : String(v), {}]]; }
@@ -448,7 +448,7 @@ var BLOCKS_ = {
     });
     var tb = table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }), b.pad ? { pad: b.pad } : undefined);
     if (b.pics && b.pics.length && typeof oSgImgAt_ === 'function') b.pics.forEach(function (f, i) { /* B2: the item's photo at the start of its line's cell; a file that can't be read = no photo (the PDF is still made) */
-      if (f && i < b.rows.length) { try { oSgImgAt_(tb.getCell(i + 1, b.picCol || 1).getChild(0).asParagraph(), f, b.picW || 40, b.picH || 30); } catch (e) { /* no photo */ } }
+      if (f && i < b.rows.length) { try { var cl = tb.getCell(i + 1, b.picCol || 1); if (!(String(f).indexOf('b9:') !== 0 && typeof oSgTileAt_ === 'function' && oSgTileAt_(cl, f, b.picW || 40, b.picH || 30))) oSgImgAt_(cl.getChild(0).asParagraph(), f, b.picW || 40, b.picH || 30); } catch (e) { /* no photo */ } } // B21: quote item photos in a white tile
     });
   },
   sums: function (body, b) {
@@ -489,6 +489,7 @@ function renderInto(doc, spec, co) {
   for (var i = 0; i < parent.getNumChildren(); i++) {
     var ch = parent.getChild(i), ty = ch.getType(), sec = ty === T.HEADER_SECTION ? ch.asHeaderSection() : ty === T.FOOTER_SECTION ? ch.asFooterSection() : null;
     if (sec) Object.keys(tok).forEach(function (k) { sec.replaceText('\\{\\{' + k + '\\}\\}', String(tok[k] == null ? '' : tok[k]).replace(/\\/g, '\\\\').replace(/\$/g, '\\$')); });
+    if (sec) try { var st = sec.editAsText(); if (st.getText().length) st.setForegroundColor('#000000'); } catch (e) { /* B21: letterhead / footer text in black; a section that can't be edited stays as it is */ }
   }
   spec.blocks.forEach(function (b) { if (!BLOCKS_[b.t]) throw new Error('Unknown block ' + b.t); BLOCKS_[b.t](body, b); });
   var first = body.getChild(0);
@@ -548,7 +549,7 @@ var STAGES_ = 'Lump-sum items shown with the duration "Stages" are invoiced in t
 // [section, section title, clause no., title, text]
 var TC_PROJECT_ = {
   replace: {
-    '1.1': 'Works|[Description of the project works, e.g. design, supply, erection, inspection and dismantling of access scaffolding to the boiler house, approx. [area] m² / [volume] m³.]',
+    '1.1': 'Works|[Description of the project works, e.g. design, supply, erection, inspection and dismantling of access scaffolding to the boiler house], approx. [area] m² / [volume] m³.', // B21: no field inside a field
     '3.2': 'Charge period|Charges with a duration run per month of {{PeriodDays}} days from the date of first delivery until the off-hire date or the end of the notice period in clause 3.3, whichever is later; {{PartPeriod}}. The minimum charge period is {{MinMonths}}. Extension beyond the quoted duration is charged at the monthly rates in Section 2.',
     '4.1': 'Schedule|{{AdvancePct}} advance with the work order, set off against our first invoices. {{BillingSchedule}} All other invoices are payable within {{PaymentDays}} days of the invoice date.',
   },

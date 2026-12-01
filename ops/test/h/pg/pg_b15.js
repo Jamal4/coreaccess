@@ -22,7 +22,7 @@ function makeDom() {
             try { ctx.__a = JSON.parse(JSON.stringify(args)); const r = V(k + '.apply(null, __a)'); ok(r === undefined ? null : JSON.parse(JSON.stringify(r))); }
             catch (e) { (global.ERRS = global.ERRS || []).push(k + ':' + e.message); fail(new w.Error(e.message)); } }, 1); };
         } }); return p; } } };
-      w.open = () => null; w.HTMLElement.prototype.scrollIntoView = function () {};
+      w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ w.HTMLElement.prototype.scrollIntoView = function () {};
     } });
   return dom;
 }
@@ -46,7 +46,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   dom = makeDom(); w = dom.window; d = w.document; await login('dir@p.com');
   ok('B15P2 Director: Settings tile ready (no SOON)', !!tile('settings') && !tile('settings').querySelector('.soon'), tile('settings') && tile('settings').outerHTML.slice(0, 200));
   click(tile('settings')); await wait(150);
-  ok('B15P3 opens on Company: 6 tabs, company fields with the office address filled', $$('#set .chip').length === 7 && !!$('#sf_CompanyName') && /Mohammadpur/.test($('#sf_OfficeAddress').value), $('#sel') && $('#sel').textContent.slice(0, 200));
+  ok('B15P3 opens on Company: 8 tabs (B19 Depreciation, B21 Email texts), company fields with the office address filled', $$('#set .chip').length === 8 && !!$('#sf_CompanyName') && /Mohammadpur/.test($('#sf_OfficeAddress').value), $('#sel') && $('#sel').textContent.slice(0, 200));
   click($('#ses')); await wait(50); const t0 = toast();
   tab('bank'); await wait(10); const note = /to fill in Settings/.test($('#sel').textContent);
   type($('#sf_BankName'), 'Dutch-Bangla Bank PLC'); click($('#ses')); await wait(200);

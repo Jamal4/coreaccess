@@ -1410,7 +1410,7 @@ function officeQuoteEmail(token, no, tv, o) {
   o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
   var list = function (s, what) { if (s != null && typeof s !== 'string') oFail_('BADINPUT|' + what); var a = qf3List_(String(s || '').slice(0, 2000)).map(function (x) { return x.toLowerCase(); });
     if (a.length > 10 || !a.every(function (x) { return x.length <= 120 && QF3_RE_.test(x); })) oFail_('BADINPUT|' + what); return a; };
-  var to = list(o.to, 'to'), cc = list(o.cc, 'cc'), note = o.note == null ? '' : o.note;
+  var to = list(o.to, 'to'), cc = list(o.cc, 'cc'), note = o.note == null ? '' : o.note, own = oB21Body_(o); // B21: own = the whole message typed in the box
   if (!to.length) oFail_('BADINPUT|to');
   if (typeof note !== 'string' || note.length > 2000) oFail_('BADINPUT|message');
   note = note.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
@@ -1439,6 +1439,7 @@ function officeQuoteEmail(token, no, tv, o) {
     var body = d.body, cut = body.indexOf('\n\n');
     if (qtHas_(q, 'ValidityDays')) body = body.replace(/valid for \d+ days/, 'valid for ' + num(q.ValidityDays) + ' days'); // QF3 says the company default
     if (note) body = cut > 0 ? body.slice(0, cut) + '\n\n' + note + body.slice(cut) : note + '\n\n' + body;
+    if (own != null) body = own;
     var was = String(q.Status || 'Draft');
     OQ_SENT_ = false;
     try { UI_ACTIONS_.emailQuote(db, { quoteNo: q.QuoteNo, to: to.join(', '), cc: cc.join(', '), subject: d.subject, body: body, signAs: sid }); }
@@ -2007,6 +2008,7 @@ function officeContractCancel(token, d) {
     var qn = String(j.QuoteNo == null ? '' : j.QuoteNo), q = qn ? find(db.rows('Quotes'), 'QuoteNo', qn) : null, pis = qn ? oCtPis_(db, qn) : [];
     if (oCtMoney_(db, j, q, pis).paid > 0) oFail_('PAID');
     oQeRate_(env, L);
+    if (db.ss && typeof ensureAllowed_ === 'function') { try { ensureAllowed_(db, 'Jobs', 'Status', ['Completed', 'Cancelled']); } catch (e) { /* no dropdown there */ } } // B21: not only after the B14 set-up (live 30 Nov: the strict list refused Cancelled)
     pis.forEach(function (p) { db.update('Proformas', p, { Status: 'Cancelled' }); });
     var nt = oUncell_(j.Notes), line = 'Cancelled ' + oDayOf_(env.now()) + ': ' + why;
     uiPutRow_(db, 'Jobs', j, { Status: 'Cancelled', Notes: oCell_(nt ? nt + '\n' + line : line) });
@@ -3758,6 +3760,21 @@ function oSgImgAt_(p, fileId, w, h) { // B2: a small photo put at the start of p
     return true;
   } catch (e) { return false; }
 }
+function oSgTileAt_(cell, fileId, w, h) { // B21 (user 30 Nov): a quote line's item photo in a white tile (thin black border, padding) above the line's text; false = not done (inline photo then)
+  if (!fileId || OSG_NOIMG_ || !cell || typeof cell.insertTable !== 'function') return false;
+  var bl = null, t = null;
+  try { var d = oSgDrv_(); bl = (d.thumb && d.thumb(fileId)) || d.blob(fileId); } catch (e) { bl = null; }
+  if (!bl) return false;
+  OSG_IMGUSED_ = true;
+  try {
+    t = cell.insertTable(0, [['']]); t.setBorderWidth(0.5); t.setBorderColor('#000000'); t.setColumnWidth(0, w + 8);
+    var c = t.getCell(0, 0); c.setBackgroundColor('#FFFFFF'); c.setPaddingTop(3); c.setPaddingBottom(3); c.setPaddingLeft(4); c.setPaddingRight(4);
+    var p = c.getChild(0).asParagraph(); p.setSpacingBefore(0); p.setSpacingAfter(0); p.setLineSpacing(1); p.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
+    var im = p.insertInlineImage(0, bl), iw = im.getWidth(), ih = im.getHeight(), k = Math.min(w / iw, h / ih, 1);
+    im.setWidth(Math.max(1, Math.round(iw * k))).setHeight(Math.max(1, Math.round(ih * k)));
+    return true;
+  } catch (e) { try { if (t) t.removeFromParent(); } catch (x) { /* left as it is */ } return false; }
+}
 if (typeof BLOCKS_ === 'object' && BLOCKS_) BLOCKS_.osign = function (body, b) {
   var s = b.s || null;
   para_(body, b.head || OSG_HEAD_, { size: 9, bold: true, color: 'teal', before: 6, after: 0 });
@@ -4664,7 +4681,7 @@ function officeDocEmail(token, what, no, o) {
   var to = list(o.to, 'to'), cc = list(o.cc, 'cc'), note = o.note == null ? '' : o.note;
   if (typeof note !== 'string' || note.length > 2000) oFail_('BADINPUT|message');
   note = note.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
-  var r0 = what === 'Challan' ? oChRow_(db0, no) : OAR_PDF_[what][2](db0, no); // NOTFOUND first
+  var own = oB21Body_(o), r0 = what === 'Challan' ? oChRow_(db0, no) : OAR_PDF_[what][2](db0, no); // NOTFOUND first
   if (what === 'Receipt') oArRcLive_(r0); else if (what !== 'Challan' && String(r0.Status) === 'Cancelled') oFail_('INVSTATE|Cancelled');
   if (!to.length) { to = qf3List_(oUncell_(oDeCust_(db0, what, no).Email)).map(function (e) { return e.toLowerCase(); }).filter(function (e) { return QF3_RE_.test(e); }).slice(0, 10); if (!to.length) oFail_('NOEMAIL'); }
   var pdf = what === 'PO' ? officePoPdf(token, no) : what === 'Challan' ? officeChallanPdf(token, no) : what === 'PI' ? officePiPdf(token, no) : oArPdf_(token, what, no), url = String(pdf && pdf.url || ''); if (!url) oFail_('NOPDF');
@@ -4673,7 +4690,7 @@ function officeDocEmail(token, what, no, o) {
     var day = Math.floor((env.now() + 216e5) / 864e5), mk = 'OQM:' + L.email, sent = env.get(mk); if (!sent || sent.d !== day) sent = { d: day, n: 0 }; if (sent.n >= 30) oFail_('LIMIT'); // the Gmail count shared with quote emails
     var m = qf3Mail_(), co = co_(db), fr = qf3From_(m), cu = oDeCust_(db, what, no), who = oUncell_(cu.ContactPerson).trim();
     var lb = what === 'Note' ? (String((find(db.rows('Notes'), 'NoteNo', no) || {}).Kind) === 'CN' ? 'Credit note' : 'Debit note') : t[0]; // B12
-    var body = 'Dear ' + (who || 'Sir / Madam') + ',\n\nPlease find attached our ' + lb.toLowerCase() + ' ' + no + '.' + (note ? '\n\n' + note : '') + '\n\nBest regards,\n\n' + qf3Sig_(db);
+    var body = own != null ? own + '\n\n' + qf3Sig_(db) : 'Dear ' + (who || 'Sir / Madam') + ',\n\nPlease find attached our ' + lb.toLowerCase() + ' ' + no + '.' + (note ? '\n\n' + note : '') + '\n\nBest regards,\n\n' + qf3Sig_(db); // B21: the message typed in the box
     var opts = { attachments: [m.blob(url)], name: co.name }; if (cc.length) opts.cc = cc.join(','); if (fr.from) opts.from = fr.from; if (fr.replyTo) opts.replyTo = fr.replyTo;
     m.send(to.join(','), lb + ' ' + no + ' — ' + co.name, body, opts);
     env.cput(k, 1, 60); env.put(mk, { d: day, n: sent.n + 1 });
@@ -5162,7 +5179,7 @@ function officeRfqCancel(token, no, ev, why) {
 // officeRfqEmail: one email per supplier on the RFQ (its email on file); a supplier with none is listed back. B11-fix: gate first, as O73 reads it (now on the web list)
 function officeRfqEmail(token, no, o) {
   var L = officeGate_(token, null); if (!oB10Can_(oAcc_(L))) oFail_('NOACCESS');
-  o = oB10Obj_(o); var note = o.note == null ? '' : o.note; if (typeof note !== 'string' || note.length > 2000) oFail_('BADINPUT|message');
+  o = oB10Obj_(o); var note = o.note == null ? '' : o.note, own = oB21Body_(o); if (typeof note !== 'string' || note.length > 2000) oFail_('BADINPUT|message');
   note = note.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
   var env0 = oEnv_(), db0 = env0.db(); if (!db0) oFail_('BUSY');
   var r0 = oB10Rfq_(db0, no), st0 = String(r0.Status || 'Draft'); if (st0 !== 'Draft' && st0 !== 'Sent') oFail_('RFQSTATE|' + st0);
@@ -5176,7 +5193,7 @@ function officeRfqEmail(token, no, o) {
     if (sent.n + ids.filter(function (id) { return mail(find(db.rows('Suppliers'), 'SupID', id) || {}).length; }).length > 30) oFail_('LIMIT'); // the Gmail count shared with quote emails
     ids.forEach(function (id) {
       var s = find(db.rows('Suppliers'), 'SupID', id) || {}, to = mail(s); if (!to.length) { out.none.push(id); return; }
-      var who = oUncell_(s.ContactPerson).trim(), body = 'Dear ' + (who || 'Sir / Madam') + ',\n\nPlease find attached our request for quotation ' + no + '. Kindly send us your best prices (excluding VAT), delivery time and price validity' + (due ? ' by ' + oDayTxt_(due) : '') + '.' + (note ? '\n\n' + note : '') + '\n\nBest regards,\n\n' + qf3Sig_(db);
+      var who = oUncell_(s.ContactPerson).trim(), body = own != null ? own.replace(/\{\{Contact\}\}/g, who || 'Sir / Madam') + '\n\n' + qf3Sig_(db) : 'Dear ' + (who || 'Sir / Madam') + ',\n\nPlease find attached our request for quotation ' + no + '. Kindly send us your best prices (excluding VAT), delivery time and price validity' + (due ? ' by ' + oDayTxt_(due) : '') + '.' + (note ? '\n\n' + note : '') + '\n\nBest regards,\n\n' + qf3Sig_(db);
       var opts = { attachments: [m.blob(url)], name: co.name }; if (fr.from) opts.from = fr.from; if (fr.replyTo) opts.replyTo = fr.replyTo;
       m.send(to.join(','), 'Request for quotation ' + no + ' — ' + co.name, body, opts); sent.n++; out.sent.push(id);
     });
@@ -5612,6 +5629,7 @@ function oB15Row_(db, k) { return find(db.rows('Settings'), 'Key', k); }
 function oB15Raw_(db, k) { var r = oB15Row_(db, k); return r && r.Value != null ? String(r.Value) : ''; }
 function oB15Ev_(db) { return oQHash_(JSON.stringify(OB15_F_.map(function (f) { return oB15Raw_(db, f[0]); }))); }
 function oB15Show_(f, raw) { // sheet value -> what the form shows
+  if (f[3] === 'm') return oUncell_(raw).replace(/\r\n?/g, '\n').trim() || oB21Def_(f[0]); // B21: an email text; blank = the standard text (shown)
   if (f[3] === 'p') return blank(raw) || !isFinite(num(raw)) ? '' : String(Math.round(num(raw) * 1e6) / 1e4);
   if (f[3] === 'i' || f[3] === 'n') return blank(raw) || !isFinite(num(raw)) ? '' : String(num(raw));
   return String(raw == null ? '' : raw);
@@ -5621,6 +5639,7 @@ function oB15Norm_(f, v) { // typed value -> sheet value ('' = blank); bad -> BA
   if (/[\u0000-\u0008\u000b-\u001f]/.test(s)) bad();
   if (f[3] === 't' || f[3] === 'a') { s = s.replace(/\s*\n\s*/g, ', '); if (s.length > (f[3] === 'a' ? 300 : 150) || (f[4] === 1 && !s)) bad(); return s; }
   if (f[3] === 'em') { if (s && !oEmailOk_(s)) bad(); return s; }
+  if (f[3] === 'm') { s = s.replace(/\r\n?/g, '\n'); if (s.length > f[5]) bad(); var bt = []; s.replace(/\{\{(\w*)\}\}/g, function (m, k) { if (OB21_TOK_.indexOf(k) < 0 && bt.indexOf(k) < 0) bt.push(k); return m; }); if (bt.length) oFail_('BADTOKEN|' + bt.join(',').slice(0, 80)); return s === oB21Def_(f[0]) ? '' : s; } // B21: the standard text itself is kept as blank
   if (f[3] === 'no') { if (s.length > 40 || (s && !/^[0-9A-Za-z][0-9A-Za-z \-\/]*$/.test(s))) bad(); return s; }
   if (f[3] === 'l') { if (f[4].indexOf(s) < 0) bad(); return s; }
   if (f[3] === 'ms') { var p = s.split('|').map(function (x) { var y = x.split(':'); return y.length === 2 ? [y[0].trim(), y[1].trim()] : null; }), t = 0;
@@ -5630,7 +5649,7 @@ function oB15Norm_(f, v) { // typed value -> sheet value ('' = blank); bad -> BA
   if (n < f[4] || n > f[5] || (f[3] === 'i' && n !== Math.floor(n))) bad();
   return f[3] === 'p' ? Math.round(n * 1e4) / 1e6 : n;
 }
-function oB15Same_(f, raw, v) { return f[3] === 'p' || f[3] === 'i' || f[3] === 'n' ? !blank(raw) && isFinite(num(raw)) && Math.abs(num(raw) - v) < 1e-9 : String(raw) === String(v); }
+function oB15Same_(f, raw, v) { return f[3] === 'm' ? oUncell_(raw).replace(/\r\n?/g, '\n').trim() === v : f[3] === 'p' || f[3] === 'i' || f[3] === 'n' ? !blank(raw) && isFinite(num(raw)) && Math.abs(num(raw) - v) < 1e-9 : String(raw) === String(v); }
 function oB15Fields_(db) { return OB15_F_.map(function (f) { var o = { k: f[0], g: f[1], t: f[2], ty: f[3], v: oB15Show_(f, oB15Raw_(db, f[0])) };
   if (f[3] === 'l') o.opts = f[4].slice(); else if (typeof f[4] === 'number' && f[3] !== 'ms') { o.min = f[4]; o.max = f[5]; } if (f[6]) o.note = f[6]; if (f[4] === 1 && f[3] === 't') o.req = true; return o; }); }
 function oB15TEv_(t) { return oQHash_(JSON.stringify([oUncell_(t.Title), oUncell_(t.Text), String(t.Active || '')])); }
@@ -5676,6 +5695,7 @@ function officeTermSave(token, x) {
     var s = function (v, n, k) { if (typeof v !== 'string' || /[\u0000-\u0008\u000b-\u001f]/.test(v)) oFail_('BADINPUT|' + k); v = v.replace(/\r\n?/g, '\n').trim(); if (v.length > n) oFail_('BADINPUT|' + k); return v; };
     var title = s(x.title, 150, 'title'), text = s(x.text, 3000, 'text'), act = x.act === true ? 'Yes' : x.act === false ? 'No' : oFail_('BADINPUT|active');
     if (!text) oFail_('BADINPUT|text');
+    if (/\[[^\]]*\[/.test(text)) oFail_('NESTED'); // B21: a [fill-in] inside a [fill-in] leaves a stray ] once filled (live Rental 1.1, 30 Nov)
     var tk = oB15Toks_(db), bad = []; text.replace(/\{\{(\w*)\}\}/g, function (m, k) { if (tk.indexOf(k) < 0 && bad.indexOf(k) < 0) bad.push(k); return m; }); if (bad.length) oFail_('BADTOKEN|' + bad.join(',').slice(0, 80));
     var o0 = { title: oUncell_(t.Title), text: oUncell_(t.Text), act: String(t.Active) === 'No' ? 'No' : 'Yes' }, d = [];
     if (title !== o0.title) d.push('Title: ' + (o0.title || '(blank)') + ' → ' + (title || '(blank)'));
@@ -6477,6 +6497,98 @@ function officeTrAsset(token, id) {
   });
 }
 OFFICE_WEB_API_.push('officeTrList', 'officeTrJob', 'officeTrProd', 'officeTrTag', 'officeTrLink', 'officeTrAsset');
+
+// ----------------------------------------------------------------- Batch 21 (30 Nov): default email texts by document and scope (+ print in black, cancel asked twice, quote photo tiles)
+// Every Email box opens with the message already typed (officeEmailText); the person may change it before Send (o.body; the signature is added when sent).
+// Texts = Settings keys below (HR › Settings › Email texts, Director); a blank key = the standard text here. {{tokens}} are filled from the document:
+// Contact, Customer, Project, No, Ref, Date, DueDate, Amount, Vat (VAT line by the quote's mode), VatPct, Scope (line by quote type), Pay (cash / no-cash line),
+// Validity, Kind, ByDate, Company. A line whose tokens are all empty is left out. RFQ: {{Contact}} stays in the box and becomes each supplier's contact person.
+// officeEmailText(token, what, no) -> {text, key}   what = Quote | PI | Invoice | Receipt | Note | Challan | PO | RFQ (same rights as emailing it). Read only.
+var OB21_EM_ = [ // [Settings key, label, standard text]
+  ['EmailQuote', 'Quotation', 'Dear {{Contact}},\n\nPlease find attached our quotation {{No}} for {{Project}}.\n{{Scope}}\nTotal: {{Amount}} ({{Vat}}).\n{{Pay}}\nThe quotation is valid for {{Validity}} days. Please let us know if you have any questions, or send us your work order to go ahead.\n\nBest regards,'],
+  ['EmailQuoteRev', 'Revised quotation', 'Dear {{Contact}},\n\nPlease find attached our revised quotation {{No}} for {{Project}}. It replaces our earlier quotation.\n{{Scope}}\nTotal: {{Amount}} ({{Vat}}).\n{{Pay}}\nThe quotation is valid for {{Validity}} days. Please let us know if you have any questions.\n\nBest regards,'],
+  ['EmailPI', 'Proforma invoice (advance)', 'Dear {{Contact}},\n\nThank you for your order for {{Project}}. Please find attached our proforma invoice {{No}} for the advance of {{Amount}} ({{Vat}}).\n{{Pay}}\nWe will start mobilising once the advance is received.\n\nBest regards,'],
+  ['EmailInvoice', 'Invoice', 'Dear {{Contact}},\n\nPlease find attached our invoice {{No}} dated {{Date}} for {{Project}}.\nAmount payable: {{Amount}} ({{Vat}}), due by {{DueDate}}.\n{{Pay}}\nPlease let us know if you have any questions.\n\nBest regards,'],
+  ['EmailReceipt', 'Money receipt', 'Dear {{Contact}},\n\nThank you for your payment of {{Amount}} received on {{Date}}. Please find attached our money receipt {{No}} for your records.\n\nBest regards,'],
+  ['EmailCN', 'Credit note', 'Dear {{Contact}},\n\nPlease find attached our credit note {{No}} for {{Amount}} against invoice {{Ref}} ({{Project}}). The amount owed on that invoice is reduced by this amount.\n\nBest regards,'],
+  ['EmailDN', 'Debit note', 'Dear {{Contact}},\n\nPlease find attached our debit note {{No}} for {{Amount}} ({{Project}}) for equipment returned damaged or not returned, payable by {{DueDate}}.\n{{Pay}}\n\nBest regards,'],
+  ['EmailChallan', 'Challan', 'Dear {{Contact}},\n\nPlease find attached our {{Kind}} challan {{No}} dated {{Date}} for {{Project}}. Please check the items against it and let us know of any difference.\n\nBest regards,'],
+  ['EmailPO', 'Purchase order', 'Dear {{Contact}},\n\nPlease find attached our purchase order {{No}} for {{Amount}} ({{Vat}}). Kindly confirm the order and the delivery date.\n\nBest regards,'],
+  ['EmailRFQ', 'Request for quotation', 'Dear {{Contact}},\n\nPlease find attached our request for quotation {{No}}. Kindly send us your best prices (excluding VAT), delivery time and price validity{{ByDate}}.\n\nBest regards,'],
+  ['EmailScopeRental', 'Scope line — rental', 'This covers the hire of the scaffolding listed, invoiced monthly in advance from the date of delivery.'],
+  ['EmailScopeSale', 'Scope line — sale', 'This covers the supply of the goods listed.'],
+  ['EmailScopeProject', 'Scope line — project', 'This covers the scaffolding works described in the scope and terms.'],
+  ['EmailScopeService', 'Scope line — service', 'This covers the services described in the scope and terms.'],
+  ['EmailVatOn', 'VAT — on top', 'plus VAT {{VatPct}}'], ['EmailVatIncl', 'VAT — included', 'including VAT {{VatPct}}'], ['EmailNoVat', 'No VAT', 'no VAT'],
+  ['EmailCash', 'Payment line — cash accepted', 'Payment by bank transfer, cheque, pay order or cash (against our official money receipt).'],
+  ['EmailNoCash', 'Payment line — no cash', 'Payment by bank transfer, account payee cheque or pay order in the name of {{Company}}.']];
+var OB21_TOK_ = ['Contact', 'Customer', 'Project', 'No', 'Ref', 'Date', 'DueDate', 'Amount', 'Vat', 'VatPct', 'Scope', 'Pay', 'Validity', 'Kind', 'ByDate', 'Company'];
+function oB21Def_(k) { for (var i = 0; i < OB21_EM_.length; i++) if (OB21_EM_[i][0] === k) return OB21_EM_[i][2]; return ''; }
+function oB21Get_(db, k) { var r = find(db.rows('Settings'), 'Key', k), v = r && r.Value != null ? oUncell_(r.Value).replace(/\r\n?/g, '\n').trim() : ''; return v || oB21Def_(k); }
+function oB21Fill_(t, v) { // tokens -> values; a line whose tokens are all empty is dropped; unknown / missing values stay as typed ({{Contact}} for RFQs)
+  return String(t).split('\n').map(function (ln) { var had = 0, got = 0, o = ln.replace(/\{\{(\w+)\}\}/g, function (m, k) { if (!Object.prototype.hasOwnProperty.call(v, k)) return m; had++; var x = v[k] == null ? '' : String(v[k]); if (x) got++; return x; });
+    return had && !got && !o.replace(/[\s.,;:()\-–—]+/g, '') ? null : o; }).filter(function (x) { return x !== null; }).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
+function oB21Tk_(x) { return 'Tk ' + tk(num(x)).replace(/\.00$/, ''); }
+function oB21Due_(db, d0, cust) { var n = oQDn_(d0); if (n == null) return ''; var pd = cust && !blank(cust.PaymentDays) && isFinite(num(cust.PaymentDays)) ? num(cust.PaymentDays) : num(S(db, 'PaymentDaysDefault', 30)); return oDayTxt_(oQDay_(n + pd)); }
+function oB21Vat_(db, pct, incl) { var k = !(num(pct) > 0) ? 'EmailNoVat' : incl ? 'EmailVatIncl' : 'EmailVatOn'; return oB21Fill_(oB21Get_(db, k), { VatPct: pctTxt(pct) }); }
+function oB21Q_(db, qn) { // the quote behind a document: project, type, VAT mode, cash
+  var q = blank(qn) ? null : find(db.rows('Quotes'), 'QuoteNo', String(qn)), o = { q: q, project: '', type: '', cash: false, pct: 0, incl: false, att: '' };
+  if (!q) return o;
+  var s = blank(q.SiteID) ? null : find(db.rows('Sites'), 'SiteID', q.SiteID), t = null; try { t = quoteTotals(db, String(q.QuoteNo)); } catch (e) { t = null; }
+  o.project = s && !blank(s.Project) ? oUncell_(s.Project).trim() : oUncell_(q.Subject).trim(); o.type = oQType_(q); o.cash = String(q.CashOK) === 'Yes'; o.att = oUncell_(q.Attention).trim();
+  o.pct = t ? num(t.vatPct) : num(q.VATPct); o.incl = t ? !!t.incl : vatIncl_(q); o.t = t; return o;
+}
+function oB21JobQ_(db, jn) { var j = blank(jn) ? null : find(db.rows('Jobs'), 'JobNo', String(jn)); return j ? String(j.QuoteNo == null ? '' : j.QuoteNo) : ''; }
+function oB21Pay_(db, cash) { return oB21Fill_(oB21Get_(db, cash ? 'EmailCash' : 'EmailNoCash'), { Company: co_(db).name }); }
+function oB21Text_(db, what, no) { // -> {text, key}
+  var co = co_(db), v = { Company: co.name }, k = '', cu = {}, Q = { project: '', type: '' };
+  var cust = function (id) { return find(db.rows('Customers'), 'CustID', id) || {}; }, who = function (x) { return x || oUncell_(cu.ContactPerson).trim() || 'Sir / Madam'; };
+  if (what === 'Quote') {
+    var q = oQRow_(db, no), rev = num(q.Rev); Q = oB21Q_(db, String(q.QuoteNo)); cu = cust(q.CustID); k = rev > 0 ? 'EmailQuoteRev' : 'EmailQuote';
+    v.No = String(q.QuoteNo) + (rev ? ' Rev ' + rev : ''); v.Amount = Q.t ? oB21Tk_(Q.t.total) : ''; v.Contact = who(Q.att); v.Date = oDayTxt_(oDay_(q.QuoteDate));
+    v.Validity = String(qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : num(S(db, 'QuoteValidityDays', 30)));
+    v.Scope = OB21_EM_.some(function (x) { return x[0] === 'EmailScope' + Q.type; }) ? oB21Get_(db, 'EmailScope' + Q.type) : '';
+  } else if (what === 'PI') {
+    var p = OAR_PDF_.PI[2](db, no); Q = oB21Q_(db, p.QuoteNo); cu = cust(p.CustID); k = 'EmailPI';
+    v.No = String(p.PINo); v.Amount = oB21Tk_(p.Amount); v.Contact = who(Q.att); v.Date = oDayTxt_(oDay_(p.PIDate));
+  } else if (what === 'Invoice') {
+    var i = oArInv_(db, no), x = docInfo(db, 'INV', String(i.InvNo)); Q = oB21Q_(db, oB21JobQ_(db, i.JobNo)); cu = cust(i.CustID); k = 'EmailInvoice';
+    v.No = String(i.InvNo); v.Amount = oB21Tk_(x.total); v.Contact = who(Q.att); v.Date = oDayTxt_(oDay_(i.InvDate)); v.DueDate = oB21Due_(db, i.InvDate, cu);
+    Q.pct = num(i.VATPct); Q.incl = vatIncl_(i);
+  } else if (what === 'Receipt') {
+    var r = oArRc_(db, no); cu = cust(r.PartyID); k = 'EmailReceipt'; v.No = String(r.PayID); v.Amount = oB21Tk_(r.Amount); v.Contact = who(''); v.Date = oDayTxt_(oDay_(r.PayDate));
+  } else if (what === 'Note') {
+    var n = oB12Row_(db, no), cn = String(n.Kind) === 'CN'; Q = oB21Q_(db, oB21JobQ_(db, n.JobNo)); cu = cust(n.CustID); k = cn ? 'EmailCN' : 'EmailDN';
+    v.No = String(n.NoteNo); v.Amount = oB21Tk_(noteTotal_(n)); v.Contact = who(Q.att); v.Ref = oUncell_(n.InvNo); v.Date = oDayTxt_(oDay_(n.NoteDate)); if (!cn) v.DueDate = oB21Due_(db, n.NoteDate, cu);
+  } else if (what === 'Challan') {
+    var c = oChRow_(db, no); Q = oB21Q_(db, blank(c.JobNo) ? c.QuoteNo : oB21JobQ_(db, c.JobNo)); cu = Q.q ? cust(Q.q.CustID) : {}; k = 'EmailChallan';
+    v.No = String(c.ChallanNo); v.Kind = String(c.Kind || '').toLowerCase(); v.Contact = who(Q.att); v.Date = oDayTxt_(oDay_(c.ChallanDate));
+  } else if (what === 'PO') {
+    var po = find(db.rows('POs'), 'PONo', no); if (!po || blank(po.PONo)) oFail_('NOTFOUND'); cu = find(db.rows('Suppliers'), 'SupID', po.SupID) || {}; k = 'EmailPO';
+    var sub = r2(sum(db.rows('POLines').filter(function (l) { return String(l.PONo) === String(po.PONo); }), function (l) { return r2(num(l.Qty) * num(l.Rate)); }));
+    v.No = String(po.PONo); v.Amount = sub > 0 ? oB21Tk_(r2(sub + r2(sub * num(po.VATPct)))) : ''; v.Vat = oB21Vat_(db, po.VATPct, false); v.Contact = who(''); v.Date = oDayTxt_(oDay_(po.PODate));
+  } else if (what === 'RFQ') {
+    var f = oB10Rfq_(db, no), due = oDay_(f.DueDate); k = 'EmailRFQ'; v.No = String(f.RFQNo); v.ByDate = due ? ' by ' + oDayTxt_(due) : ''; v.Date = oDayTxt_(oDay_(f.RFQDate));
+  } else oFail_('BADINPUT|document');
+  if (what !== 'PO' && what !== 'RFQ') { v.Customer = oUncell_(cu.Name); v.Project = Q.project || oUncell_(cu.Name) || 'your project'; if (!('Vat' in v)) v.Vat = oB21Vat_(db, Q.pct, Q.incl); v.Pay = oB21Pay_(db, Q.cash); v.VatPct = pctTxt(Q.pct); }
+  OB21_TOK_.forEach(function (t) { if (!(t in v) && t !== 'Contact') v[t] = ''; });
+  return { text: oB21Fill_(oB21Get_(db, k), v), key: k };
+}
+function oB21Body_(o) { // the message typed in the Email box (null = none: the old note path)
+  if (!o || o.body == null) return null;
+  if (typeof o.body !== 'string' || o.body.length > 4000) oFail_('BADINPUT|message');
+  var s = o.body.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim(); if (!s) oFail_('BADINPUT|message'); return s;
+}
+function officeEmailText(token, what, no) {
+  var L = officeGate_(token, null), a = oAcc_(L), env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
+  var can = what === 'Quote' ? oQCan_ : what === 'PO' || what === 'RFQ' ? oB10Can_ : what === 'PI' ? OAR_PDF_.PI[4] : what === 'Challan' ? function (x) { return oChCan_(x, String(oChRow_(db, no).Kind)); } : ['Invoice', 'Receipt', 'Note'].indexOf(what) >= 0 ? oArCan_ : oFail_('BADINPUT|document');
+  if (typeof no !== 'string' || !no || no.length > 60) oFail_('NOTFOUND');
+  if (!can(a)) oFail_('NOACCESS');
+  return oB21Text_(db, what, no);
+}
+OFFICE_WEB_API_.push('officeEmailText');
+OB21_EM_.forEach(function (e) { OB15_F_.push([e[0], 'mail', e[1], 'm', 0, 2000, e[0].indexOf('EmailScope') === 0 ? 'Used as {{Scope}} in the quote texts.' : /Vat$|NoVat|VatOn|VatIncl/.test(e[0]) ? 'Used as {{Vat}}.' : /Cash$/.test(e[0]) ? 'Used as {{Pay}}.' : 'Blank = the standard text. Fields: ' + OB21_TOK_.filter(function (t) { return t !== 'VatPct'; }).map(function (t) { return '{{' + t + '}}'; }).join(' ') + '.']); });
 
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {

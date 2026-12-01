@@ -26,7 +26,7 @@ function makeDom() {
             try { ctx.__a = JSON.parse(JSON.stringify(args)); const r = V(k + '.apply(null, __a)'); ok(r === undefined ? null : JSON.parse(JSON.stringify(r))); }
             catch (e) { (global.ERRS = global.ERRS || []).push(k + ':' + e.message); fail(new w.Error(e.message)); } }, 1); };
         } }); return p; } } };
-      w.open = () => null; w.HTMLElement.prototype.scrollIntoView = function () {};
+      w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ w.HTMLElement.prototype.scrollIntoView = function () {};
     } });
   return dom;
 }
@@ -109,7 +109,7 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
     ok('B5a receipt PDF: download, tab closed, toast', /^https:\/\/drive\.google\.com\/uc\?export=download&id=/.test(P.href) && P.shut && /Downloads/.test(toast()), [P.href, P.shut, toast()]);
     P = pop(); click($('#arppr')); await wait(150);
     ok('B5b receipt Print opens the PDF, tab kept', /\/file\/d\/.+\/view/.test(P.href) && !P.shut, [P.href, P.shut]);
-    w.open = () => null; }
+    w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ }
   // AR6 receipt on account, then applied later
   V(`PD.insert('Proformas', { PINo: 'CAE/PI/2026/981', QuoteNo: 'CAE/Q/2026/982', PIDate: new Date(), CustID: 'CUST-0981', Amount: 500, Status: 'Sent' })`);
   click($('#arvb')); await wait(150); click($('#arb')); await wait(20); click(tile('invoices')); await wait(150); click($('#artb .chip[data-k="rc"]')); await wait(60); click($('#arnr')); await wait(20); pick($('#arcu'), 'CUST-0981'); await wait(5);

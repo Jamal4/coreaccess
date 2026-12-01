@@ -190,9 +190,9 @@ function makeQrLabels(db, kind) {
   trashSame_(folder, name); trashSame_(folder, name + '.pdf');
   var doc = DocumentApp.create(name), body = doc.getBody(), cols = 3, rows = [];
   body.setPageWidth(595.28).setPageHeight(841.89).setMarginTop(28).setMarginBottom(28).setMarginLeft(28).setMarginRight(28);
-  var hd = body.getChild(0).asParagraph(); hd.setText('Core Access Engineering Ltd. · QR labels · ' + kind + ' · ' + list.length + ' labels · cut along the lines'); hd.editAsText().setFontFamily('Arial').setFontSize(8).setForegroundColor('#5F676E');
+  var hd = body.getChild(0).asParagraph(); hd.setText('Core Access Engineering Ltd. · QR labels · ' + kind + ' · ' + list.length + ' labels · cut along the lines'); hd.editAsText().setFontFamily('Arial').setFontSize(8).setForegroundColor('#000000');
   for (var i = 0; i < list.length; i += cols) { var r = list.slice(i, i + cols).map(function () { return ''; }); while (r.length < cols) r.push(''); rows.push(r); }
-  var t = body.appendTable(rows); t.setBorderColor('#D5D8DA');
+  var t = body.appendTable(rows); t.setBorderColor('#000000');
   list.forEach(function (x, k) {
     var cell = t.getCell(Math.floor(k / cols), k % cols), p = cell.getChild(0).asParagraph();
     cell.setPaddingTop(8).setPaddingBottom(8);
@@ -200,7 +200,7 @@ function makeQrLabels(db, kind) {
     var resp = res[k];
     if (resp.getResponseCode() === 200) p.appendInlineImage(resp.getBlob()).setWidth(110).setHeight(110);
     else { p.setText('[QR not loaded]'); bad.push(x.code); }
-    [[x.code, 13, true, '#000000'], [x.name, 8, false, '#2B3036'], [x.sub, 7, false, '#5F676E']].forEach(function (z) {
+    [[x.code, 13, true, '#000000'], [x.name, 8, false, '#000000'], [x.sub, 7, false, '#000000']].forEach(function (z) {
       if (!z[0]) return;
       var q = cell.appendParagraph(z[0]); q.setAlignment(DocumentApp.HorizontalAlignment.CENTER).setSpacingBefore(0).setSpacingAfter(0);
       q.editAsText().setFontFamily('Arial').setFontSize(z[1]).setBold(z[2]).setForegroundColor(z[3]);
