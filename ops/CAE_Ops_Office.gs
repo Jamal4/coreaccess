@@ -3640,6 +3640,7 @@ function oSgPut_(token, pre, kind, staffId, b64) {
   var env = oEnv_();
   oSgSlow_(env, pre.email); // every try counts, refused ones too
   if (kind === 'stamp' ? !oIsDir_(oAcc_(pre)) : (typeof staffId !== 'string' || !staffId)) oFail_(kind === 'stamp' ? 'NOACCESS' : 'NOSTAFF');
+  if (kind === 'seal' && !oIsDir_(oAcc_(pre))) oFail_('NOACCESS'); // B23: a director's seal / chop = Directors only
   if (kind === 'sig' && !oIsDir_(oAcc_(pre)) && String(pre.staff || '') !== staffId.trim()) oFail_('NOACCESS'); // before any work
   var bytes = oB64Dec_(b64);
   if (!bytes) oFail_(typeof b64 === 'string' && b64.length > Math.ceil(OSG_MAX_ / 3) * 4 + 4 ? 'BADIMG|size' : 'BADIMG|type');
@@ -3653,13 +3654,14 @@ function oSgPut_(token, pre, kind, staffId, b64) {
       if (!row) oFail_(oIsDir_(oAcc_(L)) ? 'NOSTAFF' : 'NOACCESS');
       staffId = oUncell_(row.StaffID).trim();
       if (!oSgMay_(L, staffId)) oFail_('NOACCESS');
-      key = 'OSG:' + staffId; name = 'Signature_' + staffId.replace(/[^\w-]/g, '') + '_' + now;
+      if (kind === 'seal' && !oIsDir_(oAcc_(L))) oFail_('NOACCESS');
+      key = (kind === 'seal' ? 'OSG_SEAL:' : 'OSG:') + staffId; name = (kind === 'seal' ? 'Seal_' : 'Signature_') + staffId.replace(/[^\w-]/g, '') + '_' + now;
     }
     var d = oSgDrv_(), old = oSgRec_(env, key), id = d.add(name + (im.mime === 'image/png' ? '.png' : '.jpg'), im.mime, bytes);
     env.put(key, { f: id, by: L.email, at: now, n: bytes.length, m: im.mime, w: im.w, h: im.h, sys: 1 });
     if (old && old.sys === 1 && old.f !== id) d.bin(old.f); // seed files (user's own masters) stay in the folder
-    try { log_(db, kind === 'stamp' ? 'Company stamp' : 'Signature', kind === 'stamp' ? '' : staffId, 'saved by ' + L.email + ' (' + bytes.length + ' bytes)'); } catch (e) { /* log only */ }
-    return kind === 'stamp' ? oSgStampView_(env, false) : oSgView_(env, staffId, row, false);
+    try { log_(db, kind === 'stamp' ? 'Company stamp' : kind === 'seal' ? 'Director seal' : 'Signature', kind === 'stamp' ? '' : staffId, 'saved by ' + L.email + ' (' + bytes.length + ' bytes)'); } catch (e) { /* log only */ }
+    return kind === 'stamp' ? oSgStampView_(env, false) : kind === 'seal' ? oB23SealView_(env, staffId, row, false) : oSgView_(env, staffId, row, false);
   });
 }
 function officeSigSave(token, staffId, b64) { var L = officeGate_(token, null); return oSgPut_(token, L, 'sig', staffId, b64); }
@@ -3752,6 +3754,13 @@ function oSgApply_(db, what, s) {
     s.blocks.splice.apply(s.blocks, [i, 1].concat(rest.length ? [{ t: 'sig', cols: rest }] : []));
   }
   if (OSG_SIGN_) s.blocks.splice(i >= 0 ? i : s.blocks.length, 0, sg); // off: kept for a later change of mind
+  var es = OB23_ON_; // B23: an e-stamped copy (asked for in the office app) — one block at the very end, clear of the other side's boxes
+  if (es && es.what === what) {
+    s.blocks.push({ t: 'osign', head: OSG_HEAD_, s: es.s, role: 'Date: ' + es.d, stamp: es.seal });
+    s.blocks.push({ t: 'p', text: 'E-stamped copy — signed electronically by ' + es.s.name + (es.s.title ? ', ' + es.s.title : '') + ', on ' + es.d + '.', size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
+    if (typeof s.file === 'string') s.file = s.file + ' (e-stamp ' + es.tag + ')';
+    return s;
+  }
   s.blocks.push({ t: 'p', text: OSG_LINE_, size: 7.5, italic: true, color: 'grey', before: 6, after: 0 });
   return s;
 }
@@ -7845,6 +7854,77 @@ function oB22Last_(db, skip) {
   Object.keys(o).forEach(function (k) { delete o[k].d; });
   return o;
 }
+
+// ===================== Batch 23 — e-stamp / e-sign block (user 30 Nov) =====================
+// Documents stay "computer-generated, no signature required". A Director may make an extra **e-stamped copy** of a document:
+// one block at the very end = the chosen director's signature (My signature), his own seal / chop (HR › Users & access; none =
+// the company stamp), name, designation (Staff record), date. Saved in Drive next to the normal PDF as "<file> (e-stamp <name>)",
+// never linked on the record (the normal PDF stays the record's PDF); each one is logged ("E-stamp").
+var OB23_ON_ = null; // {what, s: {id, name, title, sig}, seal, d, tag} while an e-stamped copy is made
+var OB23_DOCS_ = { Quote: ['Quotes', 'QuoteNo'], PI: ['Proformas', 'PINo'], Invoice: ['Invoices', 'InvNo'], Receipt: ['Payments', 'PayID'],
+  Note: ['Notes', 'NoteNo'], PO: ['POs', 'PONo'], RFQ: ['RFQs', 'RFQNo'], Challan: ['Challans', 'ChallanNo'] };
+function oB23IsDirRow_(s) { return !!s && oSgActive_(s) && /director|chairman/i.test(oUncell_(s.Role)); }
+function oB23SealView_(env, staffId, row, withImg) {
+  var r = oSgRec_(env, 'OSG_SEAL:' + staffId), d = oSgDrv_(), i = r ? d.info(r.f) : null, o = { staff: staffId, name: row ? oUncell_(row.Name) : '', on: !!i, bytes: i ? i.size : 0, at: r && i ? +r.at || 0 : 0, img: '' };
+  if (withImg && i && /^image\/(png|jpeg)$/.test(i.mime)) { var b = d.b64(r.f); if (b) o.img = 'data:' + i.mime + ';base64,' + b; }
+  return o;
+}
+function oB23Dir_(L) { if (!oIsDir_(oAcc_(L))) oFail_('NOACCESS'); }
+function officeSealGet(token, staffId) {
+  var L = officeGate_(token, null), env = oEnv_(); oB23Dir_(L); oSgSlow_(env, L.email, true);
+  var row = oSgStaff_(env.db(), staffId); if (!oB23IsDirRow_(row)) oFail_('NOSTAFF');
+  return oB23SealView_(env, oUncell_(row.StaffID).trim(), row, true);
+}
+function officeSealSave(token, staffId, b64) {
+  var L = officeGate_(token, null); oB23Dir_(L);
+  var row = oSgStaff_(oEnv_().db(), staffId); if (!oB23IsDirRow_(row)) oFail_('NOSTAFF');
+  return oSgPut_(token, L, 'seal', oUncell_(row.StaffID).trim(), b64);
+}
+function officeSealRemove(token, staffId) {
+  var L = officeGate_(token, null), env = oEnv_(); oB23Dir_(L); oSgSlow_(env, L.email);
+  return env.lock(function () {
+    var L2 = officeSession_(token); oB23Dir_(L2);
+    var db = env.db(), row = oSgStaff_(db, staffId); if (!oB23IsDirRow_(row)) oFail_('NOSTAFF');
+    var id = oUncell_(row.StaffID).trim(), old = oSgRec_(env, 'OSG_SEAL:' + id);
+    env.put('OSG_SEAL:' + id, { off: 1, by: L2.email, at: env.now() });
+    if (old && old.sys === 1) oSgDrv_().bin(old.f);
+    try { log_(db, 'Director seal', id, 'removed by ' + L2.email); } catch (e) { /* log only */ }
+    return oB23SealView_(env, id, row, false);
+  });
+}
+// The directors who may e-stamp (active Staff whose designation says Director / Chairman), with what is on file.
+function officeEStampList(token) {
+  var L = officeGate_(token, null), env = oEnv_(); oB23Dir_(L);
+  var db = env.db(); if (!db) oFail_('BUSY');
+  var st = oSgRec_(env, 'OSG_STAMP');
+  return { stamp: !!(st && oSgDrv_().info(st.f)), dirs: db.rows('Staff').filter(oB23IsDirRow_).map(function (s) {
+    var id = oUncell_(s.StaffID).trim(), sg = oSgRec_(env, 'OSG:' + id), se = oSgRec_(env, 'OSG_SEAL:' + id), d = oSgDrv_();
+    return { id: id, name: oUncell_(s.Name).trim(), title: oUncell_(s.Role).trim(), sig: !!(sg && d.info(sg.f)), seal: !!(se && d.info(se.f)), me: String(L.staff || '') === id };
+  }) };
+}
+// officeEStampPdf(token, what, no, staffId) -> {url, file, by}. Directors only; refused: cancelled record (ESTATE|Cancelled),
+// draft challan (ESTATE|Draft), not a director (NOSTAFF), no signature on file (NOSIG).
+function officeEStampPdf(token, what, no, staffId) {
+  var L = officeGate_(token, null), env = oEnv_(); oB23Dir_(L);
+  if (typeof what !== 'string' || !oHas_(OB23_DOCS_, what)) oFail_('BADINPUT|what');
+  if (typeof no !== 'string' || !no || no.length > 40) oFail_('NOTFOUND');
+  var db = env.db(); if (!db) oFail_('BUSY');
+  var M = OB23_DOCS_[what], row = db.hasTab(M[0]) ? find(db.rows(M[0]), M[1], no) : null; if (!row) oFail_('NOTFOUND');
+  if (String(row.Status) === 'Cancelled' || String(row.ChequeStatus || '') === 'Cancelled') oFail_('ESTATE|Cancelled');
+  if (what === 'Challan' && String(row.Status) === 'Draft') oFail_('ESTATE|Draft');
+  var srow = oSgStaff_(db, staffId); if (!oB23IsDirRow_(srow)) oFail_('NOSTAFF');
+  var id = oUncell_(srow.StaffID).trim(), sg = oSgRec_(env, 'OSG:' + id), dv = oSgDrv_(); if (!sg || !dv.info(sg.f)) oFail_('NOSIG');
+  oSgSlow_(env, L.email);
+  var se = oSgRec_(env, 'OSG_SEAL:' + id), st = oSgRec_(env, 'OSG_STAMP'), seal = se && dv.info(se.f) ? se.f : (st && dv.info(st.f) ? st.f : '');
+  var nm = oUncell_(srow.Name).trim(), d = longDate(new Date(env.now()));
+  var on = { what: what, s: { id: id, name: nm, title: oUncell_(srow.Role).trim(), sig: sg.f }, seal: seal, d: d, tag: nm.replace(/[^\w .-]/g, '').slice(0, 40) };
+  var k0 = OB23_ON_, prev = OQ_ACT_, stb = QF5_STUB_ || {}, r; OB23_ON_ = on; OQ_ACT_ = 'office:' + L.email;
+  try { r = (stb.make || makePdf)(db, what, String(row[M[1]]), { noLink: true, noLog: true }); } finally { OB23_ON_ = k0; OQ_ACT_ = prev; }
+  var url = String(r && r.url || ''); if (!/^https:\/\/(docs|drive)\.google\.com\//.test(url)) oFail_('BUSY');
+  try { log_(db, 'E-stamp', String(row[M[1]]), what + ' e-stamped copy · ' + nm + ' (' + on.s.title + ')' + (se && seal === se.f ? ' · own seal' : seal ? ' · company stamp' : ' · no seal') + ' · made by ' + L.email + ' · ' + String(r.file || '')); } catch (e) { /* log only */ }
+  return { url: url, file: String(r.file || ''), by: nm };
+}
+OFFICE_WEB_API_.push('officeSealGet', 'officeSealSave', 'officeSealRemove', 'officeEStampList', 'officeEStampPdf');
 
 // LAST statement of the LAST file: guard every public function of the project (see header).
 oGuardAll_(OFFICE_G_);
