@@ -50,6 +50,6 @@
             var mk = function () { var c = { getChild: function () { return { asParagraph: function () { return P(); } }; }, appendParagraph: function () { return P(); } }; ['setPaddingTop', 'setPaddingBottom', 'setPaddingLeft', 'setPaddingRight', 'setVerticalAlignment'].forEach(function (m) { c[m] = function () { return c; }; }); return c; };
             var body = { appendParagraph: function () { return P(); }, appendTable: function () { var t = { setBorderWidth: function () { return t; }, setColumnWidth: function (i, w) { W.push(i + ':' + w); return t; }, getCell: function (r0, i) { return mk(); } }; return t; } };
             var ni = OSG_NOIMG_; OSG_NOIMG_ = true; try { BLOCKS_.osign(body, o1); } finally { OSG_NOIMG_ = ni; }
-            eq('CH-35 the maker signs: new challan stores MadeByID; its PDF signer = that staff (Issued by); an old one by Staff name; an unknown maker = name only, no image; stamp column right beside the sign (160 + 80 pt, left half)',
-              [row.MadeBy, row.MadeByID, (o1.s || {}).id, o1.role, (o2.s || {}).name, (o3.s || {}).id === '' && (o3.s || {}).sig === '', W.join(',')].join('|'), 'Sig Maker|STF-002|STF-002|Issued by|Jamal Uddin|true|0:160,1:80'); })();
+            eq('CH-35 the maker signs: new challan stores MadeByID; its PDF signer = that staff (Issued by); an old one by Staff name; an unknown maker = name only, no image; signature + stamp side by side in one 270 pt cell (B23b)',
+              [row.MadeBy, row.MadeByID, (o1.s || {}).id, o1.role, (o2.s || {}).name, (o3.s || {}).id === '' && (o3.s || {}).sig === '', W.join(',')].join('|'), 'Sig Maker|STF-002|STF-002|Issued by|Jamal Uddin|true|0:270'); })();
         } catch (e) { eq('CH-C5 crashed', String(e && e.message || e), 'no crash'); } })();

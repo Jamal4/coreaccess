@@ -967,9 +967,24 @@ function oPdfDir_(base, path, make) {
   }
   return f;
 }
+// B23b (user 1 Dec 21:11 "all pdfs in a subfolder by year"): the reports too -> PDF > <report> > <year> (the month's year for
+// expenses / VAT books, else this year). Challans stay in their job folder (17 Nov decision).
+var OPDF_RPT_ = { Track: 'Track record', Recv: 'Receivables', Exp: 'Expenses', Vat: 'VAT books', Fa: 'Fixed assets' };
+function oPdfRptPath_(what, now) {
+  if (typeof what !== 'string' || !oHas_(OPDF_RPT_, what)) return null;
+  var m = what === 'Exp' ? OB17_OPT_ : what === 'Vat' ? OB18_OPT_ : null, mo = m && typeof m.month === 'string' ? m.month : '';
+  var y = /^20\d\d-\d\d$/.test(mo) ? mo.slice(0, 4) : oDayOf_(now == null ? Date.now() : now).slice(0, 4);
+  return [{ n: 'PDF' }, { n: OPDF_RPT_[what] }, { n: y }];
+}
 // makePdf, new folders. make0 = the original makePdf, base() = the Core Access Ops folder.
 function oPdfMake_(db, what, no, o, make0, base, self) {
   var args = [db, what, no, o];
+  if (!(o && o.folder) && oPdfRptPath_(what)) { // B23b: reports by year
+    var rd = null; try { rd = oPdfDir_(base(), oPdfRptPath_(what), true); } catch (e) { rd = null; }
+    if (!rd) return make0.apply(self, args);
+    var o3 = {}; if (o && typeof o === 'object') Object.keys(o).forEach(function (q) { o3[q] = o[q]; }); o3.folder = rd;
+    return make0.call(self, db, what, no, o3);
+  }
   if ((o && o.folder) || typeof what !== 'string' || !oHas_(OPDF_, what)) return make0.apply(self, args);
   var dir = null;
   try { var p = oPdfPath_(db, what, no); dir = p ? oPdfDir_(base(), p, true) : null; } catch (e) { try { Logger.log('PDF folder: ' + e.message); } catch (x) { /* no logger */ } dir = null; }
@@ -3778,8 +3793,8 @@ function oSgImgInto_(p, fileId, w, h) {
   try {
     var bl = oSgDrv_().blob(fileId); if (!bl) return false;
     var im = p.appendInlineImage(bl), iw = im.getWidth(), ih = im.getHeight(), k = Math.min(w / iw, h / ih, 1);
-    im.setWidth(Math.max(1, Math.round(iw * k))).setHeight(Math.max(1, Math.round(ih * k)));
-    return true;
+    var fw = Math.max(1, Math.round(iw * k)); im.setWidth(fw).setHeight(Math.max(1, Math.round(ih * k)));
+    return fw; // width in pt (truthy)
   } catch (e) { return false; }
 }
 function oSgImgAt_(p, fileId, w, h) { // B2: a small photo put at the start of paragraph p (a quote line's cell), the text after it
@@ -3808,22 +3823,23 @@ function oSgTileAt_(cell, fileId, w, h) { // B21 (user 30 Nov): a quote line's i
     return true;
   } catch (e) { try { if (t) t.removeFromParent(); } catch (x) { /* left as it is */ } return false; }
 }
-if (typeof BLOCKS_ === 'object' && BLOCKS_) BLOCKS_.osign = function (body, b) {
+if (typeof BLOCKS_ === 'object' && BLOCKS_) BLOCKS_.osign = function (body, b) { // B23b (user 1 Dec 21:11): signature and stamp side by side on one row, ~1 cm apart, both above the line; name / designation / date under the line
   var s = b.s || null;
   if (!b.headIn) para_(body, b.head || OSG_HEAD_, { size: 9, bold: true, color: 'teal', before: 6, after: 0 });
-  var tb = body.appendTable([['', '']]); tb.setBorderWidth(0); tb.setColumnWidth(0, 160); tb.setColumnWidth(1, 80); // the stamp sits right beside the signature (left half, clear of the other side's box)
-  var c0 = tb.getCell(0, 0), c1 = tb.getCell(0, 1);
-  [c0, c1].forEach(function (c) { c.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(0).setPaddingRight(4); c.setVerticalAlignment(DocumentApp.VerticalAlignment.BOTTOM); });
-  var p0 = c0.getChild(0).asParagraph(), has = oSgImgInto_(p0, s && s.sig, 150, 46);
+  var tb = body.appendTable([['']]); tb.setBorderWidth(0); tb.setColumnWidth(0, 270); // one cell: the block stays together
+  var c0 = tb.getCell(0, 0); c0.setPaddingTop(2).setPaddingBottom(2).setPaddingLeft(0).setPaddingRight(4); c0.setVerticalAlignment(DocumentApp.VerticalAlignment.BOTTOM);
+  var p0 = c0.getChild(0).asParagraph(), sw = oSgImgInto_(p0, s && s.sig, 150, 46);
+  var sp = function (n) { var tx = p0.appendText(new Array(n + 1).join(' ')); tx.setFontFamily('Arial'); tx.setFontSize(20); }; // a space of 20 pt Arial = 5.56 pt
   if (b.headIn) { var hd = b.head || OSG_HEAD_; styleP_(c0.insertParagraph(0, hd), hd, { size: 9, bold: true, color: 'teal', before: 6, after: 2 }); } // B23: the heading travels with the block (never left alone at a page foot)
-  styleP_(p0, '', { before: has ? 4 : 40, after: 0, line: 1 });
-  styleP_(c0.appendParagraph('______________________________'), '______________________________', { size: 9, color: 'grey', after: 1 });
+  styleP_(p0, '', { before: sw ? 4 : 40, after: 0, line: 1 });
+  var tw = 0;
+  if (b.stamp && !OSG_NOIMG_) { sp(sw ? 5 : 32); tw = oSgImgInto_(p0, b.stamp, 76, 76); } // 5 spaces = 1 cm after the signature; no signature: 32 spaces = 178 pt of signing space first
+  var lw = Math.max(150, (sw || 150) + (tw ? 28 + tw : 0)), ln = new Array(Math.round(lw / 5) + 1).join('_'); // the line runs under signature + stamp (underscore = 5 pt at 9 pt Arial)
+  styleP_(c0.appendParagraph(ln), ln, { size: 9, color: 'grey', after: 1 });
   styleP_(c0.appendParagraph(s && s.name ? s.name : 'Name: ______________________'), s && s.name ? s.name : 'Name: ______________________', { size: 9.5, bold: !!(s && s.name), after: 0 });
   var t = s ? [s.title, b.role].filter(function (x) { return !!x; }).join(' · ') : '', tl = t || (s && s.name ? '' : 'Designation: ________________');
   if (tl) styleP_(c0.appendParagraph(tl), tl, { size: 8.5, color: 'grey', after: 0 });
   if (b.date) styleP_(c0.appendParagraph('Date: ' + b.date), 'Date: ' + b.date, { size: 8.5, color: 'grey', after: 0 }); // B23
-  var p1 = c1.getChild(0).asParagraph();
-  if (!oSgImgInto_(p1, b.stamp, 76, 76)) styleP_(p1, '', { after: 0 });
 };
 // makePdf: o.signer (StaffID) = the name picked by whoever makes the PDF (optional documents, or commercial ones without
 // PreparedBy). Panel "Make a PDF" passes it; the Docs list gets the signer names (_signers).
@@ -7553,7 +7569,7 @@ function selfTestOffice() {
         // renderer with a fake document
         var calls = [], P2 = function () { var p = { t: '', imgs: [], setSpacingBefore: function () { return p; }, setSpacingAfter: function () { return p; }, setLineSpacing: function () { return p; }, setAlignment: function () { return p; },
           setIndentStart: function () { return p; }, setIndentFirstLine: function () { return p; }, editAsText: function () { var t = {}; ['setFontFamily', 'setFontSize', 'setForegroundColor', 'setBold', 'setItalic'].forEach(function (m) { t[m] = function () { return t; }; }); return t; },
-          appendInlineImage: function (bl) { var im = { w: bl.w, h: bl.h, getWidth: function () { return im.w; }, getHeight: function () { return im.h; }, setWidth: function (x) { im.w = x; return im; }, setHeight: function (x) { im.h = x; return im; } }; p.imgs.push(im); calls.push(im); return im; } }; return p; };
+          appendText: function (x) { var tx = { setFontFamily: function () { return tx; }, setFontSize: function () { return tx; } }; p.t += x; return tx; }, appendInlineImage: function (bl) { var im = { w: bl.w, h: bl.h, getWidth: function () { return im.w; }, getHeight: function () { return im.h; }, setWidth: function (x) { im.w = x; return im; }, setHeight: function (x) { im.h = x; return im; } }; p.imgs.push(im); calls.push(im); return im; } }; return p; };
         var paras = [], body = { appendParagraph: function (t) { var p = P2(); p.t = t; paras.push(p); return p; }, appendTable: function () {
           var mk = function () { var kids = [P2()], c = { getChild: function (i) { return { asParagraph: function () { return kids[i]; } }; }, appendParagraph: function (t) { var p = P2(); p.t = t; kids.push(p); paras.push(p); return p; } };
             ['setPaddingTop', 'setPaddingBottom', 'setPaddingLeft', 'setPaddingRight', 'setVerticalAlignment'].forEach(function (m) { c[m] = function () { return c; }; }); return c; };
