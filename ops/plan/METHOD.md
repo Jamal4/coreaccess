@@ -1,0 +1,22 @@
+# Method — every build batch
+Repo **Jamal4/coreaccess** (add with push access). Branch `bNN-<name>` from main. Sources = 16 files (ops/*.gs + ops/Office.html). Tests stay in the harness (ops/test), never in the production scripts.
+
+## Harness
+`cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh ..` → print only the summary line (B24: server 1756 / 0).
+Pages, one at a time: `node h/pg/<name>.js ..` (last line = `page-x n/n`) — counts at B24: pg_b24 6 · pg_b23 6 · pg_b22 9 · pg_b21 11 · pg_b20 12 · pg_b19 17 · pg_b18 16 · pg_b17 18 · pg_b15 8 · pg_b14 10 · pg_b13 11 · pg_b12 15 · pg_b11 10 · pg_b10 20 · pg_b9 13 · pg_b8 18 · pg_tr 29 · pg_ar 38 · pg_ac 29 · pg_m2 30 · pg_ch 33 · pg_f 35 · pg_w4g 79 · pg_m3_r18 116.
+A new batch adds `tools9/bNN_block.js` (server, listed in run_ac_tests.sh) + `h/pg/pg_bNN.js` (page) and adds them to this list. New server calls go on `OFFICE_WEB_API_` (pg_b11 P0 checks) and must start with `officeGate_(token, …)` (self-test O73). The harness runs with `B24_ON_ = false` (b24_block turns it on). Page tests reach read-only lists through `officeB24` (the proxy sees `officeB24`, inner name = args[1]).
+
+## TEST install (Claude in Chrome)
+Apps Script project `1aZ5DH6Gr_FgcMUP1gM2vMHJ9Qfq1FLbgIUzY5vrXJE3vDQnXNPwMhfTS`. In the editor tab (javascript_tool): fetch `https://raw.githubusercontent.com/Jamal4/coreaccess/<sha>/ops/<file>` (works), sha256 per Monaco model, map models to files by the old commit's sha256, `pushEditOperations` on the changed models only; click into the editor + Ctrl+S, wait for the cloud icon (can take ~30 s), reload, sha256 all 16 = repo. Close the "signed in as" popup with OK.
+Manage deployments: check the row names (MAIN … / TEST …) before Edit — they swap places; Version must say **New version**; description `TEST - rNN BNN: … (<sha>)`.
+TEST web app: `…/macros/s/AKfycbxCJqJWFmxhP6j1RFhEmZTq7CZevSumUSfYDBpklD2H2PT3FcajW2kAa_Eds8sV9IcXMQ/exec` — needs the user's app login (Claude can't type passwords; never sign out). After a deployment reload the web app. Wait ~10 s after load; don't click the Google notice bar early (it opens "Learn more"). The app is a sandboxed iframe: screenshots + clicks only. Home: chip **AC** (≈575, 242) filters the Accounts tiles (row 1 y≈400: 340 / 550 / 760 / 965 / 1170; row 2 y≈575), Home button ≈(288, 178) — in a 1512 × 800 window with the notice bar.
+**Server time per call**: Apps Script › Executions (read with javascript_tool: innerText lines with "Web app"); clicking a row shows its console lines (`B24 hit / run … stored / bump …`). No timing code in the scripts.
+
+## Go-live (start of the next chat, on the user's order)
+Editor 16 files sha256 = branch head → main deployment `AKfycbzuf7yk…` → New version, description `MAIN Batch NN go-live: … (<sha>)`, rollback = previous main version → PR bNN → main, merge → README LOCKED line + batch file LIVE.
+
+## Records
+TEST and main share **one DB**. Prefer no saves. Any record made for a check = "TEST …", deleted (DB + Drive) in the same chat, Sequences reset. After **any DB edit outside the app** (Sheets connector, script editor), run Web app menu › **Speed cache: clear** (or `menuB24Reset` in the editor) — hand edits in the sheet clear their tab by themselves.
+
+## Token rules
+Read only README + the batch file + this. Print only test summary lines. Screenshots only when something fails or a screen must be checked (scale ≤ 0.4; a `scroll` action returns a full image — use the AC chip / keys instead). Report before / after as one short table.
