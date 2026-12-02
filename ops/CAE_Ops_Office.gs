@@ -5036,6 +5036,7 @@ function b24Bump_(tabs) {
   var o = {}, v = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   tabs.forEach(function (t) { o['B24V:' + t] = v; if (B24_V_) B24_V_['B24V:' + t] = v; });
   try { PropertiesService.getScriptProperties().setProperties(o); } catch (e) { /* TTL bounds it */ }
+  console.log('B24 bump ' + tabs.join(','));
 }
 function b24Mark_(t) { // a tab is (about to be) written
   if (!B24_ON_) return;
@@ -5070,6 +5071,13 @@ function b24Get_(keys) { // {key: string} for the whole, checked entries
     if (b24Md5_(s) === m[2]) out[k] = s;
   });
   return out;
+}
+function b24HasDate_(v, n) { // a Date anywhere in a result (JSON would turn it into text: not stored)
+  if (v instanceof Date) return true;
+  if (!v || typeof v !== 'object' || n > 12) return false;
+  if (Array.isArray(v)) { for (var i = 0; i < v.length; i++) if (b24HasDate_(v[i], n + 1)) return true; return false; }
+  for (var k in v) if (Object.prototype.hasOwnProperty.call(v, k) && b24HasDate_(v[k], n + 1)) return true;
+  return false;
 }
 function b24Enc_(v) { // tab values -> text (dates kept)
   return JSON.stringify(v.map(function (r) { return r.map(function (c) { if (c instanceof Date) { if (isNaN(c.getTime())) throw new Error('date'); return { d: c.getTime() }; } return c; }); }));
@@ -5128,16 +5136,18 @@ function officeB24(token, name, rest, have) {
   var key = 'B24R:' + b24Md5_(name + '|' + JSON.stringify(args.slice(1)) + '|' + JSON.stringify([L.email, L.name, L.staff, L.epoch || 0, oAcc_(L)]) + '|' + day); // the login and its rights
   var V = b24Vers_(), got = V ? b24Get_([key])[key] : null, e = null;
   if (got) { try { e = JSON.parse(got); } catch (x) { e = null; } }
-  if (e && e.d && Object.keys(e.d).every(function (t) { return b24Ver_(t) === e.d[t]; })) return have && have === e.h ? { h: e.h, same: 1 } : { h: e.h, r: JSON.parse(e.r) };
+  if (e && e.d && Object.keys(e.d).every(function (t) { return b24Ver_(t) === e.d[t]; })) { console.log('B24 hit ' + name); return have && have === e.h ? { h: e.h, same: 1 } : { h: e.h, r: JSON.parse(e.r) }; }
   var vers = {}; if (V) Object.keys(V).forEach(function (k) { vers[k] = V[k]; }); // the versions before the call
   var lk = OLK_.g, keepRd = B24_RD_, keepX = B24_X_, r, rd;
   B24_RD_ = {}; B24_X_ = 0;
   try { r = f.apply(null, args); rd = B24_RD_; } finally { var x = B24_X_; B24_RD_ = keepRd; B24_X_ = keepX + x; }
   var s = JSON.stringify(r === undefined ? null : r), h = b24Md5_(s), tabs = Object.keys(rd || {});
-  if (V && !x && lk === OLK_.g && tabs.length && !/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"/.test(s)) { // no Date objects in the result (JSON would change them)
+  var why = !V ? 'noversions' : x ? 'wrote' : lk !== OLK_.g ? 'lock' : !tabs.length ? 'untraced' : b24HasDate_(r, 0) ? 'date' : '';
+  if (!why) { // stored under the versions of the tabs it read
     var d = {}; tabs.forEach(function (t) { d[t] = String(vers['B24V:' + t] || '0') + '.' + String(vers['B24V:*'] || '0'); });
-    b24Put_(key, JSON.stringify({ d: d, h: h, r: s }));
+    why = b24Put_(key, JSON.stringify({ d: d, h: h, r: s })) ? 'stored' : 'toobig';
   }
+  console.log('B24 run ' + name + ' ' + why + ' ' + tabs.length + ' tabs ' + s.length + ' chars');
   return have && have === h ? { h: h, same: 1 } : { h: h, r: r };
 }
 OFFICE_WEB_API_.push('officeB24');
