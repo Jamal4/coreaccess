@@ -15,8 +15,8 @@
 | Batch | File | State |
 |---|---|---|
 | B24 speed core | B24.md | **LIVE** V132 (`be9d521`) |
-| B25 searchable dropdowns | B25.md | building (`b25-pick`) |
-| B26a tables: Sales / Projects / Yard / Workshop (+ paging, server search) | B26.md | — |
+| B25 searchable dropdowns | B25.md | built, TEST V133 (`51f0de5`) — **go-live next** |
+| B26a tables: Sales / Projects / Yard / Workshop (+ paging, server search) | B26.md | next build |
 | B26b tables: Accounts / Procurement / HR | B26.md | — |
 | B27 guidance in the app | B27.md | — |
 | B28 manual retake + screenshots to come + CodeRabbit | B28.md | — |
