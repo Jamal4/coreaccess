@@ -28,7 +28,7 @@ function makeDom() {
         const p = new Proxy({}, { get(_, k) {
           if (k === 'withSuccessHandler') return f => { ok = f; return p; };
           if (k === 'withFailureHandler') return f => { fail = f; return p; };
-          return (...args) => { calls.push(k); (global.ARGS = global.ARGS || {})[k] = args.slice(1); setTimeout(() => {
+          return (...args) => { calls.push(k); (global.ARGS = global.ARGS || {})[k] = args.slice(1); if (k === 'officeB24') global.ARGS[args[1]] = args[2]; setTimeout(() => {
             try { ctx.__a = JSON.parse(JSON.stringify(args)); const r = V(k + '.apply(null, __a)'); ok(r === undefined ? null : JSON.parse(JSON.stringify(r))); }
             catch (e) { (global.ERRS = global.ERRS || []).push(k + ':' + e.message); fail(new w.Error(e.message)); } }, 1); };
         } }); return p; } } };

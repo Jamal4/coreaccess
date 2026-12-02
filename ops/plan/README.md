@@ -1,0 +1,24 @@
+# Ops plan — START HERE (every chat)
+1. Read **only** this file + the one batch file the prompt names (+ METHOD.md when the batch builds code). **Never `project_read` claude/ops/AC_PLAN.md** — it is the archive (B1–B23, AC1/AC2, manual M0–M19). If one fact is truly needed from it, use `project_search` with a narrow query.
+2. **LOCKED** = done, tested, live. Never rebuild, re-test, re-install, re-check or ask about it. Only the user can unlock an item ("unlock X").
+3. Do only the batch the prompt names. Tick a box only when done and checked. At go-live: add one line to LOCKED here and mark the batch file LIVE, same commit.
+4. Repo mirror: `ops/plan/` in Jamal4/coreaccess holds the same files (project: `claude/ops/plan/`) — keep both equal at each commit.
+
+## LOCKED (short — details in the archive)
+- App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
+- Live: main deployment `AKfycbzuf7yk…` = **V132** (B24, code `be9d521`; rollback V129). Repo main = PR #43 merge.
+- B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
+- Tests at lock: server **1737 / 0**; page tests and counts in METHOD.md.
+- Standing rules (user): every PDF saved to Drive, opened from Drive, never downloaded; print pure black; every cancel / undo / write-off asked twice; PDFs in PDF › <type> › <year>, challans in the job's Challans folder; Docs API is off (Google-managed Cloud project) — don't plan on it; CAE/PO/2026/001 Robi — don't touch; change only what the batch names.
+
+## Queue — item 15, speed + usability round (user 2 Dec 20:34–20:42)
+| Batch | File | State |
+|---|---|---|
+| B24 speed core | B24.md | **LIVE** V132 (`be9d521`) |
+| B25 searchable dropdowns | B25.md | building (`b25-pick`) |
+| B26a tables: Sales / Projects / Yard / Workshop (+ paging, server search) | B26.md | — |
+| B26b tables: Accounts / Procurement / HR | B26.md | — |
+| B27 guidance in the app | B27.md | — |
+| B28 manual retake + screenshots to come + CodeRabbit | B28.md | — |
+
+Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.

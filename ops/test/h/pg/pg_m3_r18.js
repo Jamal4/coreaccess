@@ -236,7 +236,7 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
     ok('M3P70 a late failure after leaving: no message popped over the other screen', toast() === t0 && !$('#dlg'), [t0, toast()]);
     await toItem('RL-STD-20'); click($('#io')); await wait(80);
     ok('M3P71 a failure while still there: told', /Could not load the stock: BUSY/.test(toast()), toast());
-  } finally { V('oStDefs_ = __sl_;'); global.ERRS = (global.ERRS || []).filter(e => !/^officeStockList:BUSY$/.test(e)); }
+  } finally { V('oStDefs_ = __sl_;'); global.ERRS = (global.ERRS || []).filter(e => !/^office(StockList|B24):BUSY$/.test(e)); }
   // ---- CR run 4 (page): the unit is fixed once the item is in use
   fast(); w.eval("viewItem('RL-STD-20')"); await wait(150); click($('#ie')); await wait(40);
   const u20 = P("must(PD,'Items','ItemCode','RL-STD-20').Unit");

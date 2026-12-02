@@ -1,4 +1,6 @@
 # START HERE (every chat)
+> **Archive.** The live plan is `ops/plan/` (README.md = start here; one file per batch). Read this file only to search one fact.
+
 1. **LOCKED** below = done, tested, live. Never rebuild, re-test, re-install, re-check or ask about it again. Only the user can unlock an item ("unlock X").
 2. Do **only** what the user's prompt names (section NEXT: the previous batch's go-live + one batch). Everything else in this file is history / reference.
 3. Tick a box only when it is done and checked; when a batch goes live, move it into LOCKED in the same commit.
