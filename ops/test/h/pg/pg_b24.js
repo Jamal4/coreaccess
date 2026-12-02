@@ -1,5 +1,5 @@
 // jsdom page wired to the REAL server (all 15 .gs in a vm): node pg.js <dir with .gs + Office.html>
-// Batch 24: speed core — read-only lists go through officeB24; the page keeps its copy and sends its hash; unchanged = {same}, same screen
+// Batch 24: speed core (B26: the list now goes through officeTblPage inside officeB24) — read-only lists go through officeB24; the page keeps its copy and sends its hash; unchanged = {same}, same screen
 process.env.GSDIR = process.argv[2];
 const { ctx } = require('../h/run.js'), vm = require('vm'), fs = require('fs'), { JSDOM } = require('jsdom');
 const html = fs.readFileSync(process.argv[2] + '/Office.html', 'utf8');
@@ -50,8 +50,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await login('dir@p.com');
   calls = []; global.RES = []; global.ARGS = {}; w.viewQuotes(); await wait(250);
   const a1 = global.ARGS.officeB24, r1 = (global.RES.find(x => x[0] === 'officeB24') || [])[1] || {}, s1 = main();
-  ok('B24P1 the quote list goes through officeB24 (inner name + its arguments, token first), not the direct call', calls.indexOf('officeB24') >= 0 && calls.indexOf('officeQuoteList') < 0 && a1 && a1[0] === 'officeQuoteList' && JSON.stringify(a1[1]) === '[]' && a1[2] === '', [calls, a1]);
-  ok('B24P2 first answer = full result + hash; same data as the direct call', !!r1.h && JSON.stringify(r1.r) === JSON.stringify(V("officeQuoteList(" + JSON.stringify(V('PE.keys().filter(function(k){return k.indexOf("OS:")===0;})[0]').slice(3)) + ")")), [r1.h, Object.keys(r1)]);
+  ok('B24P1 the quote list goes through officeB24 (inner name + its arguments, token first), not the direct call', calls.indexOf('officeB24') >= 0 && calls.indexOf('officeQuoteList') < 0 && a1 && a1[0] === 'officeTblPage' && a1[1][0] === 'officeQuoteList' && JSON.stringify(a1[1][1]) === '[]' && a1[2] === '', [calls, a1]);
+  ok('B24P2 first answer = full result + hash; same data as the direct call', !!r1.h && JSON.stringify(r1.r) === JSON.stringify(V("officeTblPage(" + JSON.stringify(V('PE.keys().filter(function(k){return k.indexOf("OS:")===0;})[0]').slice(3)) + ", 'officeQuoteList', [], " + JSON.stringify(a1[1][2]) + ")")), [r1.h, Object.keys(r1)]);
   calls = []; global.RES = []; global.ARGS = {}; w.viewQuotes(); await wait(250);
   const a2 = global.ARGS.officeB24, r2 = (global.RES.find(x => x[0] === 'officeB24') || [])[1] || {};
   ok('B24P3 reopened: the page sends its hash, the server answers {same} (no data), the screen is the same', a2 && a2[2] === r1.h && r2.same === 1 && !('r' in r2) && main() === s1, [a2 && a2[2], r2]);

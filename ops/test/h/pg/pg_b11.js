@@ -48,7 +48,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const toast = () => $('#toast').textContent;
   const login = async em => { await wait(30); type($('#em'), em); type($('#pw'), 'GoodPass1'); click($('#go')); await wait(60); };
   const tile = k => $('.tile[data-k="' + k + '"]');
-  const called = [...new Set([...html.matchAll(/call\('(office\w+)'/g)].map(m => m[1]))], api = V('OFFICE_WEB_API_');
+  const called = [...new Set([...html.matchAll(/(?:call\(|tbCall\('\w+',)'(office\w+)'/g)].map(m => m[1]))], api = V('OFFICE_WEB_API_');
   ok('B11P0 every server call the page makes is on the web list (a staff login is never the script owner)', called.every(f => api.indexOf(f) >= 0) && called.length > 60, called.filter(f => api.indexOf(f) < 0));
   await login('acc@p.com');
   ok('B11P1 Accounts: Receivables tile ready (no SOON)', !!tile('receivables') && !tile('receivables').querySelector('.soon'));

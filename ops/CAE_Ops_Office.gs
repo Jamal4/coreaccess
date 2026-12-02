@@ -5152,6 +5152,107 @@ function officeB24(token, name, rest, have) {
 }
 OFFICE_WEB_API_.push('officeB24');
 
+// ----------------------------------------------------------------- Batch 26 (2 Dec): one table for every list (B26a: Sales / Projects / Yard / Workshop; B26b reuses it)
+// User 2 Dec: lists as tables (group by, sort, columns, search, row menu), paging (latest 50 + Load more) with search / counts / totals on the server,
+// Print / PDF / Export of the list in Drive (nothing downloaded).
+// officeTblPage(token, name, rest, o): one list call (name in B26_TBL_; it keeps its own gate and rights) with its long array(s) cut to the latest o.n.
+//   o = {k: ['rows'] (paths, e.g. 'rec.grn'), q: words (all, any order, any field), n: 1..5000, d: date / no. field (latest first),
+//        f: {field: value | [values]} kept, x: {field: [values]} left out, c: count field, s: [sum fields], g: group field, gm: 1 = month (yyyy-mm) of g}
+//   -> the list's own answer with each k cut + _tb: {k: {all, q (after the search), c: {value: n} (after the search + the other filters), n (after all filters), s: {field: total}, g: {value: {n, s}}}}
+//   Read-only: the page sends it through officeB24 (results cache), so an unchanged list costs no sheet read.
+// officeTblPdf(token, x) / officeTblExport(token, x): x = {t: title, sub, cols: [title], num: [col index], rows: [[cell] | {g: group line}], fmt: 'sheet' | 'xlsx'}
+//   = what the page shows (it only has what its login may see) -> PDF, pure black, in PDF › Lists › year / Google Sheet or Excel file in Exports › Lists › year -> {url, file, path}
+var B26_TBL_ = ['officeCustList', 'officeQuoteList', 'officeContractList', 'officeChallanList', 'officeJobList', 'officeTrackList', 'officeStockList', 'officeWsList'];
+var B26_DRV_ = null; // harness: {pdf: function (db, path, name, html) -> url, sheet: function (db, path, name, aoa, fmt) -> url}
+function b26At_(o, p) { return String(p).split('.').reduce(function (a, k) { return a && typeof a === 'object' && !Array.isArray(a) ? a[k] : undefined; }, o); }
+function b26Put_(o, p, v) { var k = String(p).split('.'), a = o; for (var i = 0; i < k.length - 1; i++) { a = a[k[i]]; if (!a || typeof a !== 'object') return; } a[k[k.length - 1]] = v; }
+function b26Txt_(r) { var o = []; (function w(x, d) { if (x === null || x === undefined) return; if (typeof x === 'object') { if (d < 3) Object.keys(x).forEach(function (k) { w(x[k], d + 1); }); } else o.push(String(x)); })(r, 0); return o.join(' ').toLowerCase(); }
+function b26V_(x, k) { return String(x && x[k] !== null && x[k] !== undefined ? x[k] : ''); }
+function b26N_(v) { return typeof v === 'number' && isFinite(v) ? v : 0; }
+function b26R2_(v) { return Math.round(v * 100) / 100; }
+function officeTblPage(token, name, rest, o) {
+  var L = officeGate_(token, null);
+  if (B26_TBL_.indexOf(name) < 0 || !Array.isArray(rest) || rest.length > 4 || typeof OFFICE_G_[name] !== 'function') oFail_('BADINPUT|list');
+  o = o && typeof o === 'object' && !Array.isArray(o) ? o : {};
+  var fd = function (x) { return typeof x === 'string' && /^\w{1,30}$/.test(x) ? x : ''; }, set = function (v) { return (Array.isArray(v) ? v : [v]).slice(0, 40).map(function (x) { return String(x === null || x === undefined ? '' : x); }); };
+  var ks = (Array.isArray(o.k) ? o.k : ['rows']).filter(function (k) { return typeof k === 'string' && /^\w{1,30}(\.\w{1,30})?$/.test(k); }).slice(0, 6);
+  var n = Math.max(1, Math.min(5000, Math.floor(+o.n) || 50)), words = String(o.q || '').toLowerCase().slice(0, 120).split(/\s+/).filter(function (w) { return w; }).slice(0, 8);
+  var keep = {}, out = {}, mk = function (m, into) { if (m && typeof m === 'object' && !Array.isArray(m)) Object.keys(m).slice(0, 8).forEach(function (k) { var v = m[k]; if (fd(k) && v !== '' && v !== null && v !== undefined && !(Array.isArray(v) && !v.length)) into[k] = set(v); }); };
+  mk(o.f, keep); mk(o.x, out);
+  var d = fd(o.d), c = fd(o.c), g = fd(o.g), s = (Array.isArray(o.s) ? o.s : []).map(fd).filter(function (x) { return x; }).slice(0, 6);
+  var r = OFFICE_G_[name].apply(null, [token].concat(rest));
+  if (!r || typeof r !== 'object' || Array.isArray(r)) return r;
+  var tb = {};
+  ks.forEach(function (k) {
+    var A = b26At_(r, k); if (!Array.isArray(A)) return;
+    var Q = words.length ? A.filter(function (x) { var t = b26Txt_(x); return words.every(function (w) { return t.indexOf(w) >= 0; }); }) : A;
+    var i = { all: A.length, q: Q.length, c: {}, s: {}, g: {} };
+    var pass = function (x, skip) { return Object.keys(keep).every(function (f) { return f === skip || keep[f].indexOf(b26V_(x, f)) >= 0; }) && Object.keys(out).every(function (f) { return f === skip || out[f].indexOf(b26V_(x, f)) < 0; }); };
+    if (c) Q.forEach(function (x) { if (!pass(x, c)) return; var v = b26V_(x, c); i.c[v] = (i.c[v] || 0) + 1; }); // a chip's counts: every other filter, not its own
+    var F = Q.filter(function (x) { return pass(x, ''); });
+    i.n = F.length;
+    s.forEach(function (f) { i.s[f] = b26R2_(F.reduce(function (a, x) { return a + b26N_(x && x[f]); }, 0)); });
+    if (g) F.forEach(function (x) { var v = b26V_(x, g); if (o.gm) v = v.slice(0, 7); var e = i.g[v] || (i.g[v] = { n: 0, s: {} }); e.n++; s.forEach(function (f) { e.s[f] = b26R2_((e.s[f] || 0) + b26N_(x && x[f])); }); });
+    if (d) F = F.map(function (x, j) { return [x, j]; }).sort(function (a, b) { var p = b26V_(a[0], d), q = b26V_(b[0], d); return p < q ? 1 : p > q ? -1 : a[1] - b[1]; }).map(function (a) { return a[0]; });
+    b26Put_(r, k, F.slice(0, n)); tb[k] = i;
+  });
+  r._tb = tb; return r;
+}
+function b26Tbl_(x) { // the page's table, checked and capped
+  x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  var cl = function (v, m) { return String(v === null || v === undefined ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f]/g, '').slice(0, m); };
+  var cols = (Array.isArray(x.cols) ? x.cols : []).slice(0, 24).map(function (v) { return cl(v, 60); });
+  if (!cols.length) oFail_('BADINPUT|cols');
+  var rows = (Array.isArray(x.rows) ? x.rows : []).slice(0, 6000).map(function (w) {
+    if (w && typeof w === 'object' && !Array.isArray(w)) return { g: cl(w.g, 200) };
+    w = Array.isArray(w) ? w : []; return cols.map(function (_, i) { var v = w[i]; return typeof v === 'number' && isFinite(v) ? v : cl(v, 400); });
+  });
+  var num = (Array.isArray(x.num) ? x.num : []).filter(function (i) { return i === Math.floor(i) && i >= 0 && i < cols.length; });
+  return { t: cl(x.t, 80).replace(/[\\\/:*?"<>|]/g, ' ').trim() || 'List', sub: cl(x.sub, 300), cols: cols, rows: rows, num: num };
+}
+function b26Esc_(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function b26Cell_(v) { return typeof v === 'number' ? (Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 }) : v; }
+function b26Html_(t, who, at) { // pure black (standing rule): no colour, no grey
+  var nm = function (i) { return t.num.indexOf(i) >= 0 ? ' class="n"' : ''; };
+  return '<html><head><meta charset="utf-8"><style>body{font-family:Arial,Helvetica,sans-serif;color:#000;font-size:8.5pt;margin:0}h1{font-size:13pt;margin:0 0 2pt}p{margin:0 0 7pt;font-size:8pt}' +
+    'table{border-collapse:collapse;width:100%}th,td{border:0.5pt solid #000;padding:2pt 4pt;text-align:left;vertical-align:top;color:#000}th{font-weight:bold}.n{text-align:right;white-space:nowrap}tr.g td{font-weight:bold;border-top:1.2pt solid #000}</style></head><body>' +
+    '<p>Core Access Engineering Ltd.</p><h1>' + b26Esc_(t.t) + '</h1><p>' + b26Esc_([t.sub, t.rows.filter(function (w) { return Array.isArray(w); }).length + ' rows', at, who].filter(function (s) { return s; }).join(' · ')) + '</p>' +
+    '<table><thead><tr>' + t.cols.map(function (c, i) { return '<th' + nm(i) + '>' + b26Esc_(c) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+    t.rows.map(function (w) { return Array.isArray(w) ? '<tr>' + w.map(function (v, i) { return '<td' + nm(i) + '>' + b26Esc_(b26Cell_(v)) + '</td>'; }).join('') + '</tr>' : '<tr class="g"><td colspan="' + t.cols.length + '">' + b26Esc_(w.g) + '</td></tr>'; }).join('') +
+    '</tbody></table></body></html>';
+}
+function b26Folder_(db, path) { var f = opsFolder_(db); path.forEach(function (n) { f = oSubFind_(f, { n: n }) || f.createFolder(n); }); return f; }
+function b26Drv_() {
+  return {
+    pdf: function (db, path, name, html) { var f = b26Folder_(db, path), b = Utilities.newBlob(html, 'text/html', 'list.html').getAs('application/pdf').setName(name); return f.createFile(b).getUrl(); },
+    sheet: function (db, path, name, aoa, fmt) {
+      var f = b26Folder_(db, path), ss = SpreadsheetApp.create(name), sh = ss.getSheets()[0], w = aoa[0].length;
+      sh.getRange(1, 1, aoa.length, w).setValues(aoa); sh.getRange(1, 1, 1, w).setFontWeight('bold'); sh.setFrozenRows(1); SpreadsheetApp.flush();
+      var file = DriveApp.getFileById(ss.getId());
+      if (fmt !== 'xlsx') { file.moveTo(f); return ss.getUrl(); }
+      var b = UrlFetchApp.fetch('https://docs.google.com/spreadsheets/d/' + ss.getId() + '/export?format=xlsx', { headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() } }).getBlob().setName(name + '.xlsx');
+      var u = f.createFile(b).getUrl(); file.setTrashed(true); return u;
+    }
+  };
+}
+function b26Name_(t, env) { var now = new Date(env.now()); return { day: oDayOf_(env.now()), name: t.t + ' ' + Utilities.formatDate(now, Session.getScriptTimeZone(), 'yyyy-MM-dd HHmm') }; }
+function officeTblPdf(token, x) {
+  var L = officeGate_(token, null), env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
+  var t = b26Tbl_(x), nm = b26Name_(t, env), path = ['PDF', 'Lists', nm.day.slice(0, 4)], file = nm.name + '.pdf';
+  var u = String((B26_DRV_ || b26Drv_()).pdf(db, path, file, b26Html_(t, 'Printed by ' + String(L.name || L.email), nm.name.slice(t.t.length + 1))) || '');
+  return { url: u, file: file, path: path.join(' › ') };
+}
+function officeTblExport(token, x) {
+  var L = officeGate_(token, null), env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
+  var t = b26Tbl_(x), fmt = x && x.fmt === 'xlsx' ? 'xlsx' : 'sheet', nm = b26Name_(t, env), path = ['Exports', 'Lists', nm.day.slice(0, 4)];
+  var safe = function (v) { return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v; }; // text is never a formula
+  var aoa = [t.cols].concat(t.rows.map(function (w) { return Array.isArray(w) ? w.map(safe) : t.cols.map(function (_, i) { return i ? '' : safe(w.g); }); }));
+  var u = String((B26_DRV_ || b26Drv_()).sheet(db, path, nm.name, aoa, fmt) || '');
+  return { url: u, file: nm.name + (fmt === 'xlsx' ? '.xlsx' : ''), path: path.join(' › ') };
+}
+OFFICE_WEB_API_.push('officeTblPage', 'officeTblPdf', 'officeTblExport');
+B24_RC_.push('officeTblPage'); // read-only: through the results cache like the lists it wraps
+
 // ----------------------------------------------------------------- Batch 10 (29 Nov): PR › Purchase orders / RFQ
 // User 29 Nov: RFQ = one request to several suppliers + an RFQ PDF to email them; each supplier's prices typed in; the cheapest picked per line -> Draft PO(s).
 // No PO approval: PR Staff+ (2) / Director make, edit (Draft), send, email; PR Head (3) / Director cancel. Goods in against a PO (receivePO engine, into the

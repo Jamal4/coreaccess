@@ -66,8 +66,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ V('PAMT.length = 1'); }
   { // B7: table, columns ticked by the user (kept), the PDF prints the ticked ones; status moves on by itself
     const th = () => $$('#rlist thead th').map(e => e.textContent).join('|');
-    ok('B7a table with all columns (money login), no cards', th() === 'PDF|Job / partner|Client|Project / site|Scaffold type|Sector|Scope|Period|Status|Amount' && !$('#rlist .qcard') && $$('#rlist tbody tr').length === 1, th());
-    const sec = $('#rcol input[data-k="sector"]'); sec.checked = false; sec.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(10);
+    ok('B7a table with all columns (money login), no cards', th() === 'In PDF|Job / partner|Client|Project / site|Scaffold type|Sector|Scope|Period|Status|Amount|Actions' && !$('#rlist .qcard') && $$('#rlist tbody tr.go').length === 1, th());
+    click($('#rlist [data-tb="cols"]')); await wait(10); const sec = $('#dlg input[data-c="sector"]'); sec.checked = false; click($('#dyes')); await wait(10); // B26: the table's Columns
     ok('B7b untick Sector: column gone, choice kept in the browser', !/Sector/.test(th()) && !/sector/.test(w.localStorage.getItem('cae.trcols')) && /scope/.test(w.localStorage.getItem('cae.trcols')), [th(), w.localStorage.getItem('cae.trcols')]);
     click($('#rpdf')); await wait(40);
     ok('B7c PDF dialog ticks follow the table', !$('#rpc input[data-k="sector"]').checked && $('#rpc input[data-k="client"]').checked);
@@ -86,7 +86,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('TRP9 back to auto', /automatic values/.test(toast()) && /0 hidden|· 0 completed|1 of ours/.test($('#rcnt').textContent) && !/hidden$/.test($('#rcnt').textContent), [toast(), $('#rcnt').textContent]);
   { // B7 (user 16:02): our table + partner table; row ticks = in the PDF (kept); partner section on / off; our years = delivery / return only
     click($('.chip[data-f="all"]')); await wait(20);
-    ok('B7i two tables: our projects + strategic partner (with its PDF switch)', $$('#rlist table').length === 2 && /Our projects · 1/.test($('#rlist').textContent) && /Strategic partner/.test($('#rlist').textContent) && !!$('#rpin') && $('#rpin').checked, $('#rlist').textContent.slice(0, 200));
+    ok('B7i two tables: our projects + strategic partner (with its PDF switch)', $$('#rlist tr.tbg').length === 2 && /Our projects · 1/.test($('#rlist').textContent) && /Strategic partner/.test($('#rlist').textContent) && !!$('#rpin') && $('#rpin').checked, $('#rlist').textContent.slice(0, 200));
     const pm = $$('#rlist tbody tr').find(r => /PG Marina/.test(r.textContent)), cb = pm.querySelector('.trin'); cb.checked = false; cb.dispatchEvent(new w.Event('change', { bubbles: true })); await wait(10);
     const k = V("'P:' + find(PD.rows('TrackRecord'), 'Project', 'PG Marina').TRID");
     ok('B7j untick a row: greyed, no edit dialog, kept in the browser', $$('#rlist tbody tr').find(r => /PG Marina/.test(r.textContent)).classList.contains('opt') && !$('#dlg') && w.localStorage.getItem('cae.trskip').indexOf(k) >= 0, w.localStorage.getItem('cae.trskip'));
@@ -104,7 +104,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
     ok('B7p our years come from posted delivery / return challans only', /"from":(\d{4}|null)/.test(j) && V("(function () { var n = 0; PD.rows('Challans').forEach(function (c) { if (c.JobNo === 'CAE/J/2026/701' && c.Status === 'Posted') n++; }); var x = find(oTrList_(PD, false, true), 'job', 'CAE/J/2026/701'); return n ? x.from != null : x.from === null && x.status === 'Upcoming'; })()") === true, j); }
   dom = makeDom(); w = dom.window; d = w.document;
   await login('view@p.com'); click(tile('track')); await wait(100);
-  ok('TRP10 SC View: list + PDF, no add / edit', !!$('#rpdf') && !$('#radd') && !$('#rlist tr.go') && (click($$('#rlist tbody tr')[0]), !$('#dlg')));
+  ok('TRP10 SC View: list + PDF, no add / edit', !!$('#rpdf') && !$('#radd') && (click($$('#rlist tbody tr.go')[0]), !$('#dlg')));
   dom = makeDom(); w = dom.window; d = w.document; await login('yard@p.com');
   ok('TRP11 Yard: no track tile', !tile('track'));
   console.log('page-tr', pass + '/' + (pass + fail), (global.ERRS || []).filter(e => !/NOACCESS|STALE|BADINPUT/.test(e)).join(' ; '));

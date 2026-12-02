@@ -54,24 +54,24 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   const toast = () => $('#toast').textContent;
   const login = async em => { dom = makeDom(); w = dom.window; d = w.document; await wait(30); type($('#em'), em); type($('#pw'), 'GoodPass1'); click($('#go')); await wait(60); };
   const tile = k => $('.tile[data-k="' + k + '"]');
-  const card = c => $('.qcard[data-i="' + c + '"]');
+  const card = c => $('#slist tr.go[data-k="' + c + '"]'); // B26: table rows
   const P = s => V(s);
   // ---- YW Staff
   await login('yard@p.com');
   ok('M3P1 Stock tile ready for YW Staff', tile('stock') && !tile('stock').querySelector('.soon'));
   click(tile('stock')); await wait(80);
-  ok('M3P2 list: count line, New item, no opening / locations buttons, cards with 4 groups, no money', /^\d+ items · 1 below reorder level · \d+ shown$/.test($('#scnt').textContent) && !!$('#sn') && !$('#so') && !$('#sl') && card('RL-STD-20') && card('RL-STD-20').querySelectorAll('.st-grp div').length === 4 && !/value Tk/.test($('#slist').textContent), $('#scnt').textContent);
-  ok('M3P3 low card marked, set card shows can-make', card('RL-STD-20').classList.contains('st-lc') && /Low/.test(card('RL-STD-20').textContent) && /Can make from yard: 3/.test(card('SET-P1').textContent), card('SET-P1') && card('SET-P1').textContent);
-  ok('M3P42 names / categories / sizes are shown as text (no HTML)', !!card('XS-1') && !card('XS-1').querySelector('img,i') && card('XS-1').querySelector('.qc').textContent === '<img src=x onerror=window.__x=1>' && /<b>c<\/b>/.test(card('XS-1').querySelector('.qp').textContent) && !w.__x);
+  ok('M3P2 list: count line, New item, no opening / locations buttons, cards with 4 groups, no money', /^\d+ items · 1 below reorder level · \d+ shown$/.test($('#scnt').textContent) && !!$('#sn') && !$('#so') && !$('#sl') && card('RL-STD-20') && ['Yard', 'On sites', 'Repair', 'Lost / scrap'].every(t => card('RL-STD-20').querySelector('td[data-t="' + t + '"]')) && !/value Tk/.test($('#slist').textContent), $('#scnt').textContent);
+  ok('M3P3 low card marked, set card shows can-make', card('RL-STD-20').classList.contains('st-lc') && /Low/.test(card('RL-STD-20').textContent) && /can make from yard: 3/i.test(card('SET-P1').textContent), card('SET-P1') && card('SET-P1').textContent);
+  ok('M3P42 names / categories / sizes are shown as text (no HTML)', !!card('XS-1') && !card('XS-1').querySelector('img,i') && card('XS-1').querySelector('td[data-t="Item"]').textContent === '<img src=x onerror=window.__x=1>' && /<b>c<\/b>/.test(card('XS-1').textContent) && !w.__x);
   click(card('XS-1')); await wait(80);
   ok('M3P43 item view shows them as text too', $('#iv h2') && !$('#iv').querySelector('img,i') && /<img src=x/.test($('#iv .sub').textContent) && /<b>c<\/b>/.test($('#iv .pill.ty').textContent) && !w.__x);
   click($('#ib')); await wait(80);
   type($('#sq'), 'bd-st'); await wait(20);
-  ok('M3P4 search', $$('.qcard').length === 1 && !!card('BD-ST-207'), $$('.qcard').length);
+  ok('M3P4 search', $$('#slist tr.go').length === 1 && !!card('BD-ST-207'), $$('#slist tr.go').length);
   type($('#sq'), ''); click($('#slw')); await wait(20);
-  ok('M3P5 low-stock chip', $$('.qcard').length === 1 && !!card('RL-STD-20') && $('#slw').getAttribute('aria-pressed') === 'true');
+  ok('M3P5 low-stock chip', $$('#slist tr.go').length === 1 && !!card('RL-STD-20') && $('#slw').getAttribute('aria-pressed') === 'true');
   click($('#slw')); click($('.chip[data-f="site"]')); await wait(20);
-  ok('M3P6 "On sites" chip: nothing there yet', $$('.qcard').length === 0 && /No items match/.test($('#slist').textContent));
+  ok('M3P6 "On sites" chip: nothing there yet', $$('#slist tr.go').length === 0 && /No items match/.test($('#slist').textContent));
   click($('.chip[data-f="all"]')); await wait(20);
   click($('#sn')); await wait(30);
   ok('B2P1 new item: Class list (prefixes), no typed code field, code box read-only', !!$('#xcl') && $$('#xcl option').map(o => o.value).join(',') === ',RL,CL,TC,STL,ALU,BD,CON,RM,SCR,SV,OT' && $('#xcn').readOnly && !$('#xc'));
@@ -135,7 +135,7 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   // ---- SC View (money)
   await login('view@p.com');
   click(tile('stock')); await wait(80);
-  ok('M3P21 SC View: value shown on cards, no New', /value Tk/.test(card('RL-STD-20').textContent) && !$('#sn'), card('RL-STD-20').textContent);
+  ok('M3P21 SC View: value shown on cards, no New', /^Tk /.test(card('RL-STD-20').querySelector('td[data-t="Value"]').textContent) && !$('#sn'), card('RL-STD-20').textContent);
   click(card('RL-STD-20')); await wait(80);
   ok('M3P22 SC View: prices box with Tk, no edit', /Replacement cost/.test($('#iv').textContent) && /Tk 3,000\.00/.test($('#iv').textContent) && !$('#ie'), $('#iv').textContent.slice(0, 300));
   // ---- HR: no tile
@@ -171,7 +171,7 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   ok('M3P31 BD-ST-207 at LOC-YARD has an opening: server EXISTS shown, nothing posted', /already has an opening balance/.test($('#derr').textContent) && P("PD.rows('StockMoves').filter(function(m){return m.ToLoc==='YR-P1';}).length") === 0, $('#derr').textContent);
   click(L[1].querySelector('.st-mini')); await wait(10); click($('#dyes')); await wait(150);
   ok('M3P32 posted: toast, list refreshed, moves in', /1 opening line posted/.test(toast()) && P("PD.rows('StockMoves').filter(function(m){return m.ToLoc==='YR-P1'&&m.RefType==='Opening';}).length") === 1 && !!card('BD-ST-207'), toast());
-  ok('M3P33 repair group counts the new repair location', /REPAIR12/.test(card('BD-ST-207').querySelector('.st-grp').textContent.replace(/\s/g, '')), card('BD-ST-207').querySelector('.st-grp').textContent);
+  ok('M3P33 repair group counts the new repair location', card('BD-ST-207').querySelector('td[data-t="Repair"]').textContent === '12', card('BD-ST-207').textContent);
   click(card('RL-STD-20')); await wait(80);
   ok('M3P34 head item view: Opening button', !!$('#io'));
   click($('#io')); await wait(40); const def35 = $$('#ols .oloc')[0].value; $$('#ols .oloc')[0].value = 'LOC-YARD'; type($$('#ols .oq')[0], '5'); const nop = calls.length; click($('#dyes')); await wait(40);
@@ -266,7 +266,7 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   w.eval("viewItem('PG-S5')"); await wait(150);
   ok('M3P82 a set the challan would refuse (part not tracked): "Problem" in the set box, can make 0', /Parts list\s*Problem/.test($('#iv').textContent) && /Can make from yard\s*0 sets/.test($('#iv').textContent), $('#iv').textContent.slice(0, 400));
   w.eval('viewStock()'); await wait(200);
-  ok('M3P83 ... and its card in the list carries the "Parts list problem" pill; a good set does not', !!card('PG-S5') && /Parts list problem/.test(card('PG-S5').textContent) && $$('.qcard').filter(c => /Parts list problem/.test(c.textContent)).length >= 1, card('PG-S5') && card('PG-S5').textContent);
+  ok('M3P83 ... and its card in the list carries the "Parts list problem" pill; a good set does not', !!card('PG-S5') && /Parts list problem/.test(card('PG-S5').textContent) && $$('#slist tr.go').filter(c => /Parts list problem/.test(c.textContent)).length >= 1, card('PG-S5') && card('PG-S5').textContent);
   // ---- CR run 6 (page): a part of a set stays tracked; the opening dialog is frozen while its post is on its way; text names receipts
   V("PD.insert('Items', { ItemCode: 'PG-P6', Name: 'PG part 6', Category: 'Board', Unit: 'pc', StockTracked: 'Yes', IsSet: 'No', Status: 'Active', ForHire: 'Yes', ForSale: 'No' }); PD.insert('KitParts', { KitPartID: 'KP-PG6', SetCode: 'PG-S5', ItemCode: 'PG-P6', QtyPerSet: 2 });");
   fast(); w.eval("viewItem('PG-P6')"); await wait(150); click($('#ie')); await wait(40); click($$('#xtr button').filter(b => b.textContent === 'No')[0]); click($('#dyes')); await wait(150);
@@ -284,7 +284,7 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   fast(); w.eval("viewItem('RL-STD-20')"); await wait(150); click($('#ib')); await wait(200);
   V("PD.insert('Locations', { LocID: 'YR-P8', Name: 'Repair 8', Type: 'Repair', SiteID: '', Status: 'Active' }); PD.insert('Items', { ItemCode: 'NEW-P8', Name: 'New page item', Category: 'Ringlock', Unit: 'pc', StockTracked: 'Yes', IsSet: 'No', Status: 'Active' })");
   const c86 = calls.length; click($('#so')); await wait(200);
-  ok('M3P86 a location added elsewhere after Stock was loaded: the opening form reads the lists again and offers it (and a new item), the list behind is redrawn in code order', !!$('#dlg') && $$('#ols .oloc option').some(o => o.value === 'YR-P8') && $$('#ols .oi option').some(o => o.value === 'NEW-P8') && calls.length > c86 && !!card('NEW-P8') && (cs => cs.join() === cs.slice().sort((x, y) => x.localeCompare(y)).join())($$('#slist .qcard').map(c => c.getAttribute('data-i'))), calls.slice(c86));
+  ok('M3P86 a location added elsewhere after Stock was loaded: the opening form reads the lists again and offers it (and a new item), the list behind is redrawn in code order', !!$('#dlg') && $$('#ols .oloc option').some(o => o.value === 'YR-P8') && $$('#ols .oi option').some(o => o.value === 'NEW-P8') && calls.length > c86 && !!card('NEW-P8') && (cs => cs.join() === cs.slice().sort((x, y) => x.localeCompare(y)).join())($$('#slist tr.go').map(c => c.getAttribute('data-k'))), calls.slice(c86));
   click($('#dno')); await wait(20);
   w.eval("(function(){var b=ST.rows.filter(function(x){return !x.isSet&&!x.cata;})[0];var n=JSON.parse(JSON.stringify(b));n.code='NEG-P8';n.yard=-3;n.hz={yard:true,site:false,rep:false,lost:false};var z=JSON.parse(JSON.stringify(b));z.code='ZERO-P8';z.yard=0;z.hz={yard:false,site:false,rep:false,lost:false};ST.rows.push(n,z);ST.f='yard';stsDraw();})()");
   const neg8 = !!card('NEG-P8'), zero8 = !!card('ZERO-P8'); w.eval("ST.rows=ST.rows.filter(function(x){return x.code!=='NEG-P8'&&x.code!=='ZERO-P8';});ST.f='all';stsDraw();");
@@ -392,8 +392,8 @@ V(`['ywh@p.com|YW3', 'ps@p.com|PS1', 'hr@p.com|HR3'].forEach(function (x) { var 
   V("PD.insert('Items', { ItemCode: 'PG-V13', Name: 'PG value 13', Category: 'x', Unit: 'kg', StockTracked: 'Yes', IsSet: 'No', Status: 'Active', ReplacementCost: 1000 });" +
     "PD.insert('StockMoves', [{ MoveID: 'MV-PG13b', MoveDate: new Date(2026, 10, 2), ItemCode: 'PG-V13', Qty: 0.004, FromLoc: 'LOC-SUPPLIER', ToLoc: 'LOC-YARD', RefType: 'Opening', RefNo: 'PG13' }, { MoveID: 'MV-PG13c', MoveDate: new Date(2026, 10, 2), ItemCode: 'PG-V13', Qty: 0.004, FromLoc: 'LOC-SUPPLIER', ToLoc: 'LOC-REPAIR', RefType: 'Opening', RefNo: 'PG13' }]);");
   await login('dir@p.com'); click(tile('stock')); await wait(150);
-  const cv104 = card('PG-V13') ? card('PG-V13').textContent : ''; fast(); w.eval("viewItem('PG-V13')"); await wait(150); const iv104 = $('#iv') ? $('#iv').textContent : '';
-  ok('M3P104 owned 0.01 (0.004 yard + 0.004 repair) at Tk 1,000: value Tk 8.00 from the server (r12: Tk 10.00), card and item view', /Owned 0\.01/.test(cv104) && /value Tk 8\.00/.test(cv104) && /Owned value\s*Tk 8\.00/.test(iv104), [cv104.slice(-60), (iv104.match(/Owned value.{0,14}/) || [''])[0]]);
+  const cv104 = card('PG-V13') ? [...card('PG-V13').cells].map(c => c.getAttribute('data-t') + c.textContent).join(' ') : ''; fast(); w.eval("viewItem('PG-V13')"); await wait(150); const iv104 = $('#iv') ? $('#iv').textContent : '';
+  ok('M3P104 owned 0.01 (0.004 yard + 0.004 repair) at Tk 1,000: value Tk 8.00 from the server (r12: Tk 10.00), card and item view', /Owned0\.01/.test(cv104) && /ValueTk 8\.00/.test(cv104) && /Owned value\s*Tk 8\.00/.test(iv104), [cv104.slice(-60), (iv104.match(/Owned value.{0,14}/) || [''])[0]]);
   w.viewQuoteEdit('', 'CUST-0001'); await wait(150); click($('[data-t="Rental"]')); await wait(60);
   const sent105 = []; let n105 = 0; const QN105 = P("String(PD.rows('Quotes')[0].QuoteNo)");
   w.eval("window.__q0=call;window.qeCheck=function(){return {e:[],lines:[]};};");

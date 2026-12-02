@@ -39,7 +39,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const login = async em => { await wait(30); type($('#em'), em); type($('#pw'), 'GoodPass1'); click($('#go')); await wait(60); };
   const tile = k => $('.tile[data-k="' + k + '"]'), tab = t => click($('#set .chip[data-t="' + t + '"]'));
   const SV = k => V("String((find(PD.rows('Settings'), 'Key', '" + k + "') || {}).Value)");
-  const called = [...new Set([...html.matchAll(/call\('(office\w+)'/g)].map(m => m[1]))], api = V('OFFICE_WEB_API_');
+  const called = [...new Set([...html.matchAll(/(?:call\(|tbCall\('\w+',)'(office\w+)'/g)].map(m => m[1]))], api = V('OFFICE_WEB_API_');
   ok('B15P0 every server call the page makes is on the web list (settings calls included)', called.every(f => api.indexOf(f) >= 0) && ['officeSetGet', 'officeSetSave', 'officeTermSave'].every(f => called.indexOf(f) >= 0), called.filter(f => api.indexOf(f) < 0));
   await login('ps@p.com');
   ok('B15P1 a Head (HR 3) does not get the Settings tile', !tile('settings'), tile('settings') && tile('settings').outerHTML.slice(0, 120));

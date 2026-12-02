@@ -187,7 +187,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   dom.window.close(); dom = makeDom(); w = dom.window; d = w.document; await wait(30);
   await login('view@p.com');
   ok('P37 SC View: no New quote tile', !tile('newquote') && !!tile('quotes'));
-  click(tile('quotes')); await wait(60); click($('.qcard')); await wait(60);
+  click(tile('quotes')); await wait(60); click($('#qlist tr.go')); await wait(60);
   ok('P38 SC View: no Edit button', $('#qv') && !$('#qedit'));
   w.viewQuoteEdit(); await wait(60);
   ok('P39 forged open of the form -> Home + no access', !!tile('quotes') && /do not have access/.test(toast()));
