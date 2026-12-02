@@ -61,7 +61,9 @@ V(`['ac2@p.com|AC2', 'ac1@p.com|AC1', 'pr2@p.com|PR2', 'ach@p.com|AC3'].forEach(
   ok('AP2b new vendor fields hidden first', $('#abnv').style.display === 'none');
   pick($('#abs'), '__new'); ok('AP2c + New vendor shows its fields', $('#abnv').style.display === '');
   type($('#abnn'), 'Page Vendor'); type($('#abnp'), '017'); type($('#abna'), 'Dhaka');
-  type($('#abjf'), '961'); ok('AP2d Find narrows to the 961 job + quote', $$('#abj option').length === 3, $$('#abj option').map(o => o.value));
+  $('#abj').dispatchEvent(new w.KeyboardEvent('keydown', { key: '9', bubbles: true })); type($('.pk-q'), '961');
+  ok('AP2d picker search narrows to the 961 job + quote', $$('.pk-l button').length === 2, $$('.pk-l button').map(b => b.textContent));
+  $('.pk-q').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); ok('AP2d2 Esc closes, value kept', !$('.pk-pop') && $('#abj').value === '');
   pick($('#abj'), 'Q:CAE/Q/2026/961'); type($('#abi'), 'PV-INV-1'); type($('#aba'), '1,000'); type($('#abv'), '150');
   ok('AP2e total shown', /1,150\.00/.test($('#abt').value), $('#abt').value);
   click($('#abs2')); await wait(200);

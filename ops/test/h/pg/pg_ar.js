@@ -65,7 +65,7 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   await login('ac2@p.com'); click(tile('invoices')); await wait(150);
   ok('AR2a buttons + jobs ready to bill', !!$('#arni') && !!$('#arnr') && /Jobs ready to bill/.test($('#arsum').textContent), $('#arsum').textContent);
   click($('#arni')); await wait(20);
-  type($('#aijf'), JR.slice(-3)); pick($('#aij'), JR); await wait(5);
+  pick($('#aij'), JR); await wait(5);
   ok('AR2b job picked: hire offered, date label', $('#aik') && $('#aik').value === 'hire' && /Bill up to/.test($('#aid').parentNode.textContent), $('#aik') && $('#aik').innerHTML);
   type($('#aid'), '2099-01-01'); click($('#aisv')); await wait(20); ok('AR2c future date refused on the page', /today or earlier/.test($('#aim').textContent));
   type($('#aid'), DB(`oDayOf_(PE.now())`)); rcl(); click($('#aisv')); await wait(250);
