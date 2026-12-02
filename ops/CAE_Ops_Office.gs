@@ -562,6 +562,7 @@ function officeMenu_() {
     .addItem('PDF folders: plan the move (nothing changes)', 'menuOfficePdfDry')
     .addItem('PDF folders: move the older PDFs now', 'menuOfficePdfApply')
     .addItem('Web app link', 'menuOfficeLink')
+    .addItem('Speed cache: clear (after editing the DB by hand)', 'menuB24Reset')
     .addToUi();
 }
 function oAsk_(ui, title, text) {
@@ -3140,7 +3141,7 @@ function oScrLock_(fn) {
 }
 // CR run 10: the exit of a script lock this execution took: count down, flush, let the lock go. A flush that fails after a failed
 // operation does not hide that operation's error (e.g. BUSY after a rollback); after a good one the flush failure is the error.
-function oLkEnd_(l, ok) { OLK_.s--; OLK_.g++; try { SpreadsheetApp.flush(); } catch (e) { if (ok) throw e; } finally { l.releaseLock(); } }
+function oLkEnd_(l, ok) { OLK_.s--; OLK_.g++; try { SpreadsheetApp.flush(); b24Post_(); } catch (e) { if (ok) throw e; } finally { l.releaseLock(); } } // B24: written tabs bumped again once flushed
 // CR run 6/7: a PDF link written by the office app (oQPdfMake_ makes outside the locks) goes in holding the script lock. The sheet panel's
 // after-check (oPeCheck_) compares and clears holding the script lock too, after its PDF run let the document lock go -> the two never
 // interleave, and the panel never holds both locks (no order inversion with its normal writes: script, then document).
@@ -3945,7 +3946,7 @@ if (typeof SheetDb === 'function' && SheetDb.prototype && !SheetDb.prototype.ow4
   (function (P) {
     var sheet0 = P.sheet, hasTab0 = P.hasTab, headers0 = P.headers, rows0 = P.rows, insert0 = P.insert;
     var fill = function (db, t) { // one read: header row + data rows
-      var s = db.sheet(t), v = s.getDataRange().getValues();
+      var v = b24Fill_(db, t, function () { return db.sheet(t).getDataRange().getValues(); }); // B24: from the read cache when the tab did not change
       if (!v.length || v[0].every(blank)) return false; // a blank tab: the old path (it throws as before)
       var h = db.hc[t] || v[0].map(String), out = [];
       if (!db.hc[t]) db.hc[t] = h;
@@ -4068,7 +4069,7 @@ if (typeof SheetDb === 'function' && SheetDb.prototype && SheetDb.prototype.ow4c
     var sheet1 = P.sheet, hasTab1 = P.hasTab, headers1 = P.headers, rows1 = P.rows, ensureTab1 = P.ensureTab;
     var old = function (db, f, t) { db.rd_ = (db.rd_ || 0) + 1; try { return f.call(db, t); } finally { db.rd_--; } }; // a read: keeps the batch
     var live = function (db) { var p = db.pl_; if (p && (p.lk !== OLK_.g || p.w !== OW4D_W_)) p = db.pl_ = null; return p; };
-    var wrote = function (db, t) { if (!db.rd_) { OW4D_W_++; db.w4d_ = false; db.pl_ = null; oW4fDirty_(t); } }; // W4f: t + the tabs whose formulas read t
+    var wrote = function (db, t) { if (B24_RD_) B24_RD_[t] = 1; if (!db.rd_) { OW4D_W_++; db.w4d_ = false; db.pl_ = null; oW4fDirty_(t); b24Mark_(t); } }; // W4f: t + the tabs whose formulas read t; B24: version bumped
     var get = function (db, t) { // tab t from the batch (made now if needed), or null
       var TT = db.w4dX_ ? OW4D_TABS_.concat(db.w4dX_) : OW4D_TABS_; // r35b: a screen may add its own tabs to the one batch (AC: bills, payments ...)
       if (!OW4D_ON_ || !db.w4d_ || TT.indexOf(t) < 0) return null;
@@ -4085,12 +4086,14 @@ if (typeof SheetDb === 'function' && SheetDb.prototype && SheetDb.prototype.ow4c
     };
     P.sheet = function (t) { if (t === 'Lists' && !this.rd_) { this.ow4eLw_ = true; OW4E_LW_++; } wrote(this, t); return sheet1.call(this, t); }; // outside a read = maybe a write (W4e: of Lists -> uiLists_ reads the sheet again)
     P.ensureTab = function (t) { if (t === 'Lists') { this.ow4eLw_ = true; OW4E_LW_++; } wrote(this, t); return ensureTab1.apply(this, arguments); };
-    P.hasTab = function (t) { var p = OW4D_ON_ && this.w4d_ ? live(this) : null; return p && Object.prototype.hasOwnProperty.call(p.v, t) ? true : hasTab1.call(this, t); };
+    P.hasTab = function (t) { if (B24_RD_) B24_RD_[t] = 1; var p = OW4D_ON_ && this.w4d_ ? live(this) : null; return p && Object.prototype.hasOwnProperty.call(p.v, t) ? true : hasTab1.call(this, t); };
     P.headers = function (t) {
+      if (B24_RD_) B24_RD_[t] = 1;
       if (!this.hc[t]) { var v = get(this, t); if (v) this.hc[t] = v[0].map(String); }
       return this.hc[t] || old(this, headers1, t);
     };
     P.rows = function (t) {
+      if (B24_RD_) B24_RD_[t] = 1;
       if (this.c[t]) return this.c[t];
       var v = get(this, t); if (!v) return old(this, rows1, t);
       var h = this.hc[t] || v[0].map(String), out = [];
@@ -4988,7 +4991,7 @@ function oWrap_(name, f) {
       else if (!(trig && oTry_(trig, arguments[0])) && !oCallerOk_()) throw new Error('NOACCESS');
     }
     OFFICE_DEPTH_++;
-    try { return new.target ? Reflect.construct(f, arguments, new.target) : f.apply(this, arguments); } finally { OFFICE_DEPTH_--; }
+    try { return new.target ? Reflect.construct(f, arguments, new.target) : f.apply(this, arguments); } finally { OFFICE_DEPTH_--; if (OFFICE_DEPTH_ === 0) { try { b24Post_(); } catch (e) { /* TTL bounds it */ } } } // B24: bump the tabs written outside a lock
   };
   w.prototype = f.prototype; // new + instanceof keep working for constructors (SheetDb, MemDb)
   try { Object.defineProperty(w, 'name', { value: name }); } catch (e) { /* keep going */ }
@@ -5001,6 +5004,143 @@ function oGuardAll_(G) {
   return n;
 }
 function oUnguarded_(G) { return Object.keys(G).filter(function (k) { return !oSkip_(k, G[k]); }); }
+
+// ----------------------------------------------------------------- B24 (2 Dec): speed core — tab versions, read cache, results cache
+// User 2 Dec: "fast loading and runtime as the db grows … don't unnecessarily recompute if not affected". Measured on TEST before (Executions,
+// server s): officeMe 2.4-2.9 (= Apps Script start-up, the floor), quote list 2.7-3.8, supplier bills 2.0-5.1, invoices 4.2-4.8, receivables
+// 5.2-8.4, VAT 2.4, challans 7.7-9.5, workshop 12.8. Nothing on the screens changes; same values, same rights.
+//   - Tab versions: Script Property B24V:<tab> per DB tab, set to a new value whenever a sheet handle of the tab is taken outside a read
+//     (W4d `wrote`: insert / update / uiPutRow_ / deletes / formulas / ensureTab ...), with every tab whose CALC formulas read it (closure,
+//     as W4f); bumped once when marked (before the write) and again after the flush (lock end / end of the web call), so a read made in
+//     between never stays cached. B24V:* = epoch (Web app menu › Speed cache: clear, after editing the DB by hand / connector); manual
+//     edits in the sheet bump their tab (onEdit). Cached entries also expire after 6 h.
+//   - Read cache: the values of a tab read by an office SheetDb (W4c tab read, W4d batch) kept in CacheService under tab + version (parts
+//     <= 30 000 chars, MD5 checked), never inside a script lock (saves read the sheet), never for a tab this execution wrote.
+//   - Results cache: officeB24(token, name, rest, have) runs the read-only list / report call `name` once per (call, arguments, login rights, day)
+//     and the versions of exactly the tabs it read; unchanged = the stored result, without running it. A call that wrote, took a lock or
+//     read through no traced SheetDb is not stored. have = the page's hash: unchanged = {same: 1} (no data sent).
+var B24_ON_ = true, B24_TTL_ = 21600, B24_PART_ = 30000;
+var B24_W_ = {}, B24_P_ = {}, B24_V_ = null, B24_RD_ = null, B24_X_ = 0;
+var B24_EXTRA_ = { StockMoves: ['AppStock'], Items: ['AppStock'], Locations: ['AppStock'] }; // AppStock = one sheet formula over these
+var B24_RC_ = ['officeQuoteList', 'officeCustList', 'officeCustGet', 'officeContractList', 'officeContractGet', 'officeStockList', 'officeLocList',
+  'officeChallanList', 'officeAcList', 'officeArList', 'officeInvGet', 'officeTrackList', 'officeWsList', 'officePoList', 'officeRecvList', 'officeJobPl',
+  'officeJobList', 'officeJobGet', 'officeSetGet', 'officeExpList', 'officeVatList', 'officeTrList', 'officeTrJob', 'officeTrProd', 'officeFaList',
+  'officeFaGet', 'officeFaPl', 'officeDocList']; // read-only (traced: no Drive, no nonce, no session writes); officeQuoteGet / officeChallanGet / officeStockItem left out (PDF / Drive state)
+function b24Close_(t) { // t + the tabs whose formulas read t
+  var dep = oW4fDeps_(), out = {}, st = [String(t)];
+  while (st.length) { var x = st.pop(); if (out[x]) continue; out[x] = 1; Object.keys(dep[x] || {}).concat(B24_EXTRA_[x] || []).forEach(function (y) { st.push(y); }); }
+  return Object.keys(out);
+}
+function b24Bump_(tabs) {
+  if (!tabs.length) return;
+  var o = {}, v = Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+  tabs.forEach(function (t) { o['B24V:' + t] = v; if (B24_V_) B24_V_['B24V:' + t] = v; });
+  try { PropertiesService.getScriptProperties().setProperties(o); } catch (e) { /* TTL bounds it */ }
+}
+function b24Mark_(t) { // a tab is (about to be) written
+  if (!B24_ON_) return;
+  if (B24_RD_) B24_X_++;
+  var nw = b24Close_(t).filter(function (x) { var n = !B24_W_[x]; B24_W_[x] = 1; B24_P_[x] = 1; return n; });
+  if (nw.length) b24Bump_(nw);
+}
+function b24Post_() { // after the flush: the written tabs bumped again
+  var t = Object.keys(B24_P_); if (!t.length || !B24_ON_) return;
+  B24_P_ = {};
+  try { SpreadsheetApp.flush(); } catch (e) { /* bumped anyway */ }
+  b24Bump_(t);
+}
+function b24Vers_() { if (!B24_V_) { try { B24_V_ = PropertiesService.getScriptProperties().getProperties() || {}; } catch (e) { return null; } } return B24_V_; }
+function b24Ver_(t) { var V = b24Vers_(); return V ? String(V['B24V:' + t] || '0') + '.' + String(V['B24V:*'] || '0') : null; }
+function b24Md5_(s) { return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, s, Utilities.Charset.UTF_8)); }
+function b24Put_(key, s) { // parts of <= B24_PART_ chars; the head = count:md5
+  var n = Math.max(1, Math.ceil(s.length / B24_PART_)); if (n > 60) return false;
+  var o = {}; o[key] = n + ':' + b24Md5_(s);
+  for (var i = 0; i < n; i++) o[key + '#' + i] = s.slice(i * B24_PART_, (i + 1) * B24_PART_);
+  try { CacheService.getScriptCache().putAll(o, B24_TTL_); return true; } catch (e) { return false; }
+}
+function b24Get_(keys) { // {key: string} for the whole, checked entries
+  var c = CacheService.getScriptCache(), out = {}, h, p, parts = [];
+  try { h = c.getAll(keys) || {}; } catch (e) { return out; }
+  keys.forEach(function (k) { var n = parseInt(String(h[k] || ''), 10); for (var i = 0; i < n && n <= 60; i++) parts.push(k + '#' + i); });
+  if (!parts.length) return out;
+  try { p = c.getAll(parts) || {}; } catch (e) { return out; }
+  keys.forEach(function (k) {
+    var m = /^(\d+):(.+)$/.exec(String(h[k] || '')); if (!m) return;
+    var s = ''; for (var i = 0; i < +m[1]; i++) { var x = p[k + '#' + i]; if (typeof x !== 'string') return; s += x; }
+    if (b24Md5_(s) === m[2]) out[k] = s;
+  });
+  return out;
+}
+function b24Enc_(v) { // tab values -> text (dates kept)
+  return JSON.stringify(v.map(function (r) { return r.map(function (c) { if (c instanceof Date) { if (isNaN(c.getTime())) throw new Error('date'); return { d: c.getTime() }; } return c; }); }));
+}
+function b24Dec_(s) { return JSON.parse(s).map(function (r) { return r.map(function (c) { return c && typeof c === 'object' ? new Date(c.d) : c; }); }); }
+function b24TabOk_(db, t) { return B24_ON_ && !(OLK_.s > 0) && !B24_W_[t] && !!db && !!db.ow4e_ && !!oW4fId_(db); }
+function b24TabKey_(db, path, t, ver) { return 'B24' + path + ':' + oW4fId_(db).slice(0, 12) + ':' + t + ':' + ver; }
+function b24Tabs_(db, path, tabs, vers) { // cached values of the tabs that did not change; vers <- the version of each tab (taken before any read)
+  var ok = tabs.filter(function (t) { return b24TabOk_(db, t); }), keys = [], out = {};
+  if (!ok.length) return out;
+  ok.forEach(function (t) { var v = b24Ver_(t); if (v === null) return; vers[t] = v; keys.push(b24TabKey_(db, path, t, v)); });
+  if (!keys.length) return out;
+  var got = b24Get_(keys);
+  ok.forEach(function (t) { if (vers[t] === undefined) return; var s = got[b24TabKey_(db, path, t, vers[t])]; if (s) { try { out[t] = b24Dec_(s); } catch (e) { /* read it */ } } });
+  return out;
+}
+function b24TabPut_(db, path, t, v, ver) { if (ver === undefined || !b24TabOk_(db, t) || !Array.isArray(v)) return; try { b24Put_(b24TabKey_(db, path, t, ver), b24Enc_(v)); } catch (e) { /* not kept */ } }
+function b24Fill_(db, t, read) { // W4c tab read through the cache
+  if (!b24TabOk_(db, t)) return read();
+  var vers = {}, hit = b24Tabs_(db, 'F', [t], vers);
+  if (hit[t]) return hit[t];
+  var v = read(); b24TabPut_(db, 'F', t, v, vers[t]); return v;
+}
+if (typeof oW4dRead_ === 'function' && !oW4dRead_.b24_) { // W4d batch through the cache: only the changed tabs are fetched
+  var B24_w4d0_ = oW4dRead_;
+  oW4dRead_ = function (db, tabs) {
+    if (!B24_ON_ || !db || !db.ow4e_ || OLK_.s > 0) return B24_w4d0_(db, tabs);
+    var vers = {}, hit = b24Tabs_(db, 'B', tabs, vers), need = tabs.filter(function (t) { return !hit[t]; });
+    if (!need.length) return hit;
+    var v = B24_w4d0_(db, need); if (!v) return null;
+    need.forEach(function (t) { if (Object.prototype.hasOwnProperty.call(v, t)) { b24TabPut_(db, 'B', t, v[t], vers[t]); hit[t] = v[t]; } });
+    return hit;
+  };
+  oW4dRead_.b24_ = true; oW4dRead_.officeRaw_ = B24_w4d0_; // the uncached read (self-test O356 reads its source)
+}
+if (typeof ensureAllowed_ === 'function' && !ensureAllowed_.b24_) { // writes the Lists tab through a validation range (no Lists handle)
+  var B24_ea0_ = ensureAllowed_;
+  ensureAllowed_ = function () { var r = B24_ea0_.apply(this, arguments); if (r && r.length) b24Mark_('Lists'); return r; };
+  ensureAllowed_.b24_ = true;
+}
+if (typeof onEdit === 'function' && !onEdit.b24_) { // a hand edit in the DB sheet (Reports.gs onEdit first): its tab and the tabs whose formulas read it are read again
+  var B24_oe0_ = onEdit;
+  onEdit = function (e) {
+    try { return B24_oe0_.apply(this, arguments); }
+    finally { try { if (B24_ON_ && e && e.range && typeof e.range.getSheet === 'function') b24Bump_(b24Close_(e.range.getSheet().getName())); } catch (x) { /* TTL bounds it */ } }
+  };
+  onEdit.b24_ = true;
+}
+function menuB24Reset() { b24Bump_(['*']); try { SpreadsheetApp.getActive().toast('Speed cache cleared: every screen reads the sheet again.'); } catch (e) { /* editor run */ } return 'cleared'; }
+function officeB24(token, name, rest, have) {
+  var L = officeGate_(token, null); // a blocked / expired login never gets a stored result
+  if (typeof name !== 'string' || B24_RC_.indexOf(name) < 0 || !Array.isArray(rest) || typeof OFFICE_G_[name] !== 'function') oFail_('BADINPUT');
+  var f = OFFICE_G_[name], args = [token].concat(rest);
+  if (!B24_ON_) return { r: f.apply(null, args) };
+  var tz = Session.getScriptTimeZone(), day = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
+  var key = 'B24R:' + b24Md5_(name + '|' + JSON.stringify(args.slice(1)) + '|' + JSON.stringify([L.email, L.name, L.staff, L.epoch || 0, oAcc_(L)]) + '|' + day); // the login and its rights
+  var V = b24Vers_(), got = V ? b24Get_([key])[key] : null, e = null;
+  if (got) { try { e = JSON.parse(got); } catch (x) { e = null; } }
+  if (e && e.d && Object.keys(e.d).every(function (t) { return b24Ver_(t) === e.d[t]; })) return have && have === e.h ? { h: e.h, same: 1 } : { h: e.h, r: JSON.parse(e.r) };
+  var vers = {}; if (V) Object.keys(V).forEach(function (k) { vers[k] = V[k]; }); // the versions before the call
+  var lk = OLK_.g, keepRd = B24_RD_, keepX = B24_X_, r, rd;
+  B24_RD_ = {}; B24_X_ = 0;
+  try { r = f.apply(null, args); rd = B24_RD_; } finally { var x = B24_X_; B24_RD_ = keepRd; B24_X_ = keepX + x; }
+  var s = JSON.stringify(r === undefined ? null : r), h = b24Md5_(s), tabs = Object.keys(rd || {});
+  if (V && !x && lk === OLK_.g && tabs.length && !/"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z"/.test(s)) { // no Date objects in the result (JSON would change them)
+    var d = {}; tabs.forEach(function (t) { d[t] = String(vers['B24V:' + t] || '0') + '.' + String(vers['B24V:*'] || '0'); });
+    b24Put_(key, JSON.stringify({ d: d, h: h, r: s }));
+  }
+  return have && have === h ? { h: h, same: 1 } : { h: h, r: r };
+}
+OFFICE_WEB_API_.push('officeB24');
 
 // ----------------------------------------------------------------- Batch 10 (29 Nov): PR › Purchase orders / RFQ
 // User 29 Nov: RFQ = one request to several suppliers + an RFQ PDF to email them; each supplier's prices typed in; the cheapest picked per line -> Draft PO(s).

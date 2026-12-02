@@ -158,7 +158,8 @@ function appSweepRun_(o) {
 }
 // Trigger handler (Tools › AppSheet › Start auto-posting). Cheap when idle: reads only the Status column.
 function appSweep() {
-  var db = new SheetDb(), s = db.sheet('Challans'), j = db.headers('Challans').indexOf('Status') + 1, n = s.getLastRow();
+  var db = new SheetDb(); db.rd_ = (db.rd_ || 0) + 1; // B24: this handle only reads (a write would mark the Challans version every 5 minutes)
+  var s = db.sheet('Challans'), j = db.headers('Challans').indexOf('Status') + 1, n = s.getLastRow(); db.rd_--;
   if (j < 1 || n < 2) return;
   if (!s.getRange(2, j, n - 1, 1).getValues().some(function (r) { return r[0] === 'Submitted'; })) return;
   var lock = LockService.getDocumentLock();

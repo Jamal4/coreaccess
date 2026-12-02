@@ -519,8 +519,26 @@ function call(fn){
   if(v)return c2Ask(v,fn==='officeSigRemove'||fn==='officeSealRemove'?'':c2No(args)).then(function(ok){if(!ok){c2Back();return new Promise(function(){});}return call0(fn,args);});
   return call0(fn,args);
 }
+/* B24 speed core: read-only lists / reports go through officeB24 (the server keeps the result until a tab it read changes);
+   the page keeps its last copy per call + arguments and sends its hash: unchanged = {same:1}, no data sent. Same results as the direct call. */
+var B24L={officeQuoteList:1,officeCustList:1,officeCustGet:1,officeContractList:1,officeContractGet:1,officeStockList:1,officeLocList:1,officeChallanList:1,
+  officeAcList:1,officeArList:1,officeInvGet:1,officeTrackList:1,officeWsList:1,officePoList:1,officeRecvList:1,officeJobPl:1,officeJobList:1,officeJobGet:1,
+  officeSetGet:1,officeExpList:1,officeVatList:1,officeTrList:1,officeTrJob:1,officeTrProd:1,officeFaList:1,officeFaGet:1,officeFaPl:1,officeDocList:1},B24C={},B24N=[];
+function b24Call(fn,args){
+  var k=fn+'|'+JSON.stringify(args),c=B24C[k];
+  return new Promise(function(res,rej){
+    var r=google.script.run.withSuccessHandler(function(x){
+      if(x&&x.same&&c){res(JSON.parse(c.s));return;}
+      var v=x&&('r' in x)?x.r:null;
+      if(x&&x.h){if(!B24C[k])B24N.push(k);B24C[k]={h:x.h,s:JSON.stringify(v)};if(B24N.length>80)delete B24C[B24N.shift()];}
+      res(v);
+    }).withFailureHandler(function(e){rej(e&&e.message||String(e));});
+    r.officeB24(args[0],fn,args.slice(1),c?c.h:'');
+  });
+}
 function call0(fn,args){
   if(!LIVE) return Mock[fn]?Mock[fn].apply(null,args):Promise.reject('Preview: this screen has no demo data'); /* preview: screens without demo data say so */
+  if(B24L[fn]) return b24Call(fn,args);
   return new Promise(function(res,rej){
     var r=google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(e&&e.message||String(e));});
     r[fn].apply(r,args);
