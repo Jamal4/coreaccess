@@ -429,6 +429,18 @@ img.qth{box-sizing:border-box;width:44px;height:44px;padding:4px;object-fit:cont
 .ch-mini{width:34px;height:34px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--muted);display:inline-flex;align-items:center;justify-content:center;cursor:pointer;padding:0}.ch-mini:hover{color:#fda4af;border-color:var(--red)}
 .ltab input.ch-n{height:38px;width:80px;text-align:right;padding:0 8px}
 @media(max-width:560px){.ch-f3{grid-template-columns:1fr}.ch-ol{grid-template-columns:1fr 90px 36px}.ch-ol .ch-av{grid-column:1/-1;order:9}}
+/* B25 shared picker */
+select{pointer-events:none}
+label.fld:has(select:not(:disabled)),td:has(>select:not(:disabled)){cursor:pointer}
+.pk-pop{position:fixed;z-index:60;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);padding:6px;gap:6px;overflow:hidden}
+.pk-pop .pk-q{width:100%;min-height:36px;font-size:16px}
+.pk-l{overflow:auto;min-height:0;flex:1}
+.pk-l button{display:block;width:100%;text-align:left;background:none;border:0;border-radius:6px;color:var(--text);padding:8px 10px;font:inherit;font-size:13px;cursor:pointer;white-space:normal}
+.pk-l button:hover,.pk-l button.on{background:var(--bg2)}
+.pk-l button.cur{font-weight:600}
+.pk-l button:disabled{color:var(--muted);cursor:default;background:none}
+.pk-g{padding:6px 10px 2px;font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
+.pk-n{padding:8px 10px;color:var(--muted);font-size:13px}
 </style>
 </head>
 <body>
@@ -1095,14 +1107,14 @@ function faEdit(id){
     '<div class="f2">'+chSel('fac','Class',co,a?a.cls:'')+chFld('fan','Asset',a?a.name:'','e.g. Welding plant, Pickup Dhaka Metro-…')+'</div>'+
     '<div class="f2">'+chFld('fas','Serial / reg. no.',a?a.serial:'','','text','optional')+chFld('fad','Purchase date',a?a.d:D.today,'','date')+'</div>'+
     '<div class="ch-f3">'+chFld('fak','Cost (before VAT)',a?String(a.cost):'','Tk')+chFld('fav','Residual value',a&&a.salvage?String(a.salvage):'','Tk','text','left at the end · optional')+chFld('fao','Depreciation before this system',a&&a.open?String(a.open):'','Tk','text','for an asset bought earlier · optional')+'</div>'+
-    '<div class="f2">'+chFld('fabf','Find bill','','bill no., supplier or their invoice','search')+chSel('fabl','Supplier bill',bo,a?a.bill:'','the bill becomes a capital purchase (not a cost)')+'</div>'+
+    '<div>'+chSel('fabl','Supplier bill',bo,a?a.bill:'','the bill becomes a capital purchase (not a cost)')+'</div>'+
     '<div class="f2">'+chFld('fal2','Location',a?a.loc:'','e.g. Yard, Head office','text','optional')+'<span></span></div>'+
-    '<div class="f2">'+chFld('fajf','Find job','','job no. or customer','search')+chSel('faj','Job',jo,a?a.job:'','optional')+'</div>'+
-    '<div class="f2" id="fasc">'+chFld('faif','Find item','','scaffold item','search')+chSel('fai','Scaffold item',io,a?a.item:'','for scaffold stock · optional')+'</div>'+
+    '<div>'+chSel('faj','Job',jo,a?a.job:'','optional')+'</div>'+
+    '<div id="fasc">'+chSel('fai','Scaffold item',io,a?a.item:'','for scaffold stock · optional')+'</div>'+
     '<div class="f2" id="fasc2">'+chFld('faiq','Qty',a&&a.qty?String(a.qty):'','pcs')+'<span></span></div>'+
     '<label class="fld"><span>Notes</span><input class="inp np" id="fant" value="'+esc(a?a.notes:'')+'" maxlength="200"></label></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="fax">Cancel</button><button type="button" class="btn btn-primary" id="fasv">'+ic('check')+'Save asset</button></div>';
-  shell('Accounts · '+(a?'Edit asset':'Add asset'),h);acFind('fabf','fabl',bo);acFind('fajf','faj',jo);acFind('faif','fai',io);
+  shell('Accounts · '+(a?'Edit asset':'Add asset'),h);
   var cs=document.getElementById('fac');if(a)cs.disabled=true;['fad','fak','fav','fao'].forEach(function(i){if(lk)document.getElementById(i).readOnly=true;});
   var sc=function(){var on=cs.value==='SCF';document.getElementById('fasc').style.display=on?'':'none';document.getElementById('fasc2').style.display=on?'':'none';};cs.onchange=sc;sc();
   document.getElementById('fabl').onchange=function(){var b=D.bills.filter(function(x){return x.id===this.value;},this)[0],k=document.getElementById('fak');if(b&&!k.value&&!lk)k.value=String(b.ex);};
@@ -1353,11 +1365,11 @@ function exEdit(){
   var h='<div class="qhead"><div><h2>Record an expense</h2><div class="sub">Office or a job. Cash = petty cash. Type the total paid; with VAT, also the VAT on the receipt (input VAT).</div></div></div><div id="exm2"></div><div class="box">'+
     '<div class="f2">'+chFld('exd','Date',D.today,'','date')+chSel('exct','Category',[{v:'',t:'— pick —'}].concat(D.cats.map(function(c){return {v:c,t:c};})),'')+'</div>'+
     '<div class="f2">'+chFld('expy','Payee','','e.g. Truck owner, Landlord, DESCO')+chFld('exn','What for (note)','','e.g. Lorry to Aftab Nagar site','text','optional')+'</div>'+
-    '<div class="f2">'+chFld('exjf','Find job','','job no. or customer','search')+chSel('exj2','Job / Office',jo,'','a job\'s expense counts in its P/L')+'</div>'+
+    '<div>'+chSel('exj2','Job / Office',jo,'','a job\'s expense counts in its P/L')+'</div>'+
     exMoneyFlds('exk','','','Cash','')+
     '<div class="f2"><div class="fld"><span>Receipt photo</span><div id="expic"></div><small>optional · PNG / JPG, max 1 MB</small></div><span></span></div></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="exx">Cancel</button><button type="button" class="btn btn-primary" id="exsv">'+ic('check')+'Save expense</button></div>';
-  shell('Accounts · Record expense',h);exMoneyWire('exk');acFind('exjf','exj2',jo);
+  shell('Accounts · Record expense',h);exMoneyWire('exk');
   var pd=function(){var b=document.getElementById('expic');if(!b)return;b.innerHTML=(pic?'<span class="tag">photo added</span> ':'')+'<label class="btn btn-ghost btn-sm">'+(pic?'Change':'Add photo')+'<input type="file" id="expf" accept="image/png,image/jpeg" hidden></label>'+(pic?' <button type="button" class="btn btn-ghost btn-sm" id="expx">Remove</button>':'');
     var x=document.getElementById('expx');if(x)x.onclick=function(){pic='';pd();};
     document.getElementById('expf').onchange=function(){var f=this.files&&this.files[0];this.value='';if(!f)return;var no=function(m){chMsg('exm2',exErr(m));};
@@ -2257,6 +2269,55 @@ function chPdf(c,b,pr){
 }
 function chFld(id,lab,v,ph,type,hint,ro){return '<label class="fld"><span>'+lab+'</span><input class="inp np" id="'+id+'" type="'+(type||'text')+'" value="'+esc(v==null?'':v)+'" placeholder="'+esc(ph||'')+'" autocomplete="off"'+(ro?' readonly':'')+'>'+(hint?'<small>'+hint+'</small>':'')+'</label>';}
 function chSel(id,lab,opts,v,hint){return '<label class="fld"><span>'+lab+'</span><select class="inp np" id="'+id+'">'+opts.map(function(o){return '<option value="'+esc(o.v)+'"'+(o.v===v?' selected':'')+'>'+esc(o.t)+'</option>';}).join('')+'</select>'+(hint?'<small>'+hint+'</small>':'')+'</label>';}
+/* B25: one shared searchable picker for every <select> (the select stays the value store, so the same values are posted).
+   Click / tap / Enter / Space / Up / Down / any letter on a dropdown -> search box + list; type any part of name / no. / code (any word order);
+   Up / Down + Enter picks, Esc closes. change fires only on a real pick (M13: arrows no longer walk the options). */
+var PK={w:null,s:null,l:[],c:-1};
+function pkOk(s){return s&&s.tagName==='SELECT'&&!s.disabled&&!s.multiple&&!(s.size>1);}
+function pkItems(s){return [].map.call(s.options,function(o){var g=o.parentNode&&o.parentNode.tagName==='OPTGROUP'?o.parentNode:null;
+  return {i:o.index,v:o.value,t:o.text,g:g?g.label:'',d:o.disabled||!!(g&&g.disabled)};});}
+function pkHit(o,q){if(!q)return true;var h=(o.t+' '+o.v+' '+o.g).toLowerCase();return q.toLowerCase().split(/\s+/).every(function(w){return !w||h.indexOf(w)>=0;});}
+function pkPlace(){var w=PK.w,s=PK.s;if(!w||!s)return;var r=s.getBoundingClientRect(),vw=window.innerWidth,vh=window.innerHeight;
+  var wd=Math.min(Math.max(r.width,260),vw-16),lf=Math.max(8,Math.min(r.left,vw-wd-8)),dn=vh-r.bottom-8,up=r.top-8,h=Math.min(320,Math.max(dn,up));
+  w.style.width=wd+'px';w.style.left=lf+'px';w.style.maxHeight=Math.max(120,h)+'px';
+  if(dn>=Math.min(320,h)||dn>=up){w.style.top=(r.bottom+4)+'px';w.style.bottom='';}else{w.style.top='';w.style.bottom=(vh-r.top+4)+'px';}}
+function pkDraw(){var w=PK.w,s=PK.s,q=w.querySelector('.pk-q').value.trim(),all=pkItems(s);PK.l=all.filter(function(o){return pkHit(o,q);});
+  var sel=s.selectedIndex,k0=-1;PK.l.forEach(function(o,k){if(o.i===sel&&!o.d)k0=k;});
+  if(q){k0=-1;for(var k=0;k<PK.l.length;k++)if(!PK.l[k].d){k0=k;break;}}PK.c=k0;var g0=null;
+  w.querySelector('.pk-l').innerHTML=PK.l.length?PK.l.map(function(o,k){var gh=o.g&&o.g!==g0?'<div class="pk-g">'+esc(o.g)+'</div>':'';g0=o.g;
+    return gh+'<button type="button" role="option" tabindex="-1" data-k="'+k+'" class="'+(k===PK.c?'on ':'')+(o.i===sel?'cur':'')+'"'+(o.d?' disabled':'')+' aria-selected="'+(o.i===sel)+'">'+(esc(o.t)||'—')+'</button>';}).join(''):'<div class="pk-n">No match</div>';
+  pkMark();}
+function pkMark(){var b=PK.w.querySelectorAll('.pk-l button');[].forEach.call(b,function(x){x.classList.toggle('on',+x.getAttribute('data-k')===PK.c);});
+  var on=PK.w.querySelector('.pk-l button.on');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest'});}
+function pkMove(d){var n=PK.l.length,k=PK.c;for(var t=0;t<n;t++){k=k<0?(d>0?0:n-1):(k+d+n)%n;if(!PK.l[k].d){PK.c=k;pkMark();return;}}}
+function pkClose(back){var w=PK.w,s=PK.s;PK.w=null;PK.s=null;if(w&&w.parentNode)w.parentNode.removeChild(w);if(s){s.removeAttribute('aria-expanded');if(back)try{s.focus();}catch(e){}}}
+function pkPick(k){var o=PK.l[k],s=PK.s;if(!o||o.d||!s)return;pkClose(true);if(s.selectedIndex===o.i)return;s.selectedIndex=o.i;
+  s.dispatchEvent(new Event('input',{bubbles:true}));s.dispatchEvent(new Event('change',{bubbles:true}));}
+function pkOpen(s,q,touch){if(!pkOk(s))return;pkClose(false);var w=document.createElement('div');w.className='pk-pop';w.setAttribute('role','listbox');
+  var lb=s.closest&&s.closest('label'),nm=s.getAttribute('aria-label')||(lb&&lb.querySelector('span')?lb.querySelector('span').textContent:'')||'Choose';
+  w.innerHTML='<input class="inp pk-q" type="search" autocomplete="off" spellcheck="false" placeholder="Type to search…" aria-label="Search '+esc(nm)+'"><div class="pk-l"></div>';
+  document.body.appendChild(w);PK.w=w;PK.s=s;s.setAttribute('aria-expanded','true');var qi=w.querySelector('.pk-q');qi.value=q||'';pkDraw();pkPlace();
+  qi.oninput=pkDraw;
+  qi.onkeydown=function(e){var k=e.key;
+    if(k==='ArrowDown'||k==='ArrowUp'){e.preventDefault();e.stopPropagation();pkMove(k==='ArrowDown'?1:-1);}
+    else if(k==='Enter'){e.preventDefault();e.stopPropagation();var n=PK.l.filter(function(o){return !o.d;});if(PK.c>=0)pkPick(PK.c);else if(n.length===1)pkPick(PK.l.indexOf(n[0]));}
+    else if(k==='Escape'){e.preventDefault();e.stopPropagation();pkClose(true);}
+    else if(k==='Tab'){pkClose(true);}};
+  w.addEventListener('mousedown',function(e){if(e.target!==qi)e.preventDefault();});
+  w.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('button[data-k]');if(b){e.stopPropagation();pkPick(+b.getAttribute('data-k'));}});
+  if(!(touch&&s.options.length<=8))qi.focus();}
+function pkAt(e){var t=e.target;if(!t||!t.querySelectorAll)return null;if(t.tagName==='SELECT')return t;
+  var lb=t.closest&&t.closest('label');if(lb&&lb.control&&lb.control.tagName==='SELECT'&&!(t.closest('input,textarea,button,a')))return lb.control;
+  var x=e.clientX,y=e.clientY,ss=t.querySelectorAll('select');for(var i=0;i<ss.length;i++){var r=ss[i].getBoundingClientRect();if(r.width&&x>=r.left&&x<=r.right&&y>=r.top&&y<=r.bottom)return ss[i];}return null;}
+document.addEventListener('click',function(e){if(PK.w&&PK.w.contains(e.target))return;var s=pkAt(e);
+  if(PK.w){var was=PK.s;pkClose(false);if(s===was){e.preventDefault();e.stopPropagation();return;}}
+  if(pkOk(s)){e.preventDefault();e.stopPropagation();pkOpen(s,'',e.pointerType==='touch');}},true);
+document.addEventListener('keydown',function(e){var s=e.target,k=e.key;if(!pkOk(s)||PK.w||e.ctrlKey||e.metaKey||e.isComposing)return;
+  if(k==='ArrowDown'||k==='ArrowUp'||k==='Enter'||k===' '||k==='F4'){e.preventDefault();e.stopPropagation();pkOpen(s,'');}
+  else if(k&&k.length===1&&!e.altKey){e.preventDefault();e.stopPropagation();pkOpen(s,k);}},true);
+document.addEventListener('mousedown',function(e){var s=pkAt(e);if(s&&pkOk(s))e.preventDefault();},true);
+window.addEventListener('resize',function(){if(PK.w)pkClose(false);});
+document.addEventListener('scroll',function(e){if(PK.w&&!PK.w.contains(e.target))pkPlace();},true);
 function chMsg(id,m,k){var el=document.getElementById(id);if(!el)return;el.innerHTML=m?'<div class="msg '+(k||'err')+'">'+ic('alert')+'<div>'+m+'</div></div>':'';if(m&&el.scrollIntoView)el.scrollIntoView({block:'nearest'});}
 function chSend(c,isNew,mid,btn){
   var p={kind:c.kind,job:c.job,from:c.from,to:c.to,sup:c.sup,sref:c.sref,date:c.d,veh:c.veh,notes:c.notes,lines:c.lines};
@@ -2588,8 +2649,6 @@ function acSupOnOff(s){
 }
 function acLinkOpts(){var D=AC.d;return [{v:'',t:'— none (overhead, e.g. office rent) —'}].concat(D.jobs.map(function(j){return {v:j.no,t:j.no+(j.quote?' · '+j.quote:'')+' · '+j.cust+(j.st==='Closed'?' (closed)':'')};}),D.quotes.map(function(q){return {v:'Q:'+q.no,t:q.no+' · '+q.cust+' · quote, no job yet'};}));}
 function acSupOpts(newOk){return [{v:'',t:'— pick the vendor —'}].concat(AC.d.sups.filter(function(s){return !s.off;}).map(function(s){return {v:s.id,t:s.name+' · '+s.id};})).concat(newOk?[{v:'__new',t:'+ New vendor…'}]:[]);}
-function acFind(fid,sid,opts){var f=document.getElementById(fid);if(!f)return;f.oninput=function(){var t=this.value.trim().toLowerCase(),s=document.getElementById(sid),cur=s.value;
-  s.innerHTML=opts.filter(function(o,i){return !i||o.v===cur||!t||(o.v+' '+o.t).toLowerCase().indexOf(t)>=0;}).map(function(o){return '<option value="'+esc(o.v)+'"'+(o.v===cur?' selected':'')+'>'+esc(o.t)+'</option>';}).join('');};}
 function acVendorBox(sup){var vc=sup&&AC.d?AC.d.vch.filter(function(c){return c.sup===sup;}):[];if(!vc.length)return '';
   return '<div class="note">'+ic('alert')+'<span>Vendor-rental challans of this vendor: '+vc.map(function(c){return esc(c.no)+' · '+esc(c.job||c.quote||'—')+(c.sref?' · DO '+esc(c.sref):'');}).join(' | ')+'</span></div>';}
 function acNum(v){v=String(v==null?'':v).replace(/,/g,'').trim();return v===''?NaN:+v;}
@@ -2602,7 +2661,7 @@ function acBillEdit(b0,sup0){
     '<div id="abnv"><div class="f2">'+chFld('abnn','New vendor name','','e.g. Dhaka Scaffold Rental')+chFld('abnp','Vendor phone','','e.g. 01700-000000')+'</div><div class="f2">'+chFld('abna','Vendor address','','')+'<span></span></div></div>'+
     '<div class="f2">'+chFld('abi','Vendor invoice no.',b.inv,'e.g. DSR-INV-221','text','optional')+chFld('abdo','Vendor DO / challan no.',b.dono,'e.g. VDO-1021','text','optional')+'</div>'+
     '<div class="f2">'+chFld('abd','Bill date',b.d,'','date')+chFld('abdu','Due date',b.due,'','date','optional')+'</div>'+
-    '<div class="f2">'+chFld('abjf','Find job / quote','','job no., quote no. or customer','search')+chSel('abj','Job / quote',lo,b.job||(b.quote?'Q:'+b.quote:''),'Job P/L counts it. A quote\'s bills move onto its job when the job is made.')+'</div>'+
+    '<div>'+chSel('abj','Job / quote',lo,b.job||(b.quote?'Q:'+b.quote:''),'Job P/L counts it. A quote\'s bills move onto its job when the job is made.')+'</div>'+
     '<div class="f2">'+chSel('abpo','Our PO',[{v:'',t:'— none —'}].concat(D.pos.map(function(p){return {v:p.no,t:p.no+(p.sup?' · '+acSup(p.sup).name:'')};})),b.po,'optional')+chFld('abn','Note (what it is for)',b.notes,'e.g. Rent of 40 ledgers, Nov')+'</div>'+
     '<div class="ch-f3">'+chFld('aba',isNew?'Amount (before VAT)':'Amount (before VAT)',b.amt===''?'':String(b.amt),'Tk','text')+chFld('abv','VAT',b.vat===''?'':String(b.vat),'Tk, 0 if none','text','optional')+chFld('abt','Total','','','text','',true)+'</div></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="abx">Cancel</button><button type="button" class="btn btn-primary" id="abs2">'+ic('check')+(isNew?'Save bill':'Save changes')+'</button></div>';
@@ -2610,7 +2669,7 @@ function acBillEdit(b0,sup0){
   var g=function(i){var x=document.getElementById(i);return x?x.value.trim():'';};
   var upd=function(){var nv=g('abs')==='__new';document.getElementById('abnv').style.display=nv?'':'none';document.getElementById('abvh').innerHTML=nv?'':acVendorBox(g('abs'));
     var a=acNum(g('aba')),v=g('abv')===''?0:acNum(g('abv'));document.getElementById('abt').value=isFinite(a)&&isFinite(v)?'Tk '+tk(a+v):'';};
-  document.getElementById('abs').onchange=upd;document.getElementById('aba').oninput=upd;document.getElementById('abv').oninput=upd;acFind('abjf','abj',lo);upd();
+  document.getElementById('abs').onchange=upd;document.getElementById('aba').oninput=upd;document.getElementById('abv').oninput=upd;upd();
   document.getElementById('abx').onclick=function(){if(isNew)viewAc('bills');else acBillView(b.id);};
   var btn=document.getElementById('abs2');btn.onclick=function(){chMsg('abm','');
     var sv=g('abs'),a=acNum(g('aba')),v=g('abv')===''?0:acNum(g('abv')),jv=g('abj');
@@ -2636,7 +2695,7 @@ function acPay(sup0,bill0){
   var h='<div class="qhead"><div><h2>Pay a supplier</h2><div class="sub">Against their open bills, or a direct payment with no bill (cash is fine). A payment voucher no. is given on save.</div></div></div><div id="apm"></div><div class="box" style="margin-bottom:12px">'+
     '<div class="f2">'+chSel('apmode','Pay',[{v:'bills',t:'Against open bills'},{v:'direct',t:'Direct payment (no bill / invoice)'}],bill0||!sup0||acSup(sup0).owed>0.005?'bills':'direct')+chSel('aps','Vendor',acSupOpts(false),sup0)+'</div>'+
     '<div id="apnv"><div class="f2">'+chFld('apnn','New vendor name','','e.g. Local transport')+chFld('apnp','Vendor phone','','e.g. 01700-000000')+'</div><div class="f2">'+chFld('apna','Vendor address','','')+'<span></span></div></div>'+
-    '<div id="apbw"></div><div id="apdw"><div class="f2">'+chFld('apjf','Find job / quote','','job no., quote no. or customer','search')+chSel('apj','Job / quote',lo,'','Job P/L counts it.')+'</div>'+
+    '<div id="apbw"></div><div id="apdw"><div>'+chSel('apj','Job / quote',lo,'','Job P/L counts it.')+'</div>'+
     '<div class="f2">'+chFld('api','Vendor invoice / memo no.','','','text','optional')+chFld('apdo','Vendor DO no.','','','text','optional')+'</div><div class="f2">'+chSel('appo','Our PO',[{v:'',t:'— none —'}].concat(D.pos.map(function(p){return {v:p.no,t:p.no};})),'','optional')+'<span></span></div></div>'+
     '<div class="ch-f3">'+chFld('apd','Date',D.today,'','date')+chSel('apme','Method',mo,'Bank transfer')+chFld('apa','Amount','','Tk','text')+'</div>'+
     '<div class="f2" id="aprw">'+chFld('apr','Ref / cheque no.','','e.g. CHQ-102345','text','optional')+chFld('apbk','Bank','','e.g. City Bank, Gulshan','text','optional')+'</div>'+
@@ -2660,7 +2719,7 @@ function acPay(sup0,bill0){
     var cash=g('apme')==='Cash';document.getElementById('apbk').parentNode.style.display=cash?'none':'';document.getElementById('apr').parentNode.querySelector('small').textContent=g('apme')==='Cheque'||g('apme')==='Pay order'?'needed':'optional';
     document.getElementById('apn').parentNode.querySelector('span').textContent=dir?'What it is for (needed)':'Note';
     if(!dir&&redraw!==false)bills();};
-  document.getElementById('apmode').onchange=function(){sel=null;upd();};document.getElementById('aps').onchange=function(){sel=null;upd();};document.getElementById('apme').onchange=function(){upd(false);}; /* a method change keeps the amounts typed */acFind('apjf','apj',lo);upd();
+  document.getElementById('apmode').onchange=function(){sel=null;upd();};document.getElementById('aps').onchange=function(){sel=null;upd();};document.getElementById('apme').onchange=function(){upd(false);}; /* a method change keeps the amounts typed */upd();
   document.getElementById('apx').onclick=function(){if(bill0)acBillView(bill0);else if(sup0)acSupView(sup0);else viewAc('pays');};
   var btn=document.getElementById('apsv');btn.onclick=function(){chMsg('apm','');var dir=g('apmode')==='direct',sv=g('aps'),me=g('apme'),a=acNum(g('apa'));
     [].forEach.call(document.querySelectorAll('.apba'),function(i){i.classList.remove('bad');});
@@ -3023,7 +3082,7 @@ function arMake(job0){
   var jo=[{v:'',t:'— pick the job —'}].concat(D.jobs.map(function(j){return {v:j.no,t:j.no+' · '+j.name+(j.quote?' · '+j.quote:'')+' · '+j.type};}));
   var h='<div class="qhead"><div><h2>Make an invoice</h2><div class="sub">From the job: hire (monthly in advance), stage payments, or a sale / service from its quote. Approved variations and any unused advance are added by the system.</div></div></div><div id="aim"></div><div class="box">'+
     (D.jobs.length?'':'<div class="note">'+ic('alert')+'<span>No job is ready to bill: hire needs a posted delivery; stages need milestone lines on the quote; a sale / service is billed once.</span></div>')+
-    '<div class="f2">'+chFld('aijf','Find job','','job no., customer or quote','search')+chSel('aij','Job',jo,job0)+'</div><div id="aikw"></div><div id="aisw"></div>'+
+    '<div>'+chSel('aij','Job',jo,job0)+'</div><div id="aikw"></div><div id="aisw"></div>'+
     '<div class="f2">'+chFld('aid','Date',D.today,'','date','')+'<span></span></div></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="aix">Cancel</button><button type="button" class="btn btn-primary" id="aisv">'+ic('check')+'Make invoice</button></div>';
   shell('Accounts · Make invoice',h);
@@ -3035,7 +3094,7 @@ function arMake(job0){
     sw.innerHTML=j&&kk==='stage'?'<div class="tblw"><table class="ltab"><thead><tr><th></th><th>Stage</th><th class="r">%</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>'+j.stages.map(function(s){var can=s.st==='Pending'||s.st==='Reached';
       return '<tr><td>'+(can?'<input type="checkbox" class="aick" data-n="'+s.n+'"'+(s.st==='Reached'?' checked disabled':'')+' aria-label="Stage '+s.n+'">':'')+'</td><td>'+s.n+'. '+esc(s.name)+'</td><td class="r">'+stQ(s.pct)+'</td><td class="r">'+tk(s.amt)+'</td><td>'+esc(s.st==='Reached'?'reached (always in)':s.st==='Invoiced'?'invoiced '+s.inv:s.st)+'</td></tr>';}).join('')+'</tbody></table></div><p class="tag">Tick the stages reached now; they are marked reached and invoiced together.</p>':'';
     if((e=document.getElementById('aik')))e.onchange=upd;};
-  var e;document.getElementById('aij').onchange=upd;acFind('aijf','aij',jo);upd();
+  var e;document.getElementById('aij').onchange=upd;upd();
   document.getElementById('aix').onclick=function(){viewAr('inv',true);};
   var btn=document.getElementById('aisv');btn.onclick=function(){chMsg('aim','');var j=job(),kk=g('aik'),dt=g('aid');
     if(!j)return chMsg('aim','Pick the job.');if(!kk)return chMsg('aim','Nothing can be billed on this job.');
@@ -3050,7 +3109,7 @@ function arRc(cust0,doc0){
   var D=AR.d;if(!D){arLoad(function(){arRc(cust0,doc0);});return;}var nonce=acNonce();AR.seq++;
   var co=[{v:'',t:'— pick the customer —'}].concat(D.custs.filter(function(c){return !c.off||c.id===cust0;}).map(function(c){return {v:c.id,t:c.name+' · '+c.id+(c.owed>0.005?' · owes '+tk(c.owed):'')};}));
   var h='<div class="qhead"><div><h2>Record a receipt</h2><div class="sub">Cash, bank transfer, cheque or pay order. A money receipt no. is given on save; the PDF is made from the receipt.</div></div></div><div id="arm"></div><div class="box" style="margin-bottom:12px">'+
-    '<div class="f2">'+chFld('arcf','Find customer','','name or ID','search')+chSel('arcu','Customer',co,cust0)+'</div>'+
+    '<div>'+chSel('arcu','Customer',co,cust0)+'</div>'+
     '<div class="ch-f3">'+chFld('ard','Date received',D.today,'','date')+chSel('arme','Method',D.methods.map(function(m){return {v:m,t:m};}),'Bank transfer')+chFld('ara2','Amount received','','Tk','text')+'</div>'+
     '<div class="f2">'+chFld('arr2','Ref / cheque no.','','e.g. TT-2211 or CHQ-102345','text','optional')+chFld('arbk','Bank','','e.g. City Bank, Gulshan','text','optional')+'</div>'+
     '<div class="f2">'+chFld('arv','VAT deducted at source (VDS)','','Tk, if the client deducted VAT','text','optional')+'<label class="fld"><span>Mushak-6.6</span><label style="display:flex;gap:8px;align-items:center;padding:10px 0"><input type="checkbox" id="ar66"> received with the payment</label><small>VDS counts as paid only with the 6.6 certificate.</small></label></div>'+
@@ -3069,7 +3128,7 @@ function arRc(cust0,doc0){
     [].forEach.call(w.querySelectorAll('.arck'),function(c){c.onchange=function(){var i=w.querySelector('.arba[data-k="'+c.getAttribute('data-k')+'"]');i.disabled=!c.checked;i.value=c.checked?num(+i.getAttribute('data-b')):'';tot();};});
     [].forEach.call(w.querySelectorAll('.arba'),function(i){i.oninput=tot;});tot();};
   var meth=function(){var m=g('arme');document.getElementById('arr2').parentNode.querySelector('small').textContent=m==='Cheque'||m==='Pay order'?'needed':'optional';};
-  document.getElementById('arcu').onchange=function(){sel=null;docs();};acFind('arcf','arcu',co);document.getElementById('arme').onchange=meth;
+  document.getElementById('arcu').onchange=function(){sel=null;docs();};document.getElementById('arme').onchange=meth;
   document.getElementById('ara2').oninput=function(){typed=this.value.trim()!=='';tot();};document.getElementById('arv').oninput=tot;document.getElementById('ar66').onchange=tot;meth();docs();
   document.getElementById('arx2').onclick=function(){if(doc0&&doc0.indexOf('INV|')===0)arInvView(doc0.slice(4));else if(cust0)arCusView(cust0);else viewAr('rc',true);};
   var btn=document.getElementById('arsv');btn.onclick=function(){chMsg('arm','');var cu=g('arcu'),me=g('arme'),a=acNum(g('ara2')),v=g('arv')===''?0:acNum(g('arv'));
@@ -3165,7 +3224,7 @@ function arCnNew(inv0){
   var io=[{v:'',t:'— pick the invoice —'}].concat(open.map(function(i){return {v:i.no,t:i.no+' · '+arCus(i.cust).name+' · owes '+tk(i.bal)};}));
   var h='<div class="qhead"><div><h2>Credit note</h2><div class="sub">Against one sent invoice: the client owes that much less (Mushak-6.7). At most what is still owed on it.</div></div></div><div id="acm"></div><div class="box">'+
     (open.length?'':'<div class="note">'+ic('alert')+'<span>No sent invoice has anything owed on it. A Draft invoice is cancelled or remade instead.</span></div>')+
-    '<div class="f2">'+chFld('acf','Find invoice','','invoice no., customer or job','search')+chSel('aci','Invoice',io,inv0)+'</div><p class="tag" id="acinf"></p>'+
+    '<div>'+chSel('aci','Invoice',io,inv0)+'</div><p class="tag" id="acinf"></p>'+
     '<div class="f2">'+chFld('aca','Credit (total, incl. VAT)','','Tk','text','<a href="#" id="acall">whole amount owed</a>')+chFld('acd','Date',D.today,'','date','')+'</div>'+
     '<label class="fld"><span>Reason</span><textarea class="inp np" id="acr" placeholder="e.g. rate agreed lower, short delivery, billing error" style="height:70px"></textarea></label><p class="tag" id="acvat"></p></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="acx">Cancel</button><button type="button" class="btn btn-primary" id="acsv">'+ic('check')+'Make credit note</button></div>';
@@ -3173,7 +3232,7 @@ function arCnNew(inv0){
   var g=function(i){var x=document.getElementById(i);return x?x.value.trim():'';},inv=function(){return open.filter(function(i){return i.no===g('aci');})[0]||null;};
   var upd=function(){var i=inv(),a=acNum(g('aca'));document.getElementById('acinf').textContent=i?[AR_KIND[i.kind]||i.kind,i.job,'total Tk '+tk(i.tot),i.cn?'credited Tk '+tk(i.cn):'','owes Tk '+tk(i.bal)].filter(Boolean).join(' · '):'';
     var r=i?(i.vatPct||0)/100:0,ex=i&&isFinite(a)&&a>0?Math.round(a/(1+r)*100)/100:0;document.getElementById('acvat').textContent=ex?'= Tk '+tk(ex)+' before VAT'+(r?' + VAT Tk '+tk(Math.round((a-ex)*100)/100)+' ('+stQ(i.vatPct)+' %)':' (no VAT)'):'';};
-  document.getElementById('aci').onchange=upd;document.getElementById('aca').oninput=upd;acFind('acf','aci',io);upd();
+  document.getElementById('aci').onchange=upd;document.getElementById('aca').oninput=upd;upd();
   document.getElementById('acall').onclick=function(e){e.preventDefault();var i=inv();if(i){document.getElementById('aca').value=num(i.bal);upd();}};
   document.getElementById('acx').onclick=function(){if(inv0)arInvView(inv0);else viewAr('nt',true);};
   var btn=document.getElementById('acsv');btn.onclick=function(){chMsg('acm','');var i=inv(),a=acNum(g('aca')),r=g('acr').replace(/\s+/g,' ');
