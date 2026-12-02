@@ -6,15 +6,16 @@
 
 ## LOCKED (short — details in the archive)
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
-- Live: main deployment `AKfycbzuf7yk…` = **V129** (B23, code `3e03e30`; rollback V122). Repo main = `b2d7d97` (PR #42).
+- Live: main deployment `AKfycbzuf7yk…` = **V132** (B24, code `be9d521`; rollback V129). Repo main = PR #43 merge.
+- B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
 - Tests at lock: server **1737 / 0**; page tests and counts in METHOD.md.
 - Standing rules (user): every PDF saved to Drive, opened from Drive, never downloaded; print pure black; every cancel / undo / write-off asked twice; PDFs in PDF › <type> › <year>, challans in the job's Challans folder; Docs API is off (Google-managed Cloud project) — don't plan on it; CAE/PO/2026/001 Robi — don't touch; change only what the batch names.
 
 ## Queue — item 15, speed + usability round (user 2 Dec 20:34–20:42)
 | Batch | File | State |
 |---|---|---|
-| B24 speed core | B24.md | built, TEST V131 (`be9d521`) — **go-live next** |
-| B25 searchable dropdowns | B25.md | next build |
+| B24 speed core | B24.md | **LIVE** V132 (`be9d521`) |
+| B25 searchable dropdowns | B25.md | building (`b25-pick`) |
 | B26a tables: Sales / Projects / Yard / Workshop (+ paging, server search) | B26.md | — |
 | B26b tables: Accounts / Procurement / HR | B26.md | — |
 | B27 guidance in the app | B27.md | — |
