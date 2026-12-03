@@ -23,6 +23,6 @@
 | B26a tables: Sales / Projects / Yard / Workshop (+ paging, server search) | B26.md | **LIVE** V136 (`3c4223c`) |
 | B26b tables: Accounts / Procurement / HR | B26.md | **LIVE** V138 (`31c3edd`) |
 | B27 guidance in the app (+ scaffold type out of lists) | B27.md | **LIVE** V142 (`ec291d8`) |
-| B28 manual retake + screenshots to come + CodeRabbit | B28.md | in progress |
+| B28 manual retake + screenshots to come + CodeRabbit | B28.md | in progress — M0a–M3 retaken, next M4 (branch `b28-manual`) |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
