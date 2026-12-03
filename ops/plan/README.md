@@ -21,7 +21,7 @@
 | B25 searchable dropdowns | B25.md | **LIVE** V134 (`51f0de5`) |
 | B26a tables: Sales / Projects / Yard / Workshop (+ paging, server search) | B26.md | **LIVE** V136 (`3c4223c`) |
 | B26b tables: Accounts / Procurement / HR | B26.md | **LIVE** V138 (`31c3edd`) |
-| B27 guidance in the app (+ scaffold type out of lists) | B27.md | part 1 built, TEST V140 (`d2ff473`) — part 2 or go-live next |
+| B27 guidance in the app (+ scaffold type out of lists) | B27.md | parts 1 + 2 built, TEST V141 (`0f229c5`) — go-live next |
 | B28 manual retake + screenshots to come + CodeRabbit | B28.md | — |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
