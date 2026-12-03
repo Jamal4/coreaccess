@@ -288,7 +288,7 @@ function officeLogin(email, pw, keep) {
     var token = env.rand();
     env.put('OS:' + token, { email: email, epoch: L.epoch || 0, at: now, exp: now + (keep ? C.keepD * 864e5 : C.shortH * 36e5) });
     L.last = now; env.put('OL:' + email, L);
-    return { token: token, user: oPublic_(L) };
+    return { token: token, user: oGdUser_(oPublic_(L)) }; // B27: + rules, hints
   });
 }
 function officeSession_(token) {
@@ -311,7 +311,7 @@ function officeGate_(token, need) {
   }
   return L;
 }
-function officeMe(token) { return oPublic_(officeSession_(token)); }
+function officeMe(token) { var L = officeGate_(token, null); return oGdUser_(oPublic_(L)); } // B27: + rules, hints (gate with no need = the session check)
 function officeLogout(token) {
   token = typeof token === 'string' ? token : '';
   if (/^[a-f0-9]{64}$/.test(token)) oEnv_().del('OS:' + token);
@@ -4806,7 +4806,7 @@ function officeQuoteCancel(token, no, why) {
 // See: SC 1+ / Director. Edit: SC 2+ / Director. Codes: NOACCESS, BUSY, BADINPUT|field, NOTFOUND, STALE, NOTHING.
 var OTR_T_ = 'TrackRecord', OTR_H_ = ['TRID', 'Src', 'JobNo', 'Partner', 'Client', 'Project', 'Sector', 'Scope', 'StartYear', 'EndYear', 'Status', 'Amount', 'Currency', 'Hide', 'Removed', 'Notes', 'MadeBy', 'UpdatedAt', 'ScaffType']; // B9: + ScaffType (own row = override of the quote's, partner row = its type)
 var OTR_ST_ = ['Ongoing', 'Completed', 'Upcoming'], OTR_DONE_ = ['Off-hire', 'Closed', 'Completed'], OTR_CUR_ = ['BDT', 'SGD', 'USD', 'CNY', 'EUR'], OTR_PARTNERS_ = ['Edipro E&C', 'Edipro Services', 'Pro25 Services', 'Edipro group']; // user list 29 Nov
-var OTR_COLS_ = ['ref', 'client', 'project', 'type', 'sector', 'scope', 'period', 'status', 'amount']; // B7: columns the user can tick (screen + PDF)
+var OTR_COLS_ = ['ref', 'client', 'project', 'sector', 'scope', 'period', 'status', 'amount']; // B7: columns (B27: scaffold type only on the quote) the user can tick (screen + PDF)
 var OTR_OPT_ = null; // officeTrackPdf -> specTrack_ options for one render
 function oTrSetup_(db) { if (!db.hasTab(OTR_T_)) db.ensureTab(OTR_T_, OTR_H_); else OTR_H_.forEach(function (c) { db.ensureColumn(OTR_T_, c); }); }
 function oTrRows_(db) { return db.hasTab(OTR_T_) ? db.rows(OTR_T_).filter(function (r) { return !blank(r.TRID) && String(r.Removed) !== 'Yes'; }) : []; }
@@ -8220,6 +8220,55 @@ function officeEStampPdf(token, what, no, staffId) {
   return { url: url, file: String(r.file || ''), by: nm };
 }
 OFFICE_WEB_API_.push('officeSealGet', 'officeSealSave', 'officeSealRemove', 'officeEStampList', 'officeEStampPdf');
+
+// ----------------------------------------------------------------- Batch 27 (3 Dec): guidance in the app
+// One rules table for the page and the server's messages: code -> [why, what to do first]. {1} {2} {3} = arguments
+// sent with the code (e.g. LV|Accounts|2|Staff). The page greys a button it can't use and shows these words as its
+// tooltip (and on a tap); the page's error box uses the same words for a server refusal with the same code.
+var OGD_RULES_ = {
+  LV: ['Your login needs {1} level {2} ({3})', 'Ask a Director to raise it (HR & Admin › Users)'],
+  DIR: ['Only a Director can do this', 'Ask a Director'],
+  MONEY: ['Your login does not see prices and amounts', 'Ask a Director to clear it for money'],
+  NOACCESS: ['Your login has no access to this', 'Ask a Director (HR & Admin › Users)'],
+  CANCELLED: ['This {1} is cancelled', 'It stays for the record — read only'],
+  CLOSED: ['This {1} is closed', 'It stays for the record — read only'],
+  QLOCKED: ['The quote is locked (it has a contract, or it is no longer Draft / Sent)', 'Open its contract, or make a new quote'],
+  QDONE: ['This quote is {1}', 'Nothing more can be sent or changed on it'],
+  QJOB: ['This quote already has a contract ({1})', 'Open the contract instead'],
+  QACC: ['An accepted quote stays for its contract', 'Open the contract to change the order'],
+  NOPDF: ['There is no PDF yet', 'Press PDF first (staff with the right level make it)'],
+  TOFILL: ['Some [ ] places in the terms are still to fill', 'Open Edit quote and fill the red places'],
+  NOTOTAL: ['The quote has no total yet', 'Edit quote › fill the lines and rates, then Save'],
+  PIMADE: ['An advance PI is already made for this contract', 'Open it from Invoices & receipts'],
+  NEEDPO: ['Needs the client\'s PO / WO first', 'Open the quote › Make contract when the client sends the PO'],
+  NEEDPOST: ['Needs a posted delivery first', 'Delivery orders › open the challan › Post'],
+  NOTOWED: ['Nothing is owed on this', 'Nothing to receive or pay now'],
+  VOID: ['This {1} is void', 'It stays for the record — read only'],
+  SENT: ['Already sent', 'Open it to see when, or send it again from its own screen'],
+  WITHDRAWN: ['This document is withdrawn', 'Make it active again first'],
+  SYSDOC: ['The system prints this document', 'Revise it instead of withdrawing it'],
+  POSTED: ['This {1} is posted', 'Cancel it (asked twice) and make a new one to change it'],
+  SELF: ['You can\'t do this to your own login', 'Ask another Director'],
+  CHPART: ['Its stock moves went in but the post did not finish', 'Press Post to finish it — nothing moves twice'],
+  NEEDSTOCK: ['Needs enough usable stock at {1} for the red lines', 'Rent more in (Hire-in), deliver direct from a supplier, or lower the qty'],
+  HASDN: ['A damage debit note ({1}) is made from this challan', 'Cancel the debit note first (Invoices & receipts)'],
+  HASCN: ['A credit note is made against this invoice', 'Cancel the credit note first'],
+  HASPAY: ['Money is already set against this {1}', 'First: {2}'],
+  NEEDSENT: ['Needs the PO sent to the supplier first', 'Email it, or Mark sent if you sent it another way'],
+  NOPRICES: ['No supplier prices yet', 'Enter prices first (the suppliers\' replies)'],
+  NA: ['Not possible for this record now ({1})', 'Open the record to see its state']
+};
+function oGdTxt_(code, args) { var r = OGD_RULES_[code] || OGD_RULES_.NA, a = args || [], f = function (t) { return String(t).replace(/\{(\d)\}/g, function (m, i) { return a[+i - 1] != null ? String(a[+i - 1]) : ''; }); }; return f(r[0]) + ' — ' + f(r[1]); }
+function oGdOff_(email) { try { var v = oEnv_().get('GD:' + String(email || '').toLowerCase()); return !!(v && v.off); } catch (e) { return false; } }
+// officeMe / officeLogin add the rules + this login's hints switch (first-use hints: step strips, next step, empty lists)
+function oGdUser_(u) { u.hints = !oGdOff_(u.email); u.gd = OGD_RULES_; return u; }
+// officeGdSet(token, on): this login's own hints switch (any level; only the signed-in person's own setting)
+function officeGdSet(token, on) {
+  var L = officeGate_(token, null); if (typeof on !== 'boolean') oFail_('BADINPUT|hints');
+  var k = 'GD:' + String(L.email).toLowerCase(); if (on) oEnv_().del(k); else oEnv_().put(k, { off: true });
+  return { hints: on };
+}
+OFFICE_WEB_API_.push('officeGdSet');
 
 // LAST statement of the LAST file: guard every public function of the project (see header).
 oGuardAll_(OFFICE_G_);

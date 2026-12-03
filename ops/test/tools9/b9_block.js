@@ -34,9 +34,9 @@
           var t0 = { TRID: 'TR-9', Src: 'Partner' }, t1 = Object.assign({ ScaffType: '' }, t0);
           OTR_OPT_ = { amounts: false, partners: true, day: '2026-11-29', cols: ['client', 'project', 'type', 'period'] }; var sp = PDF_SPECS.Track(db, ''); OTR_OPT_ = null;
           var gs = sp.blocks.filter(function (b) { return b.t === 'grid'; }), go = gs[0], ix = go.rows.map(function (r) { return r[2]; }).indexOf('B9 frame') >= 0 ? 0 : -1;
-          var row = -1; go.rows.forEach(function (r, i) { if (r[3] === 'Ringlock') row = i; });
-          EQ('B9-4 track record: own row = the quote type (auto), typed override wins; partner row type; bad type refused; ev of a row without a type as before; PDF Type column with the embedded picture, widths fit',
-            [a4.sc, a4.auto.sc, b4.sc, !!o4.id, pr.sc, badT, oTrEv_(t0) === oTrEv_(t1), go.cols[3].h, row >= 0, row >= 0 && go.pics[row], go.picCol, go.picW, go.cols.reduce(function (s, c) { return s + c.w; }, 0) <= 482,
-              gs[1].pics.indexOf('b9:Tubular scaffold') >= 0, Object.keys(OB9_IMG_).join('/') === OB9_SC_.join('/'), OB9_SC_.every(function (k) { return /^\/9j\//.test(OB9_IMG_[k]); }), oB9Blob_('b9:x') === null].join('|'),
-            'Aluminium scaffold|Aluminium scaffold|Ringlock scaffold|true|Tubular scaffold|BADINPUT|scaffold type|true|Type|true|b9:Ringlock scaffold|3|14|true|true|true|true|true');
+          var hs = gs.map(function (g) { return g.cols.map(function (c) { return c.h; }).join('/'); }).join(' ; ');
+          EQ('B9-4 track record: own row = the quote type (auto), typed override wins; partner row type; bad type refused; ev of a row without a type as before; B27: PDF has no Type column even when asked (scaffold type only on the quote), widths fit',
+            [a4.sc, a4.auto.sc, b4.sc, !!o4.id, pr.sc, badT, oTrEv_(t0) === oTrEv_(t1), hs.indexOf('Type') < 0, go.cols.length, gs.every(function (g) { return !g.pics || !g.pics.filter(Boolean).length; }), go.cols.reduce(function (s, c) { return s + c.w; }, 0) <= 482,
+              Object.keys(OB9_IMG_).join('/') === OB9_SC_.join('/'), OB9_SC_.every(function (k) { return /^\/9j\//.test(OB9_IMG_[k]); }), oB9Blob_('b9:x') === null].join('|'),
+            'Aluminium scaffold|Aluminium scaffold|Ringlock scaffold|true|Tubular scaffold|BADINPUT|scaffold type|true|true|' + go.cols.length + '|true|true|true|true|true');
         } catch (e) { eq('B9 block crashed after ' + LAST, String(e && e.stack || e), ''); } })();

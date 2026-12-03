@@ -73,7 +73,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   $$('#rfs input').forEach(i => { if (['SUP-0901', 'SUP-0902'].indexOf(i.value) >= 0) i.checked = true; });
   const q0 = $$('#rfl .po-ln')[0]; sel(q0.querySelector('.pli'), 'RL-STD-20'); type(q0.querySelector('.plq'), '20'); click($('#dyes')); await wait(150);
   const RN = V("(PD.rows('RFQs').slice(-1)[0] || {}).RFQNo || ''");
-  ok('B10P10 RFQ saved (2 suppliers), its view: price table with a column per supplier', /CAE\/RFQ\/2026\/001/.test(RN) && /saved/.test(toast()) && $$('#dlg .ltab thead th').length === 4 && !!$('#rvq') && !!$('#rva') && !!$('#rvm'), [RN, toast()]);
+  ok('B10P10 RFQ saved (2 suppliers), its view: price table with a column per supplier; Pick + make PO greyed until prices (B27)', /CAE\/RFQ\/2026\/001/.test(RN) && /saved/.test(toast()) && $$('#dlg .ltab thead th').length === 4 && !!$('#rvq') && !$('#rva') && /No supplier prices yet/.test(($('[data-gdid="rva"]') || {}).title || '') && !!$('#rvm'), [RN, toast()]);
   click($('#rvq')); await wait(30); sel('#rqs', 'SUP-0901'); await wait(20); type($('#rqr0'), '1500'); click($('#dyes')); await wait(150);
   click($('#rvq')); await wait(30); sel('#rqs', 'SUP-0902'); await wait(20); type($('#rqr0'), '1400'); type($('#rqf'), 'TQ-9'); click($('#dyes')); await wait(150);
   ok('B10P11 prices from both: the cheaper (1,400) in bold, ref shown', /Prices saved for Tube Co/.test(toast()) && $$('#dlg .ltab tbody b').map(b => b.textContent).join() === '1,400.00' && /TQ-9/.test(d.body.textContent), [toast(), $$('#dlg .ltab tbody td').map(t => t.textContent)]);
