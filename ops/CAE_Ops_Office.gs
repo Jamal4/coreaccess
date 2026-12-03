@@ -8249,6 +8249,13 @@ var OGD_RULES_ = {
   SYSDOC: ['The system prints this document', 'Revise it instead of withdrawing it'],
   POSTED: ['This {1} is posted', 'Cancel it (asked twice) and make a new one to change it'],
   SELF: ['You can\'t do this to your own login', 'Ask another Director'],
+  CHPART: ['Its stock moves went in but the post did not finish', 'Press Post to finish it — nothing moves twice'],
+  NEEDSTOCK: ['Needs enough usable stock at {1} for the red lines', 'Rent more in (Hire-in), deliver direct from a supplier, or lower the qty'],
+  HASDN: ['A damage debit note ({1}) is made from this challan', 'Cancel the debit note first (Invoices & receipts)'],
+  HASCN: ['A credit note is made against this invoice', 'Cancel the credit note first'],
+  HASPAY: ['Money is already set against this {1}', 'First: {2}'],
+  NEEDSENT: ['Needs the PO sent to the supplier first', 'Email it, or Mark sent if you sent it another way'],
+  NOPRICES: ['No supplier prices yet', 'Enter prices first (the suppliers\' replies)'],
   NA: ['Not possible for this record now ({1})', 'Open the record to see its state']
 };
 function oGdTxt_(code, args) { var r = OGD_RULES_[code] || OGD_RULES_.NA, a = args || [], f = function (t) { return String(t).replace(/\{(\d)\}/g, function (m, i) { return a[+i - 1] != null ? String(a[+i - 1]) : ''; }); }; return f(r[0]) + ' — ' + f(r[1]); }

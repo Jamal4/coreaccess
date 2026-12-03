@@ -92,6 +92,16 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   click($('#gdhint')); await wait(60);
   ok('B27P13 the setting follows the login (a new sign-in: still off); ? turns them on again (server too)', off2 && w.GD.on === true && V("!PE.get('GD:dir@p.com')") && /Hints on/.test($('#toast').textContent), [off2, w.GD.on]);
   ok('B27P14 another login is not touched', V("!PE.get('GD:view@p.com')") === true);
+  // 4 part 2: contract view, stock toolbar, the new rule words
+  dom.window.close(); dom = makeDom(); w = dom.window; d = w.document; w.addEventListener('error', e => jsErr.push(e.message)); $ = s => d.querySelector(s); $$ = s => [...d.querySelectorAll(s)];
+  await login('view@p.com'); w.viewContract('CAE/J/2026/951'); await wait(200);
+  const ct = $$('.qacts [aria-disabled="true"]').map(b => b.textContent.trim());
+  ok('B27P16 contract view, view login: Edit order + Cancel contract greyed (Sales & Contracts level 2), no handler ids', ['Edit order', 'Cancel contract'].every(t => ct.indexOf(t) >= 0) && !$('#tedit') && !$('#tcx') && $$('.qacts [aria-disabled="true"]').every(b => /Sales & Contracts level 2/.test(b.title)), ct);
+  dom.window.close(); dom = makeDom(); w = dom.window; d = w.document; w.addEventListener('error', e => jsErr.push(e.message)); $ = s => d.querySelector(s); $$ = s => [...d.querySelectorAll(s)];
+  await login('yard@p.com'); w.viewStock(); await wait(250);
+  const so = $$('[aria-disabled="true"]').map(b => b.textContent.trim() + '=' + b.title);
+  ok('B27P17 stock, Yard staff: Locations + Opening stock greyed (Yard & Workshop level 3), New item usable', so.length === 2 && so.every(t => /^(Locations|Opening stock)=.*Yard & Workshop level 3 \(Head\)/.test(t)) && !!$('#sn') && reasons(), so);
+  ok('B27P18 the new rule words (part 2): challan part-posted, stock short, money against a record, PO not sent, no prices', /did not finish — Press Post/.test(w.errText('CHPART')) && /usable stock at Y1/.test(w.gdTxt(['NEEDSTOCK', 'Y1'])) && w.gdTxt(['HASPAY', 'bill', 'cancel its payment']) === 'Money is already set against this bill — First: cancel its payment' && /Mark sent if you sent it another way/.test(w.gdTxt('NEEDSENT')) && /Enter prices/.test(w.gdTxt('NOPRICES')), w.gdTxt(['HASPAY', 'bill', 'x']));
   ok('B27P15 no page errors', !jsErr.length && !(global.ERRS || []).length, [jsErr, global.ERRS]);
   console.log('page-b27 ' + pass + '/' + (pass + fail) + (fail ? ' FAILED' : ''));
   process.exitCode = fail ? 1 : 0; process.exit();
