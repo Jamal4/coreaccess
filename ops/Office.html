@@ -458,6 +458,10 @@ label.fld:has(select:not(:disabled)),td:has(>select:not(:disabled)){cursor:point
 .tbdot:hover,.tbdot:focus{border-color:var(--line2);color:var(--text)}
 .tb tfoot td{font-weight:700;border-top:1px solid var(--line2);border-bottom:0}
 .tbfoot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0;color:var(--muted);font-size:13px}
+.gdoff{opacity:.45;cursor:not-allowed}
+.gdstrip{display:flex;gap:10px;align-items:flex-start;background:var(--bg2);border:1px solid var(--line2);border-left:3px solid #0f766e;border-radius:8px;padding:8px 10px;margin:0 0 12px;font-size:13px;line-height:1.4}.gdstrip>div{flex:1}.gdstrip small{color:var(--muted)}
+.gdx{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px}.gdnext{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:70;max-width:min(640px,92vw);display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;font-size:13.5px}
+.gdhow{margin-top:8px;font-size:13px;color:var(--text);display:flex;gap:6px;justify-content:center;align-items:center}.iconbtn.gdh{font-weight:700;opacity:.55}.iconbtn.gdh.on{opacity:1}
 .tbpop{position:fixed;z-index:61;min-width:190px;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column}
 .tbpop button{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:6px;color:var(--text);padding:8px 10px;font:inherit;font-size:13.5px;cursor:pointer;text-align:left}
 .tbpop button:hover,.tbpop button:focus{background:var(--bg2);outline:none}
@@ -561,9 +565,9 @@ function c2Back(){ /* "No": the first box as it was (button, busy flag), nothing
   [].forEach.call(d.querySelectorAll('button[data-l]'),function(b){if(b.disabled)busyBtn(b,false);});toast('Nothing changed.');
 }
 function call(fn){
-  var args=[].slice.call(arguments,1),v=c2Verb(fn,args);
-  if(v)return c2Ask(v,fn==='officeSigRemove'||fn==='officeSealRemove'?'':c2No(args)).then(function(ok){if(!ok){c2Back();return new Promise(function(){});}return call0(fn,args);});
-  return call0(fn,args);
+  var args=[].slice.call(arguments,1),v=c2Verb(fn,args),aft=function(r){gdAfter(fn);return r;};
+  if(v)return c2Ask(v,fn==='officeSigRemove'||fn==='officeSealRemove'?'':c2No(args)).then(function(ok){if(!ok){c2Back();return new Promise(function(){});}return call0(fn,args).then(aft);});
+  return call0(fn,args).then(aft);
 }
 /* B24 speed core: read-only lists / reports go through officeB24 (the server keeps the result until a tab it read changes);
    the page keeps its last copy per call + arguments and sends its hash: unchanged = {same:1}, no data sent. Same results as the direct call. */
@@ -759,7 +763,7 @@ var S={token:null,user:null};
 var app=document.getElementById('app');
 function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
 function toast(m){var t=document.getElementById('toast');t.textContent=m;t.classList.add('on');clearTimeout(toast._t);toast._t=setTimeout(function(){t.classList.remove('on');},3200);}
-function nu(u){u=u||{};return {name:String(u.name||'—'),role:String(u.role||''),email:String(u.email||''),depts:cleanAccess(u.depts),staff:typeof u.staff==='string'?u.staff.slice(0,40):''};} /* server user, tidied: a missing field never breaks the page */
+function nu(u){u=u||{};gdSet(u);return {name:String(u.name||'—'),role:String(u.role||''),email:String(u.email||''),depts:cleanAccess(u.depts),staff:typeof u.staff==='string'?u.staff.slice(0,40):''};} /* server user, tidied: a missing field never breaks the page */
 function initials(n){return String(n||'?').split(/\s+/).filter(Boolean).slice(0,2).map(function(w){return w[0];}).join('').toUpperCase();}
 function greet(){var h=new Date().getHours();return h<12?'Good morning':h<17?'Good afternoon':'Good evening';}
 function code(m){return String(m).replace(/^(Error|Exception):\s*/,'');}
@@ -897,13 +901,14 @@ function shell(screen,body){
    '<header class="top"><div class="topin">'+
      '<div class="mark">CA</div><div class="nm">Core Access<small>Office &amp; Site</small></div><div class="sp"></div>'+
      '<div class="who" title="'+esc(u.email)+'"><div class="av">'+esc(initials(u.name))+'</div><div><div class="n">'+esc(u.name)+'</div>'+mePill(u)+'</div></div>'+
+     '<button class="iconbtn gdh" id="gdhint" aria-label="Hints">?</button>'+
      '<button class="iconbtn" id="out" title="Sign out" aria-label="Sign out">'+ic('logout')+'</button>'+
    '</div></header>'+
    '<div class="banner"><div class="topin">'+esc(screen)+'</div></div>'+
    '<main class="main">'+body+'</main>';
   var go=function(){var t=S.token,all;S={token:null,user:null};all=tokClear();if(t&&all.indexOf(t)<0)all.push(t);tokEnd(all);viewLogin('<div class="msg ok">'+ic('alert')+'<div>You are signed out.</div></div>');}; /* the plain sign-out */
   var oc=function(){if(qeRiskN())return askDlg('Sign out now?',qeRiskTxt()+' Signing out now loses them.','Sign out',true,function(){return Promise.resolve();},go);go();};
-  oc.go=go;document.getElementById('out').onclick=oc; /* W4g: asks while a save is sent or a refused one is kept */
+  oc.go=go;document.getElementById('out').onclick=oc;gdBtn();document.getElementById('gdhint').onclick=function(){gdToggle(!GD.on);}; /* B27 */ /* W4g: asks while a save is sent or a refused one is kept */
 }
 function viewHome(f){
   document.title='Core Access · Home';
@@ -1113,7 +1118,7 @@ function faDraw(){
       cols:faCols([{k:'d',t:'Bought',v:tbF('d'),f:fmtDay},{k:'job',t:'Job / location',v:function(a){return a.job?a.job+(a.cust?' '+a.cust:''):a.loc;}},{k:'bill',t:'Bill',v:tbF('bill'),off:1},{k:'sup',t:'Supplier',v:tbF('sup'),off:1},
         {k:'cost',t:'Cost',v:tbF('cost'),n:1,sum:1,f:tk},{k:'acc',t:'Depreciation',v:function(a){return Math.abs(a.acc)<0.005?null:a.acc;},n:1,sum:1,f:tk},{k:'nbv',t:'Book value',v:tbF('nbv'),n:1,sum:1,f:tk},{k:'last',t:'Depreciated to',v:tbF('last'),f:exMonTxt,off:1}]),
       groups:faGrps(),open:function(a){faView(a.id);},
-      menu:function(a){var C=D.can;return tbAct(faO(a),[['Edit','#faed','edit',C.add],['Dispose / sell','#fads','ban',C.head],['Cancel asset','#facx','ban',C.head&&!a.locked]]);},empty:q||FA.cls?'Nothing matches.':'None yet.'});
+      menu:function(a){var C=D.can;return tbAct(faO(a),[['Edit','#faed','edit',gq(C.add,gdLv('AC',2))],['Dispose / sell','#fads','ban',gq(C.head,gdLv('AC',3))],['Cancel asset','#facx','ban',gq(!a.locked,['NA'],C.head,gdLv('AC',3))]]);},empty:q||FA.cls?'Nothing matches.':'None yet.'});
   }else if(FA.tab==='disp'){
     var d2=dis.filter(hit);document.getElementById('facnt').textContent=d2.length+' disposed';
     tbDraw(L,{id:'fadisp',title:'Disposed assets',rows:d2,key:tbF('id'),count:function(t){return t+' disposed';},
@@ -3089,8 +3094,8 @@ function arDraw(){
         {k:'bal',t:'Owed (Tk)',v:function(i){return i.bal>0.005?i.bal:null;},n:1,sum:1,f:tk,h:function(i){var late=i.bal>0.005&&i.due&&i.due<D.today;return i.bal>0.005?'<b style="color:var(--orange)">'+(late?'late · ':'')+tk(i.bal)+'</b>':'—';}}],
       groups:[{k:'st',t:'Status',v:tbF('st')},{k:'cust',t:'Customer',v:function(i){return arCus(i.cust).name;}},{k:'kind',t:'Kind',v:function(i){return AR_KIND[i.kind]||i.kind;}},{k:'month',t:'Month',v:function(i){return i.d.slice(0,7);},desc:1,lab:tbMon}],
       open:function(i){arInvView(i.no);},
-      menu:function(i){var cx=i.st==='Cancelled',C=D.can,pdf=!cx&&(i.pdf||C.make);return tbAct(iO(i),[['PDF','#aip','doc',pdf],['Print','#aipr','doc',pdf],['Email','#aiem','mail',pdf&&C.make],['E-stamp','[data-es]','okc',pdf&&S.user&&isDirector(S.user.depts)],
-        [i.st==='Draft'?'Mark sent':'Mushak-6.3 no.','#ais','mail',C.make&&!cx],['Record receipt','#air','cash',C.make&&!cx&&i.bal>0.005],['Credit note','#aicn','plus',C.make&&!cx&&i.st!=='Draft'&&i.bal>0.005],
+      menu:function(i){var cx=i.st==='Cancelled',C=D.can,pdf=!cx&&(i.pdf||C.make),cxW=['CANCELLED','invoice'],lv=gdLv('AC',2),hd=gdLv('AC',3);return tbAct(iO(i),[['PDF','#aip','doc',gq(!cx,cxW,pdf,'NOPDF')],['Print','#aipr','doc',gq(!cx,cxW,pdf,'NOPDF')],['Email','#aiem','mail',gq(!cx,cxW,C.make,lv,pdf,'NOPDF')],['E-stamp','[data-es]','okc',pdf&&S.user&&isDirector(S.user.depts)],
+        [i.st==='Draft'?'Mark sent':'Mushak-6.3 no.','#ais','mail',gq(!cx,cxW,C.make,lv)],['Record receipt','#air','cash',gq(!cx,cxW,i.bal>0.005,'NOTOWED',C.make,lv)],['Credit note','#aicn','plus',gq(!cx,cxW,i.st!=='Draft',null,i.bal>0.005,'NOTOWED',C.make,lv)],
         ['Cancel invoice','#aic','ban',C.head&&!cx&&i.paid<=0.005&&!i.cn]]);},
       empty:'No invoices match.'});
   }else if(AR.tab==='rc'){
@@ -3108,7 +3113,7 @@ function arDraw(){
       groups:[{k:'st',t:'Status',v:rSt},{k:'cust',t:'Customer',v:function(p){return arCus(p.cust).name;}},{k:'method',t:'Method',v:tbF('method')},{k:'month',t:'Month',v:function(p){return p.d.slice(0,7);},desc:1,lab:tbMon}],
       open:function(p){arRcView(p.id);},
       menu:function(p){var vd=arVoid(p),C=D.can,pdf=p.pdf||C.make;return tbAct(rO(p),[['Money receipt PDF','#arp','doc',pdf],['Print','#arppr','doc',pdf],['Email','#arpem','mail',pdf&&C.make&&!vd],['E-stamp','[data-es]','okc',pdf&&!vd&&S.user&&isDirector(S.user.depts)],
-        ['Apply Tk '+tk(p.free),'#ara','check',C.make&&!vd&&p.free>0.005],['Cheque cleared','#arcl','check',C.make&&p.st==='Pending'],['Dishonoured','#ardh','ban',C.head&&p.st==='Pending'],['Cancel receipt','#arx','ban',C.head&&!vd]]);},
+        ['Apply Tk '+tk(p.free),'#ara','check',gq(!vd,['VOID','receipt'],p.free>0.005,null,C.make,gdLv('AC',2))],['Cheque cleared','#arcl','check',gq(p.st==='Pending',null,C.make,gdLv('AC',2))],['Dishonoured','#ardh','ban',gq(p.st==='Pending',null,C.head,gdLv('AC',3))],['Cancel receipt','#arx','ban',gq(!vd,['VOID','receipt'],C.head,gdLv('AC',3))]]);},
       empty:'No receipts match.'});
   }else if(AR.tab==='nt'){arNtDraw(L,S0,has); /* B12 */
   }else{
@@ -3488,7 +3493,7 @@ function poDraw(){
       groups:[{k:'st',t:'Status',v:tbF('st')},{k:'sup',t:'Supplier',v:function(p){return poSup(p.sup);}},{k:'job',t:'Job',v:tbF('job')},{k:'month',t:'Month',v:function(p){return p.d.slice(0,7);},desc:1,lab:tbMon}],
       open:function(p){poView(p.no);},
       menu:function(p){var C=D.can,M=D.money,op=PO_OPEN.indexOf(p.st)>=0,pdf=M&&p.st!=='Cancelled';return tbAct(pO(p),[['PDF','#pvp','doc',pdf],['Print','#pvpr','doc',pdf],['Email','#pvem','mail',pdf&&C.make],['E-stamp','[data-es]','okc',pdf&&S.user&&isDirector(S.user.depts)],
-        ['Edit','#pve','edit',C.make&&p.st==='Draft'],['Mark sent','#pvs','check',C.make&&p.st==='Draft'],['Receive goods','#pvr','box',C.recv&&op],['Record supplier bill','#pvb','cash',C.bill&&M&&p.st!=='Draft'&&p.st!=='Cancelled'],
+        ['Edit','#pve','edit',gq(p.st==='Draft',['SENT'],C.make,gdLv('PR',2))],['Mark sent','#pvs','check',gq(p.st==='Draft',null,C.make,gdLv('PR',2))],['Receive goods','#pvr','box',gq(op,null,C.recv,gdLv('YW',2))],['Record supplier bill','#pvb','cash',gq(p.st!=='Cancelled',['CANCELLED','purchase order'],p.st!=='Draft',['NA'],M,'MONEY',C.bill,gdLv('AC',2))],
         ['Close / cancel PO','#pvx','ban',C.head&&op]]);},
       empty:D.pos.length?'No purchase orders match.':'No purchase orders yet.'+(D.can.make?' Make one with New PO, or ask prices first with New RFQ.':'')});
   }else{
@@ -3502,7 +3507,7 @@ function poDraw(){
       groups:[{k:'st',t:'Status',v:tbF('st')},{k:'job',t:'Job',v:tbF('job')},{k:'month',t:'Month',v:function(r){return r.d.slice(0,7);},desc:1,lab:tbMon}],
       open:function(r){rfqView(r.no);},
       menu:function(r){var C=D.can,M=D.money,op=RFQ_OPEN.indexOf(r.st)>=0,pdf=r.st!=='Cancelled';return tbAct(rO(r),[['PDF','#rvp','doc',pdf],['Print','#rvpr','doc',pdf],['E-stamp','[data-es]','okc',pdf&&S.user&&isDirector(S.user.depts)],
-        ['Email suppliers','#rvm','mail',C.make&&op],['Edit','#rve','edit',C.make&&op],['Enter prices','#rvq','cash',C.make&&op&&M],['Pick + make PO','#rva','check',C.make&&op&&M],['Cancel RFQ','#rvx','ban',C.head&&op]]);},
+        ['Email suppliers','#rvm','mail',gq(op,null,C.make,gdLv('PR',2))],['Edit','#rve','edit',gq(op,null,C.make,gdLv('PR',2))],['Enter prices','#rvq','cash',gq(op,null,M,'MONEY',C.make,gdLv('PR',2))],['Pick + make PO','#rva','check',gq(op,null,M,'MONEY',C.make,gdLv('PR',2))],['Cancel RFQ','#rvx','ban',gq(op,null,C.head,gdLv('PR',3))]]);},
       empty:D.rfqs.length?'No RFQs match.':'No RFQs yet. An RFQ asks several suppliers for prices; the cheapest becomes the PO.'});
   }
 }
@@ -4328,7 +4333,7 @@ function errText(m){
     case 'PIMADE': return 'An advance PI is already made for this contract.';
     case 'NOTOTAL': return 'The quote has no total yet.';
     case 'SYSDOC': return 'The system prints this document, so it can\'t be withdrawn. Revise it instead.';
-    default: return 'Could not finish: '+esc(code(m));
+    default: return GD.r[k[0]]?esc(gdTxt(k[0],k.slice(1)))+'.':'Could not finish: '+esc(code(m)); /* B27: the rules table */
   }
 }
 
@@ -5009,10 +5014,10 @@ function quoteDraw(){
   var kv=function(rows){return '<div class="meta">'+rows.filter(function(x){return x[1];}).map(function(x){return '<span>'+x[0]+'</span><b>'+x[1]+'</b>';}).join('')+'</div>';};
   var h='<div class="qhead"><div><h2>'+esc(q.no)+(q.rev?' · Rev '+q.rev:'')+'</h2><div class="sub">'+esc(q.subject||q.project)+'</div>'+
       '<div class="qrow" style="margin-top:8px">'+(q.type?'<span class="pill ty">'+esc(q.type)+'</span>':'')+scPill(q.sc)+'<span class="pill qs-'+q.status+'">'+q.status+'</span></div></div>'+
-    '<div class="qacts">'+(q.can&&!q.locked?'<button type="button" class="btn btn-ghost btn-sm" id="qedit">'+ic('edit')+'Edit quote</button>':'')+'<button type="button" class="btn btn-ghost btn-sm" id="qpdf">'+ic('doc')+'PDF</button><button type="button" class="btn btn-ghost btn-sm" id="qprt">'+ic('doc')+'Print</button>'+(q.st!=='Cancelled'?esBtn('Quote',q.no):'')+
-      (q.can&&['Lost','Expired','Cancelled'].indexOf(q.status)<0?'<button type="button" class="btn btn-primary btn-sm" id="qmail">'+ic('mail')+'Email to client</button>':'')+
-      (q.can&&!q.job&&['Accepted','Lost','Expired','Cancelled'].indexOf(q.status)<0?'<button type="button" class="btn btn-danger btn-sm" id="qcx">'+ic('ban')+'Cancel quote</button>':'')+
-      (q.job&&q.ct?'<button type="button" class="btn btn-ghost btn-sm" id="qjob">'+ic('contract')+'Contract '+esc(q.job)+'</button>':q.can&&q.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="qct">'+ic('contract')+'Make contract</button>':'')+'</div></div>'+
+    '<div class="qacts">'+gdB(gq(q.status!=='Cancelled',['CANCELLED','quote'],!q.locked,'QLOCKED',q.can,gdLv('SC',2)),'<button type="button" class="btn btn-ghost btn-sm" id="qedit">'+ic('edit')+'Edit quote</button>')+'<button type="button" class="btn btn-ghost btn-sm" id="qpdf">'+ic('doc')+'PDF</button><button type="button" class="btn btn-ghost btn-sm" id="qprt">'+ic('doc')+'Print</button>'+(q.st!=='Cancelled'?esBtn('Quote',q.no):'')+
+      gdB(gq(['Lost','Expired','Cancelled'].indexOf(q.status)<0,['QDONE',q.status],q.can,gdLv('SC',2)),'<button type="button" class="btn btn-primary btn-sm" id="qmail">'+ic('mail')+'Email to client</button>')+
+      gdB(gq(!q.job,['QJOB',q.job],q.status!=='Accepted','QACC',['Lost','Expired','Cancelled'].indexOf(q.status)<0,['QDONE',q.status],q.can,gdLv('SC',2)),'<button type="button" class="btn btn-danger btn-sm" id="qcx">'+ic('ban')+'Cancel quote</button>')+
+      (q.job&&q.ct?'<button type="button" class="btn btn-ghost btn-sm" id="qjob">'+ic('contract')+'Contract '+esc(q.job)+'</button>':gdB(gq(q.status!=='Cancelled',['CANCELLED','quote'],q.can,gdLv('SC',2)),'<button type="button" class="btn btn-ghost btn-sm" id="qct">'+ic('contract')+'Make contract</button>'))+'</div></div>'+
     '<div class="qgrid">'+
       '<div class="box"><h4>Customer</h4>'+kv([['Name',esc(q.cust)],['Attention',esc(q.contact)],['Phone',esc(q.phone)],['Email',esc(q.email)]])+'</div>'+
       '<div class="box"><h4>Project</h4>'+kv([['Project',esc(q.project)],['Site',esc(q.site)],['Job',q.job?esc(q.job):'—']])+'</div>'+
@@ -5925,7 +5930,7 @@ function tbDraw(el,c){
     '<button type="button" class="btn btn-ghost btn-sm" data-tb="pdf">'+ic('doc')+'PDF</button><button type="button" class="btn btn-ghost btn-sm" data-tb="x">'+ic('copy')+'Export</button></div>';
   var head='<tr>'+C.map(function(k){var on=p.s===k.k;return '<th'+(k.n?' class="r"':'')+' data-c="'+esc(k.k)+'" aria-sort="'+(on?(p.r?'descending':'ascending'):'none')+'"><button type="button" class="tbh">'+esc(k.t)+(on?(p.r?' ▾':' ▴'):'')+'</button></th>';}).join('')+'<th class="tbm"><span class="sr">Actions</span></th></tr>';
   var body=c.rows.length?G.map(function(x){return (g?'<tr class="tbg"><td colspan="'+(C.length+1)+'">'+tbGHead(c,g,x[0],x[1],C)+'</td></tr>':'')+x[1].map(function(r){return R[c.key(r)];}).join('');}).join(''):
-    '<tr><td colspan="'+(C.length+1)+'"><div class="empty">'+esc(c.empty||'Nothing to show.')+'</div></td></tr>';
+    '<tr><td colspan="'+(C.length+1)+'"><div class="empty">'+esc(c.empty||'Nothing to show.')+gdEmpty(c)+'</div></td></tr>';
   el.innerHTML=bar+'<div class="tblw"><table class="ltab tb"><thead>'+head+'</thead><tbody>'+body+'</tbody><tfoot>'+tbTfoot(c,C)+'</tfoot></table></div><div class="tbfoot">'+tbFoot(c)+'</div>';
   el.__tbSig=sig;el.__tbR=R;el.__tbId=c.id;el.__tbT=el.querySelector('table.tb');
   if(!el.__tbOn){el.__tbOn=1;
@@ -5942,7 +5947,7 @@ function tbRedraw(id){var c=TBX[id];if(c&&c.el&&document.body.contains(c.el))tbD
 function tbMenuClose(){var m=document.getElementById('tbpop');if(m&&m.parentNode)m.parentNode.removeChild(m);}
 function tbMenu(b,c,r){tbMenuClose();var it=(c.open?[['Open',function(){c.open(r);},'eye']]:[]).concat(c.menu?c.menu(r)||[]:[]);if(!it.length)return;
   var m=document.createElement('div');m.id='tbpop';m.className='tbpop';m.setAttribute('role','menu');m.setAttribute('aria-label','Actions');
-  m.innerHTML=it.map(function(x,i){return '<button type="button" role="menuitem" data-i="'+i+'">'+(x[2]?ic(x[2]):'')+esc(x[0])+'</button>';}).join('');
+  m.innerHTML=it.map(function(x,i){return gdB(x[3]?x[3]:true,'<button type="button" role="menuitem" data-i="'+i+'">'+(x[2]?ic(x[2]):'')+esc(x[0])+'</button>');}).join('');
   document.body.appendChild(m);var R=b.getBoundingClientRect(),W=m.offsetWidth||200,H=m.offsetHeight||40,vw=window.innerWidth||1000,vh=window.innerHeight||800;
   m.style.left=Math.max(8,Math.min(R.right-W,vw-W-8))+'px';m.style.top=(R.bottom+H+8>vh?Math.max(8,R.top-H-4):R.bottom+4)+'px';
   m.onclick=function(e){var x=e.target.closest?e.target.closest('button[data-i]'):null;if(!x)return;tbMenuClose();it[+x.getAttribute('data-i')][1]();};
@@ -5978,12 +5983,89 @@ function tbGo(id,kind,fmt,b){var w=null;if(LIVE)try{w=window.open('','_blank');}
   var c=TBX[id];if(c&&c.all&&c.total>c.rows.length)c.all(go,fail);else go();}
 function tbF(k){return function(r){return r[k];};}
 /* B26b: row-menu items that press the record's own button ([label, selector, icon, shown?]) */
-function tbAct(open,a){return a.filter(function(x){return x[3]===undefined||x[3];}).map(function(x){return [x[0],function(){tbThen(open,x[1]);},x[2]];});}
+function tbAct(open,a){return a.filter(function(x){return x[3]===undefined||x[3];}).map(function(x){return [x[0],function(){tbThen(open,x[1]);},x[2],typeof x[3]==='string'?x[3]:''];});} /* B27: a reason (gq) = shown greyed with it */
 function tbMon(v){v=String(v||'');return /^\d{4}-\d{2}/.test(v)?MON[(+v.slice(5,7)-1)%12]+' '+v.slice(0,4):'No date';}
 function tbTxtOf(h){var d=document.createElement('div');d.innerHTML=h;return d.textContent.replace(/\s+/g,' ').trim();}
 /* a paged screen's Load more / whole list (for Print / PDF / Export): ask again with more rows */
 function tbMore(id,reload){var s=tbSt(id);s.n+=50;reload();}
 function tbAll(id,reload,ok,fail){var s=tbSt(id),n0=s.n;s.n=5000;reload(function(){var c=TBX[id];s.n=Math.max(n0,Math.ceil((c?c.rows.length:0)/50)*50);ok();},function(m){s.n=n0;fail(m);});} /* the whole list stays shown */
+
+/* ======================= B27 guidance ======================= */
+/* One rules table (from the server: officeMe / officeLogin › gd): code -> [why, what to do first]. A button that can't be used
+   is shown greyed with the reason as its tooltip (a tap shows it too); the error box uses the same words for a server refusal.
+   First-use hints (step strip on each form, next step after a save, how to make the first record) can be switched off per login. */
+var GD={r:{},on:true},GD_DEF={NA:['Not possible for this record now','Open the record to see its state'],LV:['Your login needs {1} level {2} ({3})','Ask a Director to raise it (HR & Admin › Users)'],DIR:['Only a Director can do this','Ask a Director']};
+function gdSet(u){GD.r=u&&u.gd&&typeof u.gd==='object'&&!Array.isArray(u.gd)?u.gd:{};GD.on=!(u&&u.hints===false);}
+function gdTxt(code,args){if(Array.isArray(code)){args=code.slice(1);code=code[0];}var r=GD.r[code]||GD_DEF[code]||GD_DEF.NA,a=args||[],f=function(t){return String(t).replace(/\{(\d)\}/g,function(m,i){return a[+i-1]!=null?String(a[+i-1]):'';}).replace(/\s*\(\)/,'');};return f(r[0])+' — '+f(r[1]);}
+function gdLv(d,l){var n=(DEPTS.filter(function(x){return x.d===d;})[0]||{}).n||d;return ['LV',n,l,LVL[l]];}
+/* gq(ok1, why1, ok2, why2 …): true when every ok holds; else the first failing reason's words (why = code or [code, args…]); null why = hidden */
+function gq(){for(var i=0;i<arguments.length;i+=2){if(!arguments[i]){var w=arguments[i+1];return w==null?false:gdTxt(w);}}return true;}
+/* gdB(ok, '<button …>…</button>', why): the button as it is, or greyed with its reason (no id, so its own handler never runs) */
+function gdB(ok,html,why){if(ok===true||(ok&&typeof ok!=='string'))return html;if(!html)return '';var w=typeof ok==='string'?ok:gdTxt(why||'NA');
+  return html.replace(/<button\b([^>]*)>/,function(m,a){a=a.replace(/\sid="([^"]*)"/,' data-gdid="$1"');a=/class="/.test(a)?a.replace(/class="/,'class="gdoff '):a+' class="gdoff"';return '<button'+a+' aria-disabled="true" data-why="'+esc(w)+'" title="'+esc(w)+'">';});}
+window.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('[aria-disabled="true"][data-why]'):null;if(!b)return;e.preventDefault();e.stopPropagation();toast(b.getAttribute('data-why'));},true);
+/* step strips: forms found by a field / title on screen; chains = the order of work */
+var GD_CH={sale:['Quote','Contract (PO / WO)','Delivery challan','Post','Invoice','Receipt'],buy:['RFQ','Prices','Purchase order','Receive goods','Supplier bill','Payment']};
+var GD_FORMS=[
+  {s:'#qesave',c:'sale',i:0,t:'customer + project, lines and rates, terms, then Save',n:'PDF and Email to client; Make contract when the client sends the PO'},
+  {d:/^New contract from a quote/,c:'sale',i:1,t:'pick the quote, the PO / WO no. and date, then Save',n:'advance invoice if agreed, then Delivery orders › New delivery'},
+  {d:/^Edit order/,c:'sale',i:1,t:'change the order details, then Save',n:'Delivery orders for the job'},
+  {s:'#cej',c:'sale',i:2,t:'pick the job, add the lines, then Save',n:'Post it (stock moves only on Post)'},
+  {d:/^Post /,c:'sale',i:3,t:'check the lines, then Post',n:'PDF / print for the driver; Make invoice in Invoices & receipts'},
+  {s:'#aisv',c:'sale',i:4,t:'pick the contract and the lines to bill, then Save',n:'PDF, Email, then Mark sent with the Mushak-6.3 no.'},
+  {s:'#arsv',c:'sale',i:5,t:'customer, amount and how it was paid, then Save',n:'Money receipt PDF; apply it to the invoices'},
+  {d:/^New RFQ/,c:'buy',i:0,t:'items and suppliers, then Save',n:'Email suppliers, then Enter prices'},
+  {d:/^Prices · /,c:'buy',i:1,t:'type each supplier\'s prices, then Save',n:'Pick + make PO'},
+  {d:/^(New purchase order|Pick suppliers)/,c:'buy',i:2,t:'supplier, lines and rates, then Save',n:'PDF, Email, Mark sent; Receive goods when they arrive'},
+  {d:/^Receive goods/,c:'buy',i:3,t:'the quantities that arrived, then Save',n:'Record supplier bill'},
+  {d:/^Supplier bill for /,c:'buy',i:4,t:'the supplier\'s bill no., date and amount, then Save',n:'Pay this bill when it is due'},
+  {s:'#abs2',c:'buy',i:4,t:'vendor, bill no., date and amount, then Save',n:'Pay this bill when it is due'},
+  {s:'#apsv',c:'buy',i:5,t:'the bills to pay, amount and how, then Save',n:'Cheque cleared when the bank shows it'},
+  {s:'#exsv',t:'payee, month, amount and the picture of the voucher, then Save',n:'the expense shows in the month\'s list and the VAT books'},
+  {s:'#fasv',t:'name, class, cost and date, then Save',n:'the monthly Depreciation run'},
+  {s:'#acsv',t:'pick the invoice and what is credited, then Save',n:'PDF and Email to the customer'},
+  {s:'#adsv',t:'pick the invoice and the damage lines, then Save',n:'PDF and Email to the customer'},
+  {d:/^(New customer|Edit customer)/,t:'name, contact, phone and email, then Save',n:'add a project / site, then New quote'},
+  {d:/^(New item|Edit item)/,t:'code, name, unit and picture, then Save',n:'Opening stock or Receive raw material'},
+  {d:/^(Add login|Edit login)/,t:'name, email and each department\'s level, then Save',n:'New password for the person, then their signature'},
+  {d:/^Production order/,t:'the item and quantity to make, then Save',n:'Receive raw material if short; Post receipt when made'},
+  {d:/^Repair/,t:'the items and the work, then Save',n:'Post when repaired'}];
+function gdStrip(f){var ch=f.c?GD_CH[f.c]:null;return '<div class="gdstrip" role="note">'+ic('alert')+'<div><b>'+(ch?'Step '+(f.i+1)+' of '+ch.length+' · '+esc(ch[f.i]):'This form')+'</b> — '+esc(f.t)+'.<br><small>Next: '+esc(f.n)+'.'+(ch?' Order: '+esc(ch.join(' › '))+'.':'')+'</small></div><button type="button" class="gdx" data-gdoff="1" title="Hints off for this login" aria-label="Hints off for this login">'+ic('cx')+'</button></div>';}
+function gdScan(){if(!GD.on||!S.user)return;var dl=document.getElementById('dlgt'),dt=dl?dl.textContent:'';
+  GD_FORMS.forEach(function(f){var el=f.s?document.querySelector(f.s):f.d&&dl&&f.d.test(dt)?dl:null;if(!el)return;
+    var box=el.closest('.dlg')||document.querySelector('main.main');if(!box||box.querySelector('.gdstrip'))return;
+    var at=box.classList.contains('dlg')&&dl?dl:null,w=document.createElement('div');w.innerHTML=gdStrip(f);
+    if(at&&at.parentNode)at.parentNode.insertBefore(w.firstChild,at.nextSibling);else box.insertBefore(w.firstChild,box.firstChild);});}
+var GD_T=0;try{new MutationObserver(function(){clearTimeout(GD_T);GD_T=setTimeout(gdScan,30);}).observe(document.body,{childList:true,subtree:true});}catch(e){}
+/* after a save: the next step (bar under the screen; closes by itself) */
+var GD_AFTER={officeQuoteSave:'Quote saved → next: PDF and Email to client. When the client sends the PO / WO: Make contract.',
+  officeContractMake:'Contract made → next: Advance invoice (PI) if agreed, then Delivery orders › New delivery.',
+  officeChallanSave:'Challan saved → next: Post it (stock moves only on Post).',
+  officeChallanPost:'Posted → next: PDF / print for the driver; Make invoice in Invoices & receipts.',
+  officeInvMake:'Invoice made → next: PDF and Email, then Mark sent with the Mushak-6.3 no.; Record receipt when paid.',
+  officeRcSave:'Receipt saved → next: Money receipt PDF; apply it to the invoices it pays.',
+  officeRfqSave:'RFQ saved → next: Email suppliers, then Enter prices.',
+  officePoSave:'Purchase order saved → next: PDF, Email, Mark sent; Receive goods when they arrive.',
+  officeBillSave:'Bill saved → next: Pay this bill when it is due.',
+  officePaySave:'Payment saved → next: Cheque cleared when the bank shows it.',
+  officeCustomerSave:'Customer saved → next: New project (site), then New quote.',officeCustomerAdd:'Customer added → next: pick the project / site and fill the lines.',
+  officeItemSave:'Item saved → next: Opening stock or Receive raw material.',
+  officeUserSave:'Login saved → next: New password for the person, then their signature.'};
+function gdAfter(fn){if(!GD.on||!GD_AFTER[fn])return;setTimeout(function(){var b=document.getElementById('gdnext');if(!b){b=document.createElement('div');b.id='gdnext';b.className='gdnext';b.setAttribute('role','status');document.body.appendChild(b);}
+  b.innerHTML=ic('check')+'<span>'+esc(GD_AFTER[fn])+'</span><button type="button" class="gdx" aria-label="Close">'+ic('cx')+'</button>';b.querySelector('.gdx').onclick=function(){b.remove();};clearTimeout(b._t);b._t=setTimeout(function(){if(b.parentNode)b.remove();},20000);},300);}
+/* empty lists: how to make the first record */
+var GD_EMPTY={qt:'Make the first one: Home › New quote.',cust:'Add the first one: New customer.',ct:'A contract is made from a quote: open the quote › Make contract (or New contract from quote).',
+  ch:'Make the first one: New delivery — pick an open job or a quote.',job:'A job starts when a contract is made from a quote.',tr:'Own projects come from the contracts by themselves; add other work with Partner project.',
+  st:'Add the first item: New item, then Opening stock.',arinv:'Invoices are made from a contract: Make invoice (or Advance invoice (PI) on the contract).',arrc:'Record money received: Record receipt.',
+  acbill:'Record bill — or from a purchase order › Record supplier bill.',acpay:'Pay a bill: open it › Pay this bill.',acsup:'A vendor is added with its first bill (Record bill).',
+  po:'Make the first one: New PO (or Pick + make PO from an RFQ).',rfq:'Ask suppliers for prices: New RFQ.',users:'Add the first login: Add login.',
+  ex:'Add one: Record expense.',fareg:'Add the first asset: Add asset.',ws:'Start with Production order, Repair or Receive raw material.'};
+function gdEmpty(c){var t=GD_EMPTY[c&&c.id];return GD.on&&t&&!/match/i.test(String(c.empty||''))?'<div class="gdhow">'+ic('alert')+esc(t)+'</div>':'';}
+/* the switch: header button + the strips' × (this login's setting on the server) */
+function gdToggle(on){var was=GD.on;GD.on=on;gdBtn();if(!on){[].slice.call(document.querySelectorAll('.gdstrip,.gdnext,.gdhow')).forEach(function(e){e.remove();});}else gdScan();
+  call('officeGdSet',S.token,on).then(function(){toast(on?'Hints on for this login.':'Hints off for this login. Turn them on again with ? at the top.');},function(m){GD.on=was;gdBtn();toast('Could not change the hints: '+code(m));});}
+function gdBtn(){var b=document.getElementById('gdhint');if(!b)return;b.classList.toggle('on',GD.on);b.setAttribute('aria-pressed',GD.on?'true':'false');b.title=GD.on?'Hints are on — click to switch them off':'Hints are off — click to switch them on';}
+document.addEventListener('click',function(e){var x=e.target&&e.target.closest?e.target.closest('[data-gdoff]'):null;if(x){e.preventDefault();gdToggle(false);}});
 
 /* ======================= start ======================= */
 (function start(){
