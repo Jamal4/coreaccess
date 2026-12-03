@@ -52,7 +52,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const inner = () => (global.ARGS.officeB24 || [])[1] || [];
   await login('dir@p.com');
   calls = []; global.ARGS = {}; w.viewQuotes(); await wait(250);
-  ok('B26P1 quotes = one table (no cards): columns, the latest 50 of 67, Load more; list read through officeB24 › officeTblPage › officeQuoteList (n 50)', !!$('#qtb table.tb') && !$('#qlist .qcard') && /^Quote\|Date\|Customer\|Project\|Type\|Scaffold type\|Status\|Total \(Tk\)\|Job\|Actions$/.test(th()) && rows('#qtb').length === 50 && /Load more/.test($('#qtb .tbfoot').textContent) && /67 quotes/.test($('#qtb .tbn').textContent) &&
+  ok('B26P1 quotes = one table (no cards): columns, the latest 50 of 67, Load more; list read through officeB24 › officeTblPage › officeQuoteList (n 50)', !!$('#qtb table.tb') && !$('#qlist .qcard') && /^Quote\|Date\|Customer\|Project\|Type\|Status\|Total \(Tk\)\|Job\|Actions$/.test(th()) && rows('#qtb').length === 50 && /Load more/.test($('#qtb .tbfoot').textContent) && /67 quotes/.test($('#qtb .tbn').textContent) &&
     calls.indexOf('officeQuoteList') < 0 && inner()[0] === 'officeQuoteList' && inner()[2].n === 50, [th(), rows('#qtb').length, $('#qtb .tbn').textContent, inner()]);
   const cnt = $('#qcnt').textContent;
   ok('B26P2 the count line counts the whole list (server), not the 50 shown', /^67 quotes · 46 draft · 20 sent · 1 accepted/.test(cnt), cnt);

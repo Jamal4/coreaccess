@@ -4806,7 +4806,7 @@ function officeQuoteCancel(token, no, why) {
 // See: SC 1+ / Director. Edit: SC 2+ / Director. Codes: NOACCESS, BUSY, BADINPUT|field, NOTFOUND, STALE, NOTHING.
 var OTR_T_ = 'TrackRecord', OTR_H_ = ['TRID', 'Src', 'JobNo', 'Partner', 'Client', 'Project', 'Sector', 'Scope', 'StartYear', 'EndYear', 'Status', 'Amount', 'Currency', 'Hide', 'Removed', 'Notes', 'MadeBy', 'UpdatedAt', 'ScaffType']; // B9: + ScaffType (own row = override of the quote's, partner row = its type)
 var OTR_ST_ = ['Ongoing', 'Completed', 'Upcoming'], OTR_DONE_ = ['Off-hire', 'Closed', 'Completed'], OTR_CUR_ = ['BDT', 'SGD', 'USD', 'CNY', 'EUR'], OTR_PARTNERS_ = ['Edipro E&C', 'Edipro Services', 'Pro25 Services', 'Edipro group']; // user list 29 Nov
-var OTR_COLS_ = ['ref', 'client', 'project', 'type', 'sector', 'scope', 'period', 'status', 'amount']; // B7: columns the user can tick (screen + PDF)
+var OTR_COLS_ = ['ref', 'client', 'project', 'sector', 'scope', 'period', 'status', 'amount']; // B7: columns (B27: scaffold type only on the quote) the user can tick (screen + PDF)
 var OTR_OPT_ = null; // officeTrackPdf -> specTrack_ options for one render
 function oTrSetup_(db) { if (!db.hasTab(OTR_T_)) db.ensureTab(OTR_T_, OTR_H_); else OTR_H_.forEach(function (c) { db.ensureColumn(OTR_T_, c); }); }
 function oTrRows_(db) { return db.hasTab(OTR_T_) ? db.rows(OTR_T_).filter(function (r) { return !blank(r.TRID) && String(r.Removed) !== 'Yes'; }) : []; }
