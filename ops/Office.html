@@ -460,7 +460,7 @@ label.fld:has(select:not(:disabled)),td:has(>select:not(:disabled)){cursor:point
 .tbfoot{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:8px 0;color:var(--muted);font-size:13px}
 .gdoff{opacity:.45;cursor:not-allowed}
 .gdstrip{display:flex;gap:10px;align-items:flex-start;background:var(--bg2);border:1px solid var(--line2);border-left:3px solid #0f766e;border-radius:8px;padding:8px 10px;margin:0 0 12px;font-size:13px;line-height:1.4}.gdstrip>div{flex:1}.gdstrip small{color:var(--muted)}
-.gdx{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px}.gdnext{position:fixed;left:50%;bottom:64px;transform:translateX(-50%);z-index:70;max-width:min(640px,92vw);display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);padding:10px 12px;font-size:13.5px}
+.gdx{background:none;border:0;color:var(--muted);cursor:pointer;padding:2px}.gdnext{display:flex;gap:8px;align-items:center;background:var(--card);border:1px solid var(--line2);border-left:3px solid #16a34a;border-radius:8px;padding:8px 12px;margin:0 0 12px;font-size:13.5px}.gdnext span{flex:1}.gdpop{position:absolute;z-index:80;max-width:320px;background:var(--card2);border:1px solid var(--line2);border-radius:8px;box-shadow:var(--shadow);padding:8px 10px;font-size:13px;color:var(--text)}
 .gdhow{margin-top:8px;font-size:13px;color:var(--text);display:flex;gap:6px;justify-content:center;align-items:center}.iconbtn.gdh{font-weight:700;opacity:.55}.iconbtn.gdh.on{opacity:1}
 .tbpop{position:fixed;z-index:61;min-width:190px;background:var(--card);border:1px solid var(--line2);border-radius:10px;box-shadow:var(--shadow);padding:4px;display:flex;flex-direction:column}
 .tbpop button{display:flex;align-items:center;gap:8px;background:none;border:0;border-radius:6px;color:var(--text);padding:8px 10px;font:inherit;font-size:13.5px;cursor:pointer;text-align:left}
@@ -6003,7 +6003,10 @@ function gq(){for(var i=0;i<arguments.length;i+=2){if(!arguments[i]){var w=argum
 /* gdB(ok, '<button …>…</button>', why): the button as it is, or greyed with its reason (no id, so its own handler never runs) */
 function gdB(ok,html,why){if(ok===true||(ok&&typeof ok!=='string'))return html;if(!html)return '';var w=typeof ok==='string'?ok:gdTxt(why||'NA');
   return html.replace(/<button\b([^>]*)>/,function(m,a){a=a.replace(/\sid="([^"]*)"/,' data-gdid="$1"');a=/class="/.test(a)?a.replace(/class="/,'class="gdoff '):a+' class="gdoff"';return '<button'+a+' aria-disabled="true" data-why="'+esc(w)+'" title="'+esc(w)+'">';});}
-window.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('[aria-disabled="true"][data-why]'):null;if(!b)return;e.preventDefault();e.stopPropagation();toast(b.getAttribute('data-why'));},true);
+/* a tap on a greyed button: its reason right under it (a toast can sit out of view in the Apps Script frame) */
+function gdPop(b,t){var o=document.getElementById('gdpop');if(o)o.remove();var p=document.createElement('div'),r=b.getBoundingClientRect();p.id='gdpop';p.className='gdpop';p.setAttribute('role','status');p.textContent=t;
+  p.style.top=(r.bottom+(window.scrollY||0)+6)+'px';p.style.left=Math.max(8,Math.min(r.left+(window.scrollX||0),(document.documentElement.clientWidth||1000)-330))+'px';document.body.appendChild(p);clearTimeout(gdPop._t);gdPop._t=setTimeout(function(){if(p.parentNode)p.remove();},5000);}
+window.addEventListener('click',function(e){var b=e.target&&e.target.closest?e.target.closest('[aria-disabled="true"][data-why]'):null;if(!b){var o=document.getElementById('gdpop');if(o)o.remove();return;}e.preventDefault();e.stopPropagation();gdPop(b,b.getAttribute('data-why'));},true);
 /* step strips: forms found by a field / title on screen; chains = the order of work */
 var GD_CH={sale:['Quote','Contract (PO / WO)','Delivery challan','Post','Invoice','Receipt'],buy:['RFQ','Prices','Purchase order','Receive goods','Supplier bill','Payment']};
 var GD_FORMS=[
@@ -6051,7 +6054,7 @@ var GD_AFTER={officeQuoteSave:'Quote saved → next: PDF and Email to client. Wh
   officeCustomerSave:'Customer saved → next: New project (site), then New quote.',officeCustomerAdd:'Customer added → next: pick the project / site and fill the lines.',
   officeItemSave:'Item saved → next: Opening stock or Receive raw material.',
   officeUserSave:'Login saved → next: New password for the person, then their signature.'};
-function gdAfter(fn){if(!GD.on||!GD_AFTER[fn])return;setTimeout(function(){var b=document.getElementById('gdnext');if(!b){b=document.createElement('div');b.id='gdnext';b.className='gdnext';b.setAttribute('role','status');document.body.appendChild(b);}
+function gdAfter(fn){if(!GD.on||!GD_AFTER[fn])return;setTimeout(function(){var m=document.querySelector('main.main');if(!m)return;var b=document.getElementById('gdnext');if(b)b.remove();b=document.createElement('div');b.id='gdnext';b.className='gdnext';b.setAttribute('role','status');m.insertBefore(b,m.firstChild);
   b.innerHTML=ic('check')+'<span>'+esc(GD_AFTER[fn])+'</span><button type="button" class="gdx" aria-label="Close">'+ic('cx')+'</button>';b.querySelector('.gdx').onclick=function(){b.remove();};clearTimeout(b._t);b._t=setTimeout(function(){if(b.parentNode)b.remove();},20000);},300);}
 /* empty lists: how to make the first record */
 var GD_EMPTY={qt:'Make the first one: Home › New quote.',cust:'Add the first one: New customer.',ct:'A contract is made from a quote: open the quote › Make contract (or New contract from quote).',

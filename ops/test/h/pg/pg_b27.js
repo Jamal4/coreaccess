@@ -57,7 +57,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('B27P2 view login (SC 1) on a Sent quote: Edit / Email / Cancel / Make contract shown greyed, each with why + what to do (needs Sales & Contracts level 2)', ['Edit quote', 'Email to client', 'Cancel quote', 'Make contract'].every(t => off.indexOf(t) >= 0) && reasons() &&
     $$('.qacts [aria-disabled="true"]').every(b => /Sales & Contracts level 2 \(Staff\) — Ask a Director/.test(b.title)) && !$('#qedit') && !$('#qmail') && !$('#qcx') && !$('#qct'), off);
   const g = $$('.qacts [aria-disabled="true"]')[0]; click(g); await wait(20);
-  ok('B27P3 a tap on a greyed button: its reason in the toast, nothing opened', /level 2/.test($('#toast').textContent) && !$('#qesave') && !$('#dlg'), $('#toast').textContent);
+  ok('B27P3 a tap on a greyed button: its reason right under it, nothing opened; the next tap elsewhere closes it', $('#gdpop') && /level 2/.test($('#gdpop').textContent) && !$('#qesave') && !$('#dlg'), $('#gdpop') && $('#gdpop').textContent);
+  click($('.qhead h2')); await wait(10); ok('B27P3b the reason closes on the next tap', !$('#gdpop'));
   ok('B27P4 the error box speaks the same rules (server code -> words)', /posted delivery/.test(w.errText('NEEDPOST')) && /Delivery orders › open the challan › Post/.test(w.errText('NEEDPOST')) && /^Could not finish/.test(w.errText('ZZZ')), w.errText('NEEDPOST'));
   const ta = w.tbAct(() => {}, [['A', '#x', 'doc', w.gq(true, 'NOPDF', false, 'NOPDF')], ['B', '#y', 'doc', w.gq(false, null)], ['C', '#z', 'doc', true]]);
   ok('B27P5 row menus: an action the login / record can\'t use stays in the menu greyed with its reason; a not-applicable one stays out', ta.length === 2 && /no PDF yet/.test(ta[0][3]) && ta[1][3] === '', ta.map(x => x[3]));
@@ -71,7 +72,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const st = $('.gdstrip');
   ok('B27P7 quote editor: step strip — Step 1 of 6 · Quote, what to do, next (PDF / Email / Make contract), the order of work', st && /Step 1 of 6 · Quote/.test(st.textContent) && /Next: PDF and Email to client/.test(st.textContent) && /Quote › Contract \(PO \/ WO\) › Delivery challan › Post › Invoice › Receipt/.test(st.textContent), st && st.textContent);
   type($('#qesu'), 'B27 sale of tubes'); click($('#qesave')); await wait(400);
-  ok('B27P8 after the save: the next step under the screen', $('#gdnext') && /Quote saved → next: PDF and Email to client/.test($('#gdnext').textContent), $('#gdnext') && $('#gdnext').textContent);
+  ok('B27P8 after the save: the next step under the screen', $('#gdnext') && /Quote saved → next: PDF and Email to client/.test($('#gdnext').textContent) && $('#gdnext').parentNode === $('main.main'), $('#gdnext') && $('#gdnext').textContent);
   w.viewContracts(); await wait(150); click($('#tadd')); await wait(120);
   const st2 = $('#dlg .gdstrip');
   ok('B27P9 New contract dialog: Step 2 of 6 · Contract (PO / WO), under its title', st2 && /Step 2 of 6 · Contract \(PO \/ WO\)/.test(st2.textContent) && st2.previousElementSibling && st2.previousElementSibling.id === 'dlgt', st2 && st2.textContent);
