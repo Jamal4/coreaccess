@@ -6,7 +6,7 @@
 
 ## LOCKED (short — details in the archive)
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
-- Live: main deployment `AKfycbzuf7yk…` = **V136** (B26a, code `3c4223c`; rollback V134). Repo main = B26a PR merge.
+- Live: main deployment `AKfycbzuf7yk…` = **V136** (B26a, code `3c4223c`; rollback V134). Repo main = PR #45 merge.
 - B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
 - B25 searchable dropdowns LIVE 2 Dec 2026 (V134, `51f0de5`; no server change). pg_b25 17.
 - B26a tables (Sales / Projects / Yard / Workshop + paging, server search, list PDF / export) LIVE 3 Dec 2026 (V136, `3c4223c`). Server 1773 / 0, pg_b26a 19.

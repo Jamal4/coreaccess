@@ -47,7 +47,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('B13P0 every server call the page makes is on the web list (cleared / vendor calls included)', called.every(f => api.indexOf(f) >= 0) && ['officePayCleared', 'officeSupSave', 'officeSupActive'].every(f => called.indexOf(f) >= 0), called.filter(f => api.indexOf(f) < 0));
   await login('acc@p.com'); click(tile('bills')); await wait(150);
   const tab = k => { click($('#actb .chip[data-k="' + k + '"]')); };
-  const card = c => $('#acl .qcard[data-c="' + c + '"]');
+  const card = c => $('#acl tr.go[data-k="' + c + '"]');
   tab('pays'); await wait(10); click(card('CAE/PV/2026/971')); await wait(20);
   ok('B13P1 pending cheque payment: "cheque pending" + Cheque cleared button', /cheque pending/.test($('#acv').textContent) && !!$('#apcl') && /Cheque cleared/.test($('#apcl').textContent), $('#acv') && $('#acv').textContent.slice(0, 200));
   click($('#apcl')); await wait(300);

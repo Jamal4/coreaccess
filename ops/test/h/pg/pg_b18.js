@@ -78,7 +78,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   pick($('#rvvf'), 'VAT'); await wait(300);
   ok('B18P10 VAT documents only: the server is asked for VAT, open 1,150', JSON.stringify(global.ARGS.officeRecvList) === '["VAT"]' && /1,150\.00/.test(RL()) && !/1,750\.00/.test(RL()) && /VAT documents only/.test($('#rvcnt').textContent), [global.ARGS.officeRecvList, RL().slice(0, 300)]);
   pick($('#rvvf'), 'NOVAT'); await wait(300); click($('#rvtb .chip[data-t="pl"]')); await wait(10);
-  const jr = j => [...d.querySelectorAll('#rvl tr[data-j]')].filter(t => t.getAttribute('data-j') === j)[0];
+  const jr = j => [...d.querySelectorAll('#rvl tr.go[data-k]')].filter(t => t.getAttribute('data-k') === j)[0];
   ok('B18P11 Job P/L without VAT: the no-VAT job income 600 − fuel 500, the VAT job shows nothing', /600\.00/.test(jr(V('JN_')).textContent) && /100\.00/.test(jr(V('JN_')).textContent) && !/1,000\.00|400\.00/.test(jr(V('JV_')).textContent), [jr(V('JN_')).textContent, jr(V('JV_')).textContent]);
   click(jr(V('JN_'))); await wait(300);
   ok('B18P12 job drill-down asks with the same filter', JSON.stringify(global.ARGS.officeJobPl) === JSON.stringify([V('JN_'), 'NOVAT']) && /Pump/.test($('#dlg').textContent), [global.ARGS.officeJobPl, $('#dlg') && $('#dlg').textContent.slice(0, 200)]);
