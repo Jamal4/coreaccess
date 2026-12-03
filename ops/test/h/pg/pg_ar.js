@@ -73,7 +73,7 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   ok('AR2d hire invoice made (Draft, by)', /^CAE\/INV\/\d{4}\/\d{3}\|Hire\|Draft\|ac2 user$/.test(INV), INV);
   const ino = INV.split('|')[0];
   ok('AR2e invoice view opened with its lines', /made as Draft/.test(toast()) && /Ringlock standard/.test($('#arv').textContent) && /1,035\.00/.test($('#arv').textContent), toast());
-  V(`PD.update('Invoices', find(PD.rows('Invoices'), 'InvNo', '${ino}'), { Mushak63No: 'M63-X' })`); click($('#arvb')); await wait(150); click($('.qcard[data-c="' + ino + '"]')); await wait(150);
+  V(`PD.update('Invoices', find(PD.rows('Invoices'), 'InvNo', '${ino}'), { Mushak63No: 'M63-X' })`); click($('#arvb')); await wait(150); click($('tr.go[data-k="' + ino + '"]')); await wait(150);
   ok('AR2f CR F12: invoice view drawn from the server read, not the cached list', /M63-X/.test($('#arv').textContent), $('#arv').textContent.slice(0, 200));
   // AR3 mark sent with a Mushak-6.3 no.
   click($('#ais')); await wait(10); type($('#dm63'), 'M63-9'); rcl(); click($('#dyes')); await wait(250);
@@ -128,12 +128,12 @@ const JR = V(`find(PD.rows('Jobs'), 'QuoteNo', 'CAE/Q/2026/981').JobNo`), JM = V
   const SI = DB(`PD.rows('Invoices').filter(function (i) { return i.JobNo === '${JM}'; }).map(function (i) { return i.InvNo + '|' + i.Kind + '|' + num(i.AdvanceAdjusted); }).join()`);
   ok('AR7c stage invoice, advance set off', /\|Milestone\|500$/.test(SI), SI);
   // AR8 head cancels the stage invoice (reason needed); stage back to reached
-  await login('ach@p.com'); click(tile('invoices')); await wait(150); click($('.qcard[data-c="' + SI.split('|')[0] + '"]')); await wait(150);
+  await login('ach@p.com'); click(tile('invoices')); await wait(150); click($('tr.go[data-k="' + SI.split('|')[0] + '"]')); await wait(150);
   click($('#aic')); await wait(10); click($('#dyes')); await wait(10); ok('AR8a reason needed', /reason/.test($('#derr').textContent));
   $('#arwhy').value = 'wrong stage'; rcl(); click($('#dyes')); await wait(300);
   ok('AR8b cancelled, stage reached', DB(`find(PD.rows('Invoices'), 'InvNo', '${SI.split('|')[0]}').Status + '|' + milestoneRows(PD, 'CAE/Q/2026/982')[0].Status`) === 'Cancelled|Reached' && !$('#aic'));
   // AR9 customer view: open documents + receipts; head sees cancel on a receipt
-  click($('#arvb')); await wait(150); click($('#artb .chip[data-k="cus"]')); await wait(10); click($('.qcard[data-c="CUST-0981"]')); await wait(20);
+  click($('#arvb')); await wait(150); click($('#artb .chip[data-k="cus"]')); await wait(10); click($('tr.go[data-k="CUST-0981"]')); await wait(20);
   ok('AR9a customer view', /Open documents/.test($('#arv').textContent) && $$('tr[data-r]').length === 2 && w.__x === undefined);
   click($('tr[data-r="' + mr2 + '"]')); await wait(20); ok('AR9b head: cancel receipt', !!$('#arx'));
   ok('AR no JS errors', !jsErr.length && !(global.ERRS || []).length, [jsErr, global.ERRS]);

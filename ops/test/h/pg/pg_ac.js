@@ -97,7 +97,7 @@ V(`['ac2@p.com|AC2', 'ac1@p.com|AC1', 'pr2@p.com|PR2', 'ach@p.com|AC3'].forEach(
   ok('AP5b nothing injected', !w.__x && !$$('img').length);
   // AP6 head cancels the cash payment: bill owed again
   await login('ach@p.com'); click(tile('bills')); await wait(120); click($$('#actb .chip').filter(c => c.getAttribute('data-k') === 'pays')[0]); await wait(20);
-  const pv1 = P1.split('|')[0]; click($('.qcard[data-c="' + pv1 + '"]')); await wait(20);
+  const pv1 = P1.split('|')[0]; click($('tr.go[data-k="' + pv1 + '"]')); await wait(20);
   ok('AP6a head sees Cancel payment', !!$('#apc')); click($('#apc')); await wait(10); click($('#dyes')); await wait(20);
   ok('AP6b reason needed', /Give a reason/.test($('#derr').textContent)); $('#acr').value = 'test'; click($('#dyes')); await wait(200);
   ok('AP6d cancelled view: the bills it paid (reversed) listed; no direct-bill wording', /Bills it paid \(reversed\)/.test($('#acv').textContent) && $('#acv').textContent.indexOf(bid) >= 0 && /bills it paid are owed again/.test($('#acv').textContent) && !/its own bill/.test($('#acv').textContent), $('#acv').textContent.slice(0, 400));
@@ -105,8 +105,8 @@ V(`['ac2@p.com|AC2', 'ac1@p.com|AC1', 'pr2@p.com|PR2', 'ach@p.com|AC3'].forEach(
   // AP7 suppliers tab: owed + vendor view; cancel the unpaid bill (AC staff)
   click($('#acvb')); await wait(120); click($$('#actb .chip').filter(c => c.getAttribute('data-k') === 'sups')[0]); await wait(20);
   const vid = DB(`find(PD.rows('Suppliers'), 'Name', 'Page Vendor').SupID`);
-  ok('AP7a vendor owes 1,150', /1,150\.00/.test($('.qcard[data-c="' + vid + '"]').textContent));
-  click($('.qcard[data-c="' + vid + '"]')); await wait(20); click($('tr[data-b="' + bid + '"]')); await wait(20); click($('#abc')); await wait(10);
+  ok('AP7a vendor owes 1,150', /1,150\.00/.test($('tr.go[data-k="' + vid + '"]').textContent));
+  click($('tr.go[data-k="' + vid + '"]')); await wait(20); click($('tr[data-b="' + bid + '"]')); await wait(20); click($('#abc')); await wait(10);
   $('#acr').value = 'dup'; click($('#dyes')); await wait(200);
   ok('AP7b bill cancelled', DB(`find(PD.rows('Bills'), 'BillID', '${bid}').Status`) === 'Cancelled' && !$('#abe'));
   ok('AP no JS errors', !jsErr.length && !(global.ERRS || []).length, [jsErr, global.ERRS]);

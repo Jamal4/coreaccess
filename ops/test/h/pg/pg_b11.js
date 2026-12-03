@@ -55,7 +55,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   click(tile('receivables')); await wait(150);
   const rows = $$('#rvl tbody tr'), alpha = rows.find(r => /Page Alpha Ltd/.test(r.textContent));
   ok('B11P2 who owes: Alpha row = 61-90 2,300.00 + not due 1,150.00, open + net 3,450.00; total row; PDF + Print', !!alpha && alpha.children[1].textContent === '1,150.00' && alpha.children[4].textContent === '2,300.00' && alpha.children[8].textContent === '3,450.00' &&
-    /Total/.test(rows[rows.length - 1].textContent) && !!$('#rvpdf') && !!$('#rvpr') && !(global.ERRS || []).length, [alpha && alpha.textContent, global.ERRS]);
+    /Total/.test($('#rvl tfoot').textContent) && !!$('#rvpdf') && !!$('#rvpr') && !(global.ERRS || []).length, [alpha && alpha.textContent, global.ERRS]);
   type($('#rvq'), 'nobody-here'); await wait(5);
   ok('B11P3 search filters (no total row while searching)', /No customer matches/.test($('#rvl').textContent) && !/Total/.test($('#rvl').textContent));
   type($('#rvq'), 'alpha'); await wait(5); click($$('#rvl tr.go')[0]); await wait(20);
