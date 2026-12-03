@@ -59,7 +59,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   click($('#wspr')); await wait(30); pick($('#wpi .wli'), 'RM-2001'); type($('#wpi .wlq'), '50'); pick($('#wpo .wli'), 'MD-2001'); type($('#wpo .wlq'), '10');
   const hasRate = !!$('#wpr'); pick($('#wpf'), 'Job'); pick($('#wpfj'), 'J:' + J); click($('#dyes')); await wait(200);
   ok('B20P3 production order for the job: scrap value box (money login), posted, list says for the job', hasRate && /PRD\/2026\/001 posted/.test(toast()) && /for job CAE\/J\/2026\/4920/.test($('#wsl').textContent), [toast(), global.ERRS]);
-  click($('#wsl .qcard[data-k="prod"]')); await wait(30); const v1 = dlg(); click($('#wstr')); await wait(300);
+  click($('#wsl tr.go[data-k^="prod:"]')); await wait(30); const v1 = dlg(); click($('#wstr')); await wait(300);
   ok('B20P4 production view: For line + "Trace + cost" → raw material ← GRN (supplier), cost 5,000, a direct cost can be linked', /For/.test(v1) && /job CAE\/J\/2026\/4920/.test(v1) && /Raw material used/.test(dlg()) && /GRN CAE\/GRN\/2026\/001/.test(dlg()) && /Page Steel Co/.test(dlg()) && /5,000\.00/.test(dlg()) && !!$('#ptlk'), [v1.slice(0, 200), dlg().slice(0, 500), global.ERRS]);
   pick($('#ptlk'), 'E|EXP-20901'); click($('#ptlkb')); await wait(400);
   ok('B20P5 linked the labour expense: cost 5,600, listed with Take off', /EXP-20901 is now a cost/.test(toast()) && /5,600\.00/.test(dlg()) && !!$('.ptul'), [toast(), dlg().slice(0, 400), global.ERRS]);

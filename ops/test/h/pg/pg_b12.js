@@ -49,7 +49,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const toast = () => $('#toast').textContent;
   const login = async em => { await wait(30); type($('#em'), em); type($('#pw'), 'GoodPass1'); click($('#go')); await wait(60); };
   const tile = k => $('.tile[data-k="' + k + '"]');
-  const called = [...new Set([...html.matchAll(/call\('(office\w+)'/g)].map(m => m[1]))], api = V('OFFICE_WEB_API_');
+  const called = [...new Set([...html.matchAll(/(?:call\(|tbCall\('\w+',)'(office\w+)'/g)].map(m => m[1]))], api = V('OFFICE_WEB_API_');
   ok('B12P0 every server call the page makes is on the web list (credit / debit note calls included)', called.every(f => api.indexOf(f) >= 0) && ['officeCnMake', 'officeDnMake', 'officeNoteCancel'].every(f => called.indexOf(f) >= 0) && /arPdf\('officeNotePdf'/.test(html) && api.indexOf('officeNotePdf') >= 0, called.filter(f => api.indexOf(f) < 0));
   await login('acc@p.com'); click(tile('invoices')); await wait(150);
   const chip = t => $$('#artb .chip').find(c => c.textContent === t);

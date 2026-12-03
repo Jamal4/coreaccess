@@ -2,8 +2,8 @@
 Repo **Jamal4/coreaccess** (add with push access). Branch `bNN-<name>` from main. Sources = 16 files (ops/*.gs + ops/Office.html). Tests stay in the harness (ops/test), never in the production scripts.
 
 ## Harness
-`cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh ..` → print only the summary line (B24: server 1756 / 0).
-Pages, one at a time: `node h/pg/<name>.js ..` (last line = `page-x n/n`) — counts at B25: pg_b25 17 · pg_b24 6 · pg_b23 6 · pg_b22 9 · pg_b21 11 · pg_b20 12 · pg_b19 17 · pg_b18 16 · pg_b17 18 · pg_b15 8 · pg_b14 10 · pg_b13 11 · pg_b12 15 · pg_b11 10 · pg_b10 20 · pg_b9 13 · pg_b8 18 · pg_tr 29 · pg_ar 38 · pg_ac 30 · pg_m2 30 · pg_ch 33 · pg_f 35 · pg_w4g 79 · pg_m3_r18 116.
+`cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh ..` → print only the summary line (B26a: server 1773 / 0).
+Pages, one at a time: `node h/pg/<name>.js ..` (last line = `page-x n/n`) — counts at B26a: pg_b26a 19 · pg_b25 17 · pg_b24 6 · pg_b23 6 · pg_b22 9 · pg_b21 11 · pg_b20 12 · pg_b19 17 · pg_b18 16 · pg_b17 18 · pg_b15 8 · pg_b14 10 · pg_b13 11 · pg_b12 15 · pg_b11 10 · pg_b10 20 · pg_b9 13 · pg_b8 18 · pg_tr 29 · pg_ar 38 · pg_ac 30 · pg_m2 30 · pg_ch 33 · pg_f 35 · pg_w4g 79 · pg_m3_r18 116.
 A new batch adds `tools9/bNN_block.js` (server, listed in run_ac_tests.sh) + `h/pg/pg_bNN.js` (page) and adds them to this list. New server calls go on `OFFICE_WEB_API_` (pg_b11 P0 checks) and must start with `officeGate_(token, …)` (self-test O73). The harness runs with `B24_ON_ = false` (b24_block turns it on). Page tests reach read-only lists through `officeB24` (the proxy sees `officeB24`, inner name = args[1]).
 
 ## TEST install (Claude in Chrome)

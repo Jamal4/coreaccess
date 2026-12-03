@@ -106,7 +106,7 @@ V(`oSaveLogin_(PE, { email: 'ps2@p.com', name: 'ps2 user', depts: { PS: 2 }, pas
     PD.insert('ChallanLines', { LineID: 'CL-P940', ChallanNo: 'CAE/DC/2026/940', ItemCode: 'RL-STD-20', Qty: 25 }); postChallan(PD, 'CAE/DC/2026/940');`);
   click($('#chb')); await wait(120); click($('#str')); await wait(150);
   ok('CHP14 an old posted hire-in still shows: the register lists 25 of SUP-0001 in the yard', /Steel Co/.test($('#chrent').textContent) && /25/.test($('#chrent').textContent), $('#chrent').textContent);
-  ok('CHP15 the old hire-in is in the list (readable), still no New hire-in / off-hire', !!$('#chl [data-c="CAE/DC/2026/940"]') && !$('[data-n="Hire-in"]') && !$('[data-n="Off-hire"]'));
+  ok('CHP15 the old hire-in is in the list (readable), still no New hire-in / off-hire', !!$('#chl tr.go[data-k="CAE/DC/2026/940"]') && !$('[data-n="Hire-in"]') && !$('[data-n="Off-hire"]'));
   await login('view@p.com'); w.eval("viewContract('CAE/J/2026/901')"); await wait(150);
   ok('CHP17 contract view (Sales View) lists the job\'s challans with status', /Challans \(\d+\)/.test($('#tv').textContent) && !!$('#tch [data-c="' + no1 + '"]') && /Posted/.test($('#tch [data-c="' + no1 + '"]').textContent), $('#tv') && $('#tv').textContent.slice(-400));
   click($('#tch [data-c="' + no1 + '"]')); await wait(200);
@@ -119,7 +119,7 @@ V(`oSaveLogin_(PE, { email: 'ps2@p.com', name: 'ps2 user', depts: { PS: 2 }, pas
   click(lk); await wait(200);
   ok('CHP21 it opens the challan; back returns to the item', ($('#cv h2') || {}).textContent === no1 && /Item RL-STD-20/.test($('#cvb').textContent) && (click($('#cvb')), true));
   await wait(150); ok('CHP22 back on the item page', !!$('#iv') && /RL-STD-20/.test($('#iv').textContent));
-  w.eval("viewContract('CAE/J/2026/901')"); await wait(150); click($('#tch [data-c="' + no1 + '"]')); await wait(200); w.eval("viewCh('dos')"); await wait(150); click($('#chl [data-c="' + no1 + '"]')); await wait(200);
+  w.eval("viewContract('CAE/J/2026/901')"); await wait(150); click($('#tch [data-c="' + no1 + '"]')); await wait(200); w.eval("viewCh('dos')"); await wait(150); click($('#chl tr.go[data-k="' + no1 + '"]')); await wait(200);
   ok('CHP23 opened from the list later, back says Challans again (no stale back target)', /Challans/.test($('#cvb').textContent) && !/Contract/.test($('#cvb').textContent), $('#cvb') && $('#cvb').textContent);
   V(`if (!PD.hasTab(ODOC_REG_)) oDocSetup_(PE, PD); var sT = find(PD.rows('Settings'), 'Key', 'ChallanTemplateID'); if (sT) PD.update('Settings', sT, { Value: '1BZcoTmLx7KidBg88iK05JaP-WXRnrBmHLdVc2X_3Pwk' }); else PD.insert('Settings', { Key: 'ChallanTemplateID', Value: '1BZcoTmLx7KidBg88iK05JaP-WXRnrBmHLdVc2X_3Pwk' });`);
   await login('dir@p.com'); w.eval('viewDocs()'); await wait(200);
