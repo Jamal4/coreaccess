@@ -19,7 +19,7 @@
 | B24 speed core | B24.md | **LIVE** V132 (`be9d521`) |
 | B25 searchable dropdowns | B25.md | **LIVE** V134 (`51f0de5`) |
 | B26a tables: Sales / Projects / Yard / Workshop (+ paging, server search) | B26.md | **LIVE** V136 (`3c4223c`) |
-| B26b tables: Accounts / Procurement / HR | B26.md | next build |
+| B26b tables: Accounts / Procurement / HR | B26.md | built, TEST V137 (`31c3edd`) — **go-live next** |
 | B27 guidance in the app | B27.md | — |
 | B28 manual retake + screenshots to come + CodeRabbit | B28.md | — |
 
