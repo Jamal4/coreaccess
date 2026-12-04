@@ -1574,6 +1574,7 @@ function oQeEv_(db, q) {
   var L = oQLines_(db, q.QuoteNo).map(function (l) { return [l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected, l.DimL, l.DimW, l.DimH, l.DimN, l.RateBasis].map(function (x) { return x instanceof Date ? x.getTime() : String(x == null ? '' : x); }); });
   var h = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'AdvancePct', 'VATPct', 'Attention', 'Subject', 'PreparedBy', 'ValidityDays', 'YourRef', 'Notes', 'PicID', 'VATIncl', 'CashOK'].map(function (k) { var x = q[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); });
   if (oB9Sc_(q)) h.push(oB9Sc_(q)); // B9: only when set (the ev of every other quote stays as it was)
+  if (oD10Sec_(q)) h.push('S:' + oD10Sec_(q)); // D10: the same way
   return oQHash_(JSON.stringify([h, L]));
 }
 function oQeSizeOf_(l, items) { var d = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '', it = items[String(l.ItemCode)]; return d || (it && !blank(it.Size) ? String(it.Size) : ''); }
@@ -1598,14 +1599,14 @@ function officeQuoteForm(token, no) {
   var kits = {};
   list.forEach(function (i) { if (i.isSet && typeof kitParts_ === 'function') { try { kits[i.code] = kitParts_(db, i.code).map(function (p) { return [p.item, p.qty]; }); } catch (e) { /* a set without parts: no kit */ } } });
   var units = uiList_(db, 'Unit').map(String);
-  var out = { scTypes: OB9_SC_.slice(), picOk: db.headers('Quotes').indexOf('PicID') >= 0, money: M, today: oDayOf_(env.now()), myStaff: String(L.staff || ''), set: oQeSet_(db, q), units: units, items: list, kits: kits,
+  var out = { sectors: oD10List_(db), secDef: oD10Def_(db), scTypes: OB9_SC_.slice(), picOk: db.headers('Quotes').indexOf('PicID') >= 0, money: M, today: oDayOf_(env.now()), myStaff: String(L.staff || ''), set: oQeSet_(db, q), units: units, items: list, kits: kits,
     customers: db.rows('Customers').filter(function (c) { return !blank(c.CustID) && (oCuSt_(c) === 'Active' || (q && String(c.CustID) === String(q.CustID))); }).map(oQeCustOut_), // M1: Inactive ones are not offered (an edit keeps its own)
     sites: db.rows('Sites').filter(function (s) { return !blank(s.SiteID); }).map(oQeSiteOut_),
     staff: db.rows('Staff').filter(function (s) { return !blank(s.StaffID) && !blank(s.Name); }).map(function (s) { return { id: String(s.StaffID), name: oUncell_(s.Name) }; }), quote: null, last: q ? {} : oB22Last_(db, '') }; // B22: a new quote follows the customer's last one
   if (q) {
     var d0 = oQDn_(q.QuoteDate), vd = qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : out.set.validDays;
     out.quote = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), type: oQType_(q) === 'Service' ? 'Project' : oQType_(q), cust: String(q.CustID || ''), site: String(q.SiteID || ''),
-      attention: oUncell_(q.Attention), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q), vat: oB4Mode_(q), cash: cashOk_(q), sc: oB9Sc_(q),
+      attention: oUncell_(q.Attention), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q), vat: oB4Mode_(q), cash: cashOk_(q), sc: oB9Sc_(q), sector: oD10Sec_(q),
       lines: oQLines_(db, q.QuoteNo).map(function (l) {
         var mo = num(l.Months) > 0, lump = String(l.RateBasis) === 'Lump sum', dim = !blank(l.DimL) || !blank(l.DimH);
         var o = { code: String(l.ItemCode || ''), desc: oUncell_(l.Description), size: oQeSizeOf_(l, items), qty: num(l.Qty), unit: String(l.Unit || '') + (mo ? ' / month' : ''),
@@ -1834,6 +1835,22 @@ function oB9Put_(db, qn, v) { // the quote's scaffold type -> true when written 
   if (db.headers('Quotes').indexOf('ScaffType') < 0) { oB4Col_(db, 'Quotes', 'ScaffType'); q = must(db, 'Quotes', 'QuoteNo', qn); }
   db.update('Quotes', q, { ScaffType: v }); return true;
 }
+// D10 (4 Dec, user): sector per project = one cell, Quotes.Sector (quote form: searchable list, default Construction); contracts and the track record read it
+// from the job's quote (no Jobs column). Not printed on the quote (no new revision). List = Settings › QuoteSectors (comma-separated; blank = the standard list).
+var OD10_SEC_ = ['Construction', 'Industrial', 'Petrochemical', 'Power', 'Commercial', 'Infrastructure', 'Other'], OD10_DEF_ = 'Construction';
+function oD10List_(db) { var L = []; oUncell_(S(db, 'QuoteSectors', '')).split(/\s*[,;\n]\s*/).forEach(function (x) { x = x.trim(); if (x && L.indexOf(x) < 0) L.push(x.slice(0, 40)); }); return L.length ? L : OD10_SEC_.slice(); }
+function oD10Def_(db) { var L = oD10List_(db); return L.indexOf(OD10_DEF_) >= 0 ? OD10_DEF_ : L[0]; }
+function oD10Sec_(q) { return q ? oUncell_(q.Sector == null ? '' : q.Sector).trim() : ''; }
+function oD10Arg_(db, d, q) { // typed sector -> the list's spelling; '' = cleared; null = keep as it is; an unchanged old value stays even if no longer listed
+  var v = d ? d.sector : null; if (v == null) return null; if (typeof v !== 'string') oFail_('BADINPUT|sector'); v = v.trim(); if (!v) return '';
+  var L = oD10List_(db), i = L.map(function (x) { return x.toLowerCase(); }).indexOf(v.toLowerCase()); if (i >= 0) return L[i];
+  return q && v === oD10Sec_(q) ? v : oFail_('BADINPUT|sector');
+}
+function oD10Put_(db, qn, v) { // the quote's sector -> true when written
+  var q = find(db.rows('Quotes'), 'QuoteNo', qn); if (v == null || !q || v === oD10Sec_(q)) return false;
+  if (db.headers('Quotes').indexOf('Sector') < 0) { oB4Col_(db, 'Quotes', 'Sector'); q = must(db, 'Quotes', 'QuoteNo', qn); }
+  db.update('Quotes', q, { Sector: v }); return true;
+}
 function oB9Blob_(id) { var k = String(id).slice(3), b = OB9_IMG_[k]; return b ? Utilities.newBlob(Utilities.base64Decode(b), 'image/jpeg', k + '.jpg') : null; } // 'b9:<type>' -> picture for a PDF cell
 function oB4VatLock_(db, q, jn, p) { // a VAT change once an advance PI / an invoice is made would put the documents out of step
   if (!('VATPct' in p) && !('VATIncl' in p)) return;
@@ -1903,7 +1920,7 @@ function officeContractGet(token, no) {
   var o = { job: String(j.JobNo), quote: qn, custId: String(j.CustID), cust: oUncell_(cu.Name || j.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : q ? oUncell_(q.Subject) : '', site: s ? oUncell_(s.Address) : '',
     type: String(j.JobType || (q ? oQType_(q) : '')), kind: oCtKind_(j), no: oUncell_(j.ClientWONo), date: oDay_(j.ClientWODate), pm: blank(j.PM) ? '' : String(j.PM), pmName: pm ? oUncell_(pm.Name) : '',
     status: String(j.Status || 'Awaiting order'), notes: oUncell_(j.Notes), closed: cl, ev: oCtEvX_(db, j), money: M, can: oQCan_(a) && !cl, lines: lines, qStatus: q ? String(q.Status || '') : '', today: oDayOf_(env.now()),
-    fab: lines.filter(function (l) { return l.fab; }).length, lists: { status: uiList_(db, 'JobStatus'), sd: uiList_(db, 'SecDepStatus') }, staff: oCtStaff_(db), sc: oB9Sc_(q), scTypes: OB9_SC_.slice() };
+    fab: lines.filter(function (l) { return l.fab; }).length, lists: { status: uiList_(db, 'JobStatus'), sd: uiList_(db, 'SecDepStatus') }, staff: oCtStaff_(db), sc: oB9Sc_(q), scTypes: OB9_SC_.slice(), sector: oD10Sec_(q) || (q ? '' : oD10Def_(db)) }; // D10
   if (oStSee_(a)) o.ch = oChOfJob_(db, o.job); // C5: this job's challans (no prices), for logins that see Stock
   if (M) { var b4 = oB4Out_(q); o.vat = b4.vat; o.cash = b4.cash;
     var m = oCtMoney_(db, j, q, qn ? oCtPis_(db, qn) : []);
@@ -3446,10 +3463,11 @@ function officeQuoteSave(token, d) {
     if (q) { if (oQLocked_(db, q)) oFail_('QLOCKED'); if (typeof d.ev !== 'number' || d.ev !== oQeEv_(db, q)) oFail_('STALE'); oQeOld_(db, q.QuoteNo); }
     oQeRate_(env, L);
     if (!oIsDir_(oAcc_(L)) && !(d.prep == null || d.prep === '' || (typeof d.prep === 'string' && !!L.staff && d.prep === String(L.staff)))) oFail_('BADINPUT|prepared by'); // D2: own name only
-    var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '', b4 = oB4Args_(d), b9 = oB9Arg_(d);
+    var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '', b4 = oB4Args_(d), b9 = oB9Arg_(d), d10 = oD10Arg_(db, d, q);
     if (q && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oW4gSame_(db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
       var o5 = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), was: was, changed: false, ev: d.ev };
       if (oB9Put_(db, String(q.QuoteNo), b9)) { oCtLog_(db, 'Scaffold type', String(q.QuoteNo), b9 || 'cleared'); o5.ev = oQeEv_(db, must(db, 'Quotes', 'QuoteNo', String(q.QuoteNo))); } // B9: the type alone = no revision
+      if (oD10Put_(db, String(q.QuoteNo), d10)) { oCtLog_(db, 'Sector', String(q.QuoteNo), d10 || 'cleared'); o5.ev = oQeEv_(db, must(db, 'Quotes', 'QuoteNo', String(q.QuoteNo))); } // D10: the same way
       if (d.pdf !== true) try { var db5 = env.db() || db; o5.view = oQView_(db5, env, oQRow_(db5, q.QuoteNo), L); } catch (e) { delete o5.view; }
       return o5;
     }
@@ -3477,6 +3495,7 @@ function officeQuoteSave(token, d) {
     if (Object.keys(p).length) { oB4Cols_(d2, p); uiPutRow_(d2, 'Quotes', q2, p); oB4Refill_(d2, bp); }
     if (p.Rev != null) { try { log_(d2, 'Quote revised', ref, 'Rev ' + p.Rev + ' (edited in the web app)'); } catch (e) { /* log only */ } env.del('OQRV:' + ref); }
     oB9Put_(d2, ref, b9); // B9: after the change check (the type alone makes no revision)
+    oD10Put_(d2, ref, d10 == null && !q ? oD10Def_(d2) : d10); // D10: likewise; a new quote without one = the default
     oB22AfterSave_(env, env.db() || d2, ref, L); // B22: fill-ins worked out from the quote (the save stands either way)
     var d3 = env.db() || d2, q3 = must(d3, 'Quotes', 'QuoteNo', ref), out = { no: ref, rev: num(q3.Rev), status: String(q3.Status || 'Draft'), was: was, changed: changed };
     try { out.ev = oQeEv_(d3, q3); } catch (e) { /* W4g: the page then opens the form again for the next save */ }
@@ -4813,7 +4832,7 @@ function oTrRows_(db) { return db.hasTab(OTR_T_) ? db.rows(OTR_T_).filter(functi
 function oTrYear_(v) { if (v instanceof Date) return isNaN(v.getTime()) ? null : v.getFullYear(); var m = oUncell_(v).match(/\b(19|20)\d\d\b/); return m ? Number(m[0]) : null; }
 function oTrEv_(r) { return r ? oQHash_(OTR_H_.filter(function (c) { return c !== 'ScaffType' || !blank(r[c]); }).map(function (c) { var v = r[c]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }).join('|')) : 0; }
 function oTrAuto_(db) { // job -> auto entry (contracts only; a cancelled contract is no track record)
-  var cus = {}, sites = {}, qs = {}, ch = {}, out = {};
+  var cus = {}, sites = {}, qs = {}, ch = {}, out = {}, def = oD10Def_(db); // D10: sector = the quote's, else the default
   db.rows('Customers').forEach(function (c) { cus[String(c.CustID)] = c; });
   db.rows('Sites').forEach(function (s) { sites[String(s.SiteID)] = s; });
   db.rows('Quotes').forEach(function (q) { qs[String(q.QuoteNo)] = q; });
@@ -4828,7 +4847,7 @@ function oTrAuto_(db) { // job -> auto entry (contracts only; a cancelled contra
     if (code && sub) sub = sub.split(pj).join('').replace(/[\s\u2014\u2013\-:,·|]+$/, '').replace(/^[\s\u2014\u2013\-:,·|]+/, '').trim();
     var prj = pj && !code ? pj : loc || (sub && !oTrCode_(sub) ? sub : '');
     out[n] = { job: n, client: oUncell_((cus[String(j.CustID)] || {}).Name || j.CustID), project: prj,
-      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : from == null ? 'Upcoming' : 'Ongoing', amount: v, cur: 'BDT', sc: oB9Sc_(q) };
+      scope: sub && sub !== prj ? sub : (ty ? ty + ' scaffolding' : ''), from: from, to: to, status: done ? 'Completed' : from == null ? 'Upcoming' : 'Ongoing', amount: v, cur: 'BDT', sc: oB9Sc_(q), sector: oD10Sec_(q) || def };
   });
   return out;
 }
@@ -4848,9 +4867,9 @@ function oTrList_(db, M, all) { // merged list, own first (newest start first), 
   oTrRows_(db).forEach(function (r) { if (r.Src === 'Own' && !blank(r.JobNo)) ov[String(r.JobNo)] = r; });
   var pick = function (r, k, a) { return r && !blank(r[k]) ? (typeof a === 'number' || a == null && /Year$/.test(k) ? oTrYear_(r[k]) : oUncell_(r[k])) : a; };
   Object.keys(au).forEach(function (n) { var a = au[n], r = ov[n] || null;
-    var o = { id: r ? String(r.TRID) : '', src: 'Own', job: n, partner: '', client: pick(r, 'Client', a.client), project: pick(r, 'Project', a.project), sector: pick(r, 'Sector', ''), scope: pick(r, 'Scope', a.scope),
+    var o = { id: r ? String(r.TRID) : '', src: 'Own', job: n, partner: '', client: pick(r, 'Client', a.client), project: pick(r, 'Project', a.project), sector: pick(r, 'Sector', a.sector), scope: pick(r, 'Scope', a.scope),
       from: r && !blank(r.StartYear) ? oTrYear_(r.StartYear) : a.from, to: r && !blank(r.EndYear) ? oTrYear_(r.EndYear) : a.to, status: r && OTR_ST_.indexOf(String(r.Status)) >= 0 ? oTrStNow_(String(r.Status), a.status, blank(r.StartYear) ? null : oTrYear_(r.StartYear), blank(r.EndYear) ? null : oTrYear_(r.EndYear), now) : a.status,
-      hide: !!r && String(r.Hide) === 'Yes', ev: oTrEv_(r), sc: r && oB9Sc_(r) ? oB9Sc_(r) : a.sc, auto: { client: a.client, project: a.project, scope: a.scope, from: a.from, to: a.to, status: a.status, sc: a.sc } };
+      hide: !!r && String(r.Hide) === 'Yes', ev: oTrEv_(r), sc: r && oB9Sc_(r) ? oB9Sc_(r) : a.sc, auto: { client: a.client, project: a.project, sector: a.sector, scope: a.scope, from: a.from, to: a.to, status: a.status, sc: a.sc } };
     if (o.status === 'Ongoing' && !(r && !blank(r.EndYear))) o.to = null;
     if (M) { o.amount = r && oTrNum_(r.Amount) != null ? oTrNum_(r.Amount) : a.amount; o.cur = r && !blank(r.Currency) ? String(r.Currency) : 'BDT'; o.auto.amount = a.amount; }
     if (all || !o.hide) rows.push(o); });
@@ -5937,6 +5956,7 @@ var OB15_F_ = [ // [key, group, label, type, min, max, note] — types: t text, 
   ['CompanyName', 'co', 'Company name', 't', 1], ['OfficeAddress', 'co', 'Office address', 'a'], ['YardAddress', 'co', 'Yard address', 'a'], ['Phone', 'co', 'Phone', 't'],
   ['Email', 'co', 'Email', 'em'], ['Website', 'co', 'Website', 't'], ['TradeLicenceNo', 'co', 'Trade licence no.', 't'], ['RegNo', 'co', 'RJSC registration no.', 't'],
   ['BIN', 'co', 'VAT BIN', 't'], ['eTIN', 'co', 'e-TIN', 't'],
+  ['QuoteSectors', 'co', 'Project sectors', 't', null, null, 'Comma-separated, offered on the quote form and shown in the track record. Blank = Construction, Industrial, Petrochemical, Power, Commercial, Infrastructure, Other.'], // D10
   ['BankAccountName', 'bank', 'Account name', 't'], ['BankName', 'bank', 'Bank', 't'], ['BankBranch', 'bank', 'Branch', 't'], ['BankAccountNo', 'bank', 'Account no.', 'no'], ['BankRoutingNo', 'bank', 'Routing no.', 'no'],
   ['VATPct', 'tax', 'VAT %', 'p', 0, 100, 'Default for new quotes, invoices, POs and notes; a quote keeps its own.'], ['ATPct', 'tax', 'AT % (advance tax)', 'p', 0, 100, 'Default for new quotes.'],
   ['AITPct', 'tax', 'AIT % (advance income tax)', 'p', 0, 100, 'Default for new quotes.'], ['AdvancePct', 'tax', 'Advance on order %', 'p', 0, 100, 'Default for new quotes.'],
