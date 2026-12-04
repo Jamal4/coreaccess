@@ -6228,13 +6228,13 @@ function specExp_(db) {
   b.push({ t: 'h', text: 'By category' });
   var cr = IE_CATS_.concat(Object.keys(C).filter(function (k) { return IE_CATS_.indexOf(k) < 0; }).sort()).filter(function (k) { return C[k]; }).map(function (k, i) { var c = C[k]; return [String(i + 1), k, String(c.n), N(c.amt), N(c.vat), N(c.tot)]; });
   if (cr.length) cr.push(['', 'Total', String(T.n), N(T.amt), N(T.vat), N(T.tot)]);
-  b.push(cr.length ? { t: 'grid', size: 8, cols: [{ h: 'No.', w: 26, al: 'C' }, { h: 'Category', w: 150 }, { h: 'Entries', w: 50, al: 'C' }, { h: 'Before VAT', w: 90, al: 'R' }, { h: 'VAT', w: 80, al: 'R' }, { h: 'Total', w: 90, al: 'R' }], rows: cr }
+  b.push(cr.length ? { t: 'grid', size: 8, cols: [{ h: 'No.', w: 26, al: 'C' }, { h: 'Category', w: 146 }, { h: 'Entries', w: 50, al: 'C' }, { h: 'Before VAT', w: 90, al: 'R' }, { h: 'VAT', w: 80, al: 'R' }, { h: 'Total', w: 90, al: 'R' }], rows: cr }
     : { t: 'p', text: 'No expenses in this month.', size: 9 });
   if (es.length) {
-    var dr = [], day = '', dt = 0, flush = function () { if (day) dr.push(['', '', '', '', 'Day total ' + oQDayTxt_(day), '', N(dt)]); };
+    var dr = [], day = '', dt = 0, flush = function () { if (day) dr.push(['', '', '', 'Day total ' + oQDayTxt_(day), '', '', N(dt)]); };
     es.forEach(function (e) { if (e.d !== day) { flush(); day = e.d; dt = 0; } dt = r2(dt + e.tot); dr.push([oQDayTxt_(e.d), e.id, e.cat, e.payee + (e.notes ? ' · ' + e.notes : ''), e.job ? e.job : 'Office', e.method + (e.vat ? ' · VAT ' + tk(e.vat) : ''), tk(e.tot)]); }); flush();
     b.push({ t: 'h', text: 'By day · ' + es.length });
-    b.push({ t: 'grid', size: 7.5, cols: [{ h: 'Date', w: 46, al: 'C' }, { h: 'No.', w: 50 }, { h: 'Category', w: 62 }, { h: 'Payee · what for', w: 138 }, { h: 'Job / Office', w: 84 }, { h: 'Method', w: 70 }, { h: 'Total', w: 62, al: 'R' }], rows: dr });
+    b.push({ t: 'grid', size: 7, pad: [3, 3, 3, 3], cols: [{ h: 'Date', w: 50, al: 'C' }, { h: 'No.', w: 46 }, { h: 'Category', w: 60 }, { h: 'Payee · what for', w: 126 }, { h: 'Job / Office', w: 70 }, { h: 'Method', w: 70 }, { h: 'Total', w: 60, al: 'R' }], rows: dr }); // B29: 482 pt = the A4 body
   }
   b.push({ t: 'p', text: 'Confirmed expenses only (recurring months not confirmed yet and cancelled ones are left out). Before VAT + VAT = total paid' + (T.cash ? '; paid in cash (petty cash) Tk ' + tk(T.cash) : '') + '.', size: 7.5, after: 4 });
   return { kind: 'Jobs', key: 'JobNo', id: '', folder: 'Expenses', file: 'CAE Expenses ' + mon, docTitle: 'Monthly expenses', docNo: 'EXP-' + mon, blocks: b };
@@ -6393,13 +6393,17 @@ function oB19Rate_(db, k) { var m = oUncell_(S(db, 'Dep' + k + 'Method', '')).tr
   return { m: OB19_M_.indexOf(m) >= 0 ? m : '', r: n != null && n >= 0 && n <= 1 ? n : null }; }
 function oB19St_(a) { var s = String(a.Status == null ? '' : a.Status).trim(); return s === 'Disposed' || s === 'Cancelled' ? s : 'Active'; }
 function oB19Mon_(d) { return String(d).slice(0, 7); }
+function oB19MV_(v) { // B29: a DepRuns / DepLines month cell -> yyyy-mm (written as text; older rows the sheet turned into a date)
+  if (v instanceof Date) return isNaN(v.getTime()) ? '' : v.getFullYear() + '-' + pad(v.getMonth() + 1, 2); // sheet + script both on Dhaka time
+  return oUncell_(v).replace(/^'/, '').trim().slice(0, 7);
+}
 function oB19Runs_(db) { // posted runs: RunID -> run, + the latest posted month
-  var P = oStMap_(), last = '', first = ''; oB19Rows_(db, 'DepRuns').forEach(function (r) { if (String(r.Status) !== 'Posted' || !OB19_RID_.test(String(r.RunID))) return; P[String(r.RunID)] = r; var m = oUncell_(r.Month); if (m > last) last = m; if (!first || m < first) first = m; });
+  var P = oStMap_(), last = '', first = ''; oB19Rows_(db, 'DepRuns').forEach(function (r) { if (String(r.Status) !== 'Posted' || !OB19_RID_.test(String(r.RunID))) return; P[String(r.RunID)] = r; var m = oB19MV_(r.Month); if (m > last) last = m; if (!first || m < first) first = m; });
   return { P: P, last: last, first: first };
 }
 function oB19Acc_(db, R) { // AssetID -> {dep, lines: [{run, mon, amt, open, close}]} from posted runs only
   var A = oStMap_(); oB19Rows_(db, 'DepLines').forEach(function (l) { if (!R.P[String(l.RunID)]) return; var id = String(l.AssetID), o = A[id] = A[id] || { dep: 0, n: 0, lines: [] }, a = r2(num(l.Amount)), k = Math.max(1, Math.round(num(l.Months)) || 1);
-    o.dep = r2(o.dep + a); o.n += k; o.lines.push({ run: String(l.RunID), mon: oUncell_(l.Month), amt: a, open: r2(num(l.NBVOpen)), close: r2(num(l.NBVClose)), n: k }); });
+    o.dep = r2(o.dep + a); o.n += k; o.lines.push({ run: String(l.RunID), mon: oB19MV_(l.Month), amt: a, open: r2(num(l.NBVOpen)), close: r2(num(l.NBVClose)), n: k }); });
   return A;
 }
 function oB19Ev_(a) { return oQHash_(JSON.stringify(OB19_AH_.slice(0, 25).map(function (k) { var v = a[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }))); }
@@ -6439,7 +6443,7 @@ function officeFaList(token) {
   var env = oEnv_(), db = oB19Db_(env.db()); if (!db) oFail_('BUSY');
   var X = oChCtx_(db), today = oDayOf_(env.now()), R = oB19Runs_(db), A = oB19Acc_(db, R), BL = oB19Bills_(db), seen = oStMap_();
   var assets = oB19Rows_(db, 'Assets').filter(function (x) { var n = String(x.AssetID); if (!OB19_ID_.test(n) || seen[n]) return false; seen[n] = 1; return true; }).map(function (x) { return oB19Out_(x, A, X, BL); });
-  var runs = oB19Rows_(db, 'DepRuns').filter(function (r) { return OB19_RID_.test(String(r.RunID)); }).map(function (r) { return { id: String(r.RunID), mon: oUncell_(r.Month), tot: r2(num(r.Total)), n: num(r.Assets), st: String(r.Status || ''),
+  var runs = oB19Rows_(db, 'DepRuns').filter(function (r) { return OB19_RID_.test(String(r.RunID)); }).map(function (r) { return { id: String(r.RunID), mon: oB19MV_(r.Month), tot: r2(num(r.Total)), n: num(r.Assets), st: String(r.Status || ''),
     by: oUncell_(r.MadeBy), at: oDay_(r.MadeAt), undoBy: oUncell_(r.UndoneBy), why: oUncell_(r.UndoReason) }; }).sort(function (x, y) { return x.id < y.id ? 1 : -1; });
   var cls = OB19_CL_.map(function (c) { var rt = oB19Rate_(db, c[0]); return { k: c[0], t: c[1], m: rt.m, rate: rt.r == null ? null : Math.round(rt.r * 1e6) / 1e4 }; });
   var can = oB19Can_(a), o = { can: { add: can, head: oB19Head_(a) }, today: today, cls: cls, assets: assets, runs: runs, next: oB19Next_(R.last, oB17Mon_(today)), last: R.last };
@@ -6495,7 +6499,7 @@ function officeFaCancel(token, id, ev, why) {
 }
 function oB19RunMon_(db, mon, cur) { // the month asked must be the next one (or any month up to now for the first run)
   if (typeof mon !== 'string' || !OB17_MON_.test(mon) || mon > cur || mon < '2000-01') oFail_('BADINPUT|month');
-  var R = oB19Runs_(db); if (Object.keys(R.P).some(function (k) { return oUncell_(R.P[k].Month) === mon; })) oFail_('DEPDONE|' + mon);
+  var R = oB19Runs_(db); if (Object.keys(R.P).some(function (k) { return oB19MV_(R.P[k].Month) === mon; })) oFail_('DEPDONE|' + mon);
   if (R.last && mon !== oB17MonAdd_(R.last, 1)) oFail_('DEPORDER|' + oB17MonAdd_(R.last, 1));
 }
 function officeFaRun(token, month, go) {
@@ -6505,10 +6509,10 @@ function officeFaRun(token, month, go) {
     oB19RunMon_(db, month, oB17Mon_(oDayOf_(env.now())));
     var c = oB19Calc_(db, month); if (c.missing.length) oFail_('NORATE|' + c.missing.join(', '));
     oQeRate_(env, L);
-    var k = oB19Rows_(db, 'DepRuns').filter(function (r) { return oUncell_(r.Month) === month; }).length + 1, id = 'DEP-' + month + '-' + k;
+    var k = oB19Rows_(db, 'DepRuns').filter(function (r) { return oB19MV_(r.Month) === month; }).length + 1, id = 'DEP-' + month + '-' + k;
     while (find(oB19Rows_(db, 'DepRuns'), 'RunID', id) || find(oB19Rows_(db, 'DepLines'), 'RunID', id)) id = 'DEP-' + month + '-' + (++k); // a line left by a stopped run never counts (no Posted run row with its id)
-    if (c.lines.length) db.insert('DepLines', c.lines.map(function (l) { return { RunID: id, Month: month, AssetID: l.id, Amount: l.amt, NBVOpen: l.open, NBVClose: l.close, Months: l.n }; }));
-    db.insert('DepRuns', { RunID: id, Month: month, Total: c.tot, Assets: c.lines.length, Status: 'Posted', MadeBy: oCell_(String(L.name || L.email)), MadeAt: new Date(env.now()), UndoneBy: '', UndoReason: '' }); // the run row last: its lines count from here
+    if (c.lines.length) db.insert('DepLines', c.lines.map(function (l) { return { RunID: id, Month: oQCell_(month), AssetID: l.id, Amount: l.amt, NBVOpen: l.open, NBVClose: l.close, Months: l.n }; }));
+    db.insert('DepRuns', { RunID: id, Month: oQCell_(month), Total: c.tot, Assets: c.lines.length, Status: 'Posted', MadeBy: oCell_(String(L.name || L.email)), MadeAt: new Date(env.now()), UndoneBy: '', UndoReason: '' }); // the run row last: its lines count from here
     var w = oCtLog_(db, 'Depreciation run', id, oB17MonName_(month) + ' · ' + c.lines.length + ' assets · Tk ' + c.tot), o = { id: id, mon: month, lines: c.lines, tot: c.tot, missing: [] }; if (w) o.warn = w; return o;
   });
 }
@@ -6517,7 +6521,7 @@ function officeFaUndo(token, runId, why) {
   return oB19W_(token, oB19Head_, function (env, db, L) {
     var r = typeof runId === 'string' && OB19_RID_.test(runId) ? find(oB19Rows_(db, 'DepRuns'), 'RunID', runId) : null; if (!r) oFail_('NOTFOUND');
     if (String(r.Status) !== 'Posted') oFail_('FASTATE|' + String(r.Status || 'Undone'));
-    if (oUncell_(r.Month) !== oB19Runs_(db).last) oFail_('DEPLAST');
+    if (oB19MV_(r.Month) !== oB19Runs_(db).last) oFail_('DEPLAST');
     var y = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
     db.update('DepRuns', r, { Status: 'Undone', UndoneBy: oCell_(String(L.name || L.email)), UndoReason: oCell_(y) });
     var w = oCtLog_(db, 'Depreciation run undone', runId, y); return w ? { id: runId, warn: w } : { id: runId };
@@ -6564,7 +6568,7 @@ function oB19Pl_(db, to) { // 12 months ending `to` -> {rows, jobs (month `to`),
     if (CB[id]) { ad(oB19Mon_(d), 'cap', a); if (oB19Mon_(d) === to) cap.push({ id: id, d: d, sup: oUncell_((P.X.sups[String(b.SupID)] || {}).Name || b.SupID), ex: a }); return; }
     if (seen[id] || !blank(b.JobNo) && P.X.jobs[oUncell_(b.JobNo)]) return; var x20 = P.BX[id]; if (x20) { ad(oB19Mon_(d), 'stk', x20.amt); a = r2(a - x20.amt); } ad(oB19Mon_(d), 'off', a); }); // B20: the stock part is not a cost
   if (db.hasTab('Expenses')) db.rows('Expenses').forEach(function (e) { if (blank(e.ExpID) || oB17St_(e) !== 'Confirmed' || !blank(e.JobNo) && P.X.jobs[oUncell_(e.JobNo)] || !blank(e.ProdID) && P.P20[String(e.ProdID)]) return; ad(oB19Mon_(oDay_(e.ExpDate)), 'off', r2(num(e.Amount))); });
-  var R = oB19Runs_(db); Object.keys(R.P).forEach(function (k) { ad(oUncell_(R.P[k].Month), 'dep', r2(num(R.P[k].Total))); });
+  var R = oB19Runs_(db); Object.keys(R.P).forEach(function (k) { ad(oB19MV_(R.P[k].Month), 'dep', r2(num(R.P[k].Total))); });
   oB19Rows_(db, 'Assets').forEach(function (a) { if (oB19St_(a) === 'Disposed') ad(oB19Mon_(oDay_(a.DispDate)), 'gain', r2(num(a.DispGain))); });
   var rows = mons.map(function (m) { var o = M[m]; o.gross = r2(o.inc - o.jobc - o.cogs); o.net = r2(o.gross - o.off - o.dep + o.gain); return o; });
   var jobs = Object.keys(J).map(function (k) { var j = J[k]; j.pl = r2(j.inc - j.cost); return j; }).filter(function (j) { return Math.abs(j.inc) > 0.004 || Math.abs(j.cost) > 0.004; }).sort(function (x, y) { return x.no < y.no ? -1 : 1; });
