@@ -357,13 +357,16 @@ function specNote(db, noteNo) {
   var dm = cn ? [] : db.rows('Damage').filter(function (d) { return d.DNNo === noteNo; }), items = db.rows('Items'), cols, rows, sub;
   if (dm.length) {
     cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 160 }, { h: 'Return challan', w: 90 }, { h: 'Damaged / lost', w: 70, al: 'R' }, { h: 'Rate (BDT)', w: 49, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
-    rows = []; dm.forEach(function (d) {
-      var it = find(items, 'ItemCode', d.ItemCode) || {};
-      if (num(d.QtyDamaged)) rows.push(['', dash(it.Name) + ' — repair', dash(d.ChallanNo), qtyTxt(d.QtyDamaged) + ' damaged', tk(it.RepairRate), tk(num(d.QtyDamaged) * num(it.RepairRate))]);
-      if (num(d.QtyLost)) rows.push(['', dash(it.Name) + ' — replacement', dash(d.ChallanNo), qtyTxt(d.QtyLost) + ' lost', tk(it.ReplacementCost), tk(num(d.QtyLost) * num(it.ReplacementCost))]);
+    rows = []; var tot = 0, rate = function (d, k, live) { return blank(d[k]) ? num(live) : num(d[k]); }; // B29: the rate stored on the damage row when the note was made (older notes: Items)
+    dm.forEach(function (d) {
+      var it = find(items, 'ItemCode', d.ItemCode) || {}, rr = rate(d, 'DNRepairRate', it.RepairRate), lr = rate(d, 'DNLossRate', it.ReplacementCost);
+      if (num(d.QtyDamaged)) { tot += num(d.QtyDamaged) * rr; rows.push(['', dash(it.Name) + ' — repair', dash(d.ChallanNo), qtyTxt(d.QtyDamaged) + ' damaged', tk(rr), tk(num(d.QtyDamaged) * rr)]); }
+      if (num(d.QtyLost)) { tot += num(d.QtyLost) * lr; rows.push(['', dash(it.Name) + ' — replacement', dash(d.ChallanNo), qtyTxt(d.QtyLost) + ' lost', tk(lr), tk(num(d.QtyLost) * lr)]); }
     });
     rows.forEach(function (r, i) { r[0] = String(i + 1); });
-  } else {
+  }
+  if (dm.length && Math.abs(r2(tot) - r2(num(n.Amount))) > 0.015) dm = []; // lines that don't add up to the stored amount (an older note whose item rates changed since): one line, the stored amount
+  if (!dm.length) {
     cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Description', w: 369 }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
     rows = [['1', dash(n.Reason), tk(n.Amount)]];
   }

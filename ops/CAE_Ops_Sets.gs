@@ -493,6 +493,7 @@ function hireUnits(db, job, q, start, end) {
   return units;
 }
 // Debit notes only from Damage rows with Chargeable = Yes; rows marked No become Waived (written off).
+var DN_RATE_COLS_ = ['DNRepairRate', 'DNLossRate']; // B29
 function damageToDebitNote(db, jobNo, o) {
   o = o || {};
   var job = must(db, 'Jobs', 'JobNo', jobNo), ch = db.headers('Damage').indexOf('Chargeable') >= 0;
@@ -509,7 +510,8 @@ function damageToDebitNote(db, jobNo, o) {
     var it = find(items, 'ItemCode', d.ItemCode); return (num(d.QtyDamaged) ? num(d.QtyDamaged) + ' damaged' : '') + (num(d.QtyDamaged) && num(d.QtyLost) ? ', ' : '') + (num(d.QtyLost) ? num(d.QtyLost) + ' lost' : '') + ' ' + it.Name + ' (' + d.ChallanNo + ')';
   }).join('; ');
   db.insert('Notes', { NoteNo: no, Kind: 'DN', NoteDate: date, InvNo: o.invNo || '', JobNo: jobNo, CustID: job.CustID, Reason: reason, Amount: amt, VATPct: jobVAT_(db, job), Status: 'Draft' });
-  dm.forEach(function (d) { db.update('Damage', d, { DNNo: no, Status: 'Charged' }); });
+  var rc = DN_RATE_COLS_.filter(function (c) { if (typeof db.ensureColumn === 'function') db.ensureColumn('Damage', c); return db.headers('Damage').indexOf(c) >= 0; }).length === 2; // B29: the rates this note charged, kept on its damage rows (the PDF prints these, never Items live)
+  dm.forEach(function (d) { var it = find(items, 'ItemCode', d.ItemCode) || {}, p = { DNNo: no, Status: 'Charged' }; if (rc) { p.DNRepairRate = num(d.QtyDamaged) ? num(it.RepairRate) : ''; p.DNLossRate = num(d.QtyLost) ? num(it.ReplacementCost) : ''; } db.update('Damage', d, p); });
   log_(db, 'Debit note', no, jobNo + ' · Tk ' + amt + (wait ? ' · ' + wait + ' row(s) not decided' : ''));
   return no;
 }

@@ -77,7 +77,7 @@
           var g = sp.blocks.filter(function (x) { return x.t === 'grid'; }), cg = g[0].rows, tot = cg[cg.length - 1], mine = db.rows('Expenses').filter(function (e) { return oB17St_(e) === 'Confirmed' && oDay_(e.ExpDate).slice(0, 7) === mon; });
           var want = RND(mine.reduce(function (s, e) { return s + num(e.Amount) + num(e.VAT); }, 0));
           EQ('B17-7 monthly PDF: title, by-category grid (total row = confirmed this month), by-day grid with day totals, record no. EXP-<month>, no sign block; officeExpPdf makes it, bad month refused',
-            [/^EXPENSES — /.test(sp.blocks[0].text), tot[1], Number(String(tot[5]).replace(/,/g, '')) === want, g[1].rows.some(function (r) { return /^Day total/.test(r[4]); }), sp.docNo === 'EXP-' + mon, sp.folder, sp.blocks[sp.blocks.length - 1].text,
+            [/^EXPENSES — /.test(sp.blocks[0].text), tot[1], Number(String(tot[5]).replace(/,/g, '')) === want, g[1].rows.some(function (r) { return /^Day total/.test(r[3]); }), sp.docNo === 'EXP-' + mon, sp.folder, sp.blocks[sp.blocks.length - 1].text,
               !!(rc(), officeExpPdf(tV, mon)).url, E(function () { rc(); officeExpPdf(tV, '2026-1'); })].join('|'),
             'true|Total|true|true|true|Expenses|Computer-generated document — no signature required.|true|BADINPUT|month');
         } catch (e) { eq('B17 block threw after ' + LAST, String(e && e.stack || e).slice(0, 400), ''); } finally { OSG_DRV_ = kd; OEXPIC_ADD_ = ka; } })();
