@@ -6,12 +6,13 @@
 
 ## LOCKED (short — details in the archive)
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
-- Live: main deployment `AKfycbzuf7yk…` = **V142** (B27, code `ec291d8`; rollback V138). Repo main = B27 PR merge.
+- Live: main deployment `AKfycbzuf7yk…` = **V144** (B29, code `17270c5`; rollback V142). Repo main = B29 PR merge.
 - B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
 - B25 searchable dropdowns LIVE 2 Dec 2026 (V134, `51f0de5`; no server change). pg_b25 17.
 - B26a tables (Sales / Projects / Yard / Workshop + paging, server search, list PDF / export) LIVE 3 Dec 2026 (V136, `3c4223c`). Server 1773 / 0, pg_b26a 19.
 - B26b tables (Accounts / Procurement / HR) LIVE 3 Dec 2026 (V138, `31c3edd`). Server 1773 / 0, pg_b26b 24.
 - B27 guidance in the app (scaffold type only in the quote, greyed buttons with why, step strips, after-save next step, empty-list how-to, hints off per login) LIVE 3 Dec 2026 (V142, `ec291d8`). Server 1777 / 0, pg_b27 19.
+- B29 bug fixes (debit-note PDF prints stored rates, depreciation month as text, expenses PDF fits A4) LIVE 4 Dec 2026 (V144, `17270c5`). Server 1780 / 0 (b29_block).
 - Tests at lock: server **1737 / 0**; page tests and counts in METHOD.md.
 - Standing rules (user): every PDF saved to Drive, opened from Drive, never downloaded; print pure black; every cancel / undo / write-off asked twice; PDFs in PDF › <type> › <year>, challans in the job's Challans folder; Docs API is off (Google-managed Cloud project) — don't plan on it; CAE/PO/2026/001 Robi — don't touch; change only what the batch names.
 
@@ -24,6 +25,6 @@
 | B26b tables: Accounts / Procurement / HR | B26.md | **LIVE** V138 (`31c3edd`) |
 | B27 guidance in the app (+ scaffold type out of lists) | B27.md | **LIVE** V142 (`ec291d8`) |
 | B28 manual retake + screenshots to come + CodeRabbit | B28.md | in progress — retake M0–M19 done; TEST chain shot + cleaned (chat 5, 43 shots in ops/plan/b28_shots); **paused** — user: no more screenshots for now; next instruction after B29 |
-| B29 bug fixes (debit-note PDF rate, depreciation month, expenses PDF width) | B29.md | built + TEST V143 (`17270c5`, server 1780 / 0); go-live next chat on the user's order |
+| B29 bug fixes (debit-note PDF rate, depreciation month, expenses PDF width) | B29.md | **LIVE** V144 (`17270c5`) |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
