@@ -1,0 +1,31 @@
+CUST-0010 TEST Customer Ltd; SITE-0013 TEST Project; LOC-S0014 (job site loc)
+Q/016 (+Rev1, terms rows, emailed test@example.com, Sent mail copy); quote PDF in Drive
+J/005 (contract, WO TEST-WO-1)
+DC/004 delivery posted (from outside, no stock moves?) PDF drive 1pPPFn0b18_CgWFqX1lKeE9uIN7EulY3_
+DC/005 return (2 damaged)
+DC/005 PDF 1qXsgresmgeemRfrfCXACBI8jxLKrFDpj
+INV/001 hire invoice
+INV/001 PDF 1oDgW0s3jUwRDdfAIQPRsaUAFDRP9coqg
+CN/001 credit note 115; PDF 1FKQeyx9P_JFs_t_DO1ov8N9bF5l3Kqf9
+SUP new TEST Supplier Ltd; PO/002 TEST 20 x RL-STD-20 @100
+GRN (receive 20 into LOC-YARD, StockMoves/StockIns); BILL-00001 TEST-VI-1 2300
+RFQ/001 TEST (ledger x50, price 120)
+SUP-0004
+PV/001 payment cheque TEST-CHQ-1
+DC/006 delivery own stock 2 (StockMoves) PDF 1Z3B0SMcwtcto09uzhmzt-1DMP9qNhxfD
+DC/007 return own 2 damaged (StockMoves to repair, Damage rows) PDF 1p5TSigh6ImKJuAzKKCT4K8rl7fJlmKmO
+Items row5 RL-STD-20: RepairRate N5 set 50 (restore blank); AvgCost O5 now 100.00 from PO receive (was likely blank -> check)
+DN/001 debit note 115 PDF 1kAtkl6bQaccKroOe9r3ckrergW4IqFbB; RepairRate restored blank
+FINDING: DN PDF line rate/amount read live Items RepairRate (0.00 after restore) while subtotal stored 100 -> PDF lines inconsistent. N5 restored blank again.
+J/005 closed + settled (write-off: maybe CN/002, DN cancelled)
+REX-001 recurring TEST Landlord; EXP-00002 draft
+ExpenseClaims row2 TEST-CL-1 (sheet edit)
+Expenses month PDF 151FbLAPjTVVJ-awQMiNH6kLz32bw4S3M (trash). FINDING: month PDF 'By day' table wider than page (date + EXP no. wrap)
+CV/001 repair (DMG-00001 -> 1 RL-STD-15 + 6kg scrap)
+PRD/001 production rental fleet (4 STD-20 -> 8 STD-10, 2kg)
+SS/001 scrap sale 5kg Tk300
+EXP-00002 linked to PRD/001
+FA-SCF-0001 asset from PRD/001 (Assets sheet, maybe new tab)
+Depreciation run Dec 2026 (DepRuns/DepLines)
+FINDING: Depreciation runs list Month column shows '—' for DEP-2026-12-1
+BUG: asset view 'Depreciation by month' shows raw Date 'Tue Dec 01 2026 00:00:00 GMT+0600...' — DepRuns/DepLines Month '2026-12' stored as a Date by Sheets; same cause as runs list Month '—'; register header still says 'no depreciation run yet'
