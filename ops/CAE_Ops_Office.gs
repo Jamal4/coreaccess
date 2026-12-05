@@ -2214,7 +2214,7 @@ function officeStockList(token) {
   var locs = oStLocs_(db), Q = oStQty_(db), kit = oStKit_(db);
   var seen = oStMap_(), rows = db.rows('Items').filter(function (it) { var c = String(it.ItemCode == null ? '' : it.ItemCode); if (!oStCode_(c) || seen[c]) return false; seen[c] = 1; return true; }) // a repeated code: listed once, the first row (as find())
     .map(function (it) { var o = oStCard_(it, oStGroups_(Q[String(it.ItemCode)], locs), kit, Q, locs, M); if (!(oStYes_(it.StockTracked) || oStYes_(it.IsSet) || oStHas_(Q[String(it.ItemCode)], locs))) o.cata = true; return o; }); // cata: catalogue only (untracked, no stock; CR run 13: a balance, not move history): listed under "All items", not counted
-  var out = { can: oStCan_(a), head: H, money: M, price: oIsDir_(a), rows: rows, cats: oStLs_(db, 'ItemCategory'), units: oStLs_(db, 'Unit'), defs: oStDefs_(db), classes: OIC_CLS_.map(function (c) { return [c[0], c[1], oIcNext_(db, c[0])]; }), today: oDayOf_(env.now()) };
+  var out = { can: oStCan_(a), head: H, money: M, price: oIsDir_(a), rows: rows, cats: oStLs_(db, 'ItemCategory'), units: oStLs_(db, 'Unit'), sizes: oB30Ls_(db), defs: oStDefs_(db), classes: OIC_CLS_.map(function (c) { return [c[0], c[1], oIcNext_(db, c[0])]; }), today: oDayOf_(env.now()) };
   if (H) { var op = oStMap_(); db.rows('StockMoves').forEach(function (v) { if (String(v.RefType) !== 'Opening' || blank(v.ToLoc)) return; var c = String(v.ItemCode), a = op[c] = op[c] || []; if (a.indexOf(String(v.ToLoc)) < 0) a.push(String(v.ToLoc)); });
     rows.forEach(function (o) { if (op[o.code]) o.op = op[o.code]; }); } // CR run 15: item + location already opened (the post refuses them: EXISTS)
   if (H) out.locs = Object.keys(locs).filter(function (k) { var t = String(locs[k].Type); return (t === 'Yard' || t === 'Repair') && String(locs[k].Status || 'Active') === 'Active'; }).map(function (k) { return { code: k, name: oUncell_(locs[k].Name), type: String(locs[k].Type) }; });
@@ -2234,7 +2234,7 @@ function officeStockItem(token, code) {
   var o = oStCard_(it, g, kit, Q, locs, M), ord = { Yard: 0, Site: 1, Repair: 2, Lost: 3, Scrap: 4 };
   o.kg = oStN_(it.WeightKg); o.forHire = oStYes_(it.ForHire); o.forSale = oStYes_(it.ForSale); o.ev = oStEv_(it, M); o.can = oStCan_(a); o.head = oStHead_(a); o.money = M; o.price = oIsDir_(a);
   o.picOk = oIPicOk_(db); var pv = oIPicView_(db, it); if (pv) o.pic = pv; /* F3 */
-  o.lists = { cats: oStLs_(db, 'ItemCategory'), units: oStLs_(db, 'Unit') }; o.ulk = o.can && oStUnitUsed_(db, c); // ulk: the unit can't change (CR run 4); only for a login that edits items (no extra reads for viewers)
+  o.lists = { cats: oStLs_(db, 'ItemCategory'), units: oStLs_(db, 'Unit'), sizes: oB30Ls_(db) }; o.ulk = o.can && oStUnitUsed_(db, c); // ulk: the unit can't change (CR run 4); only for a login that edits items (no extra reads for viewers)
   if (M) { o.hire = oStN_(it.HireRateMonth); o.sale = oStN_(it.SalePrice); o.repl = oStN_(it.ReplacementCost); o.repair = oStN_(it.RepairRate); o.avg = oStN_(it.AvgCost); }
   o.where = Object.keys(Q[c] || {}).filter(function (l) { return Q[c][l] && locs[l] && OST_GRP_[String(locs[l].Type)]; })
     .map(function (l) { var x = oStLocOut_(locs[l], sites); x.qty = r2(Q[c][l]); return x; })
@@ -2260,6 +2260,43 @@ function oStList_(db, k, v, cur, what) { // a value from Lists (or the item's ow
   if (!Ls.length) return oQeTxt_(v, 40, what, true);
   if (typeof v !== 'string' || Ls.indexOf(v) < 0) oFail_('BADINPUT|' + what);
   return v;
+}
+// ---- B30: one shared size list (Lists.SizeMM, text "<n> mm") for Items.Size + generic names for the length items (one Items row per size, codes unchanged)
+var OB30_K_ = 'SizeMM', OB30_RE_ = /^([1-9]\d{0,4}) mm$/;
+var OB30_SIZES_ = [500, 600, 900, 1000, 1200, 1500, 1570, 1800, 2000, 2070, 2100, 2400, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000];
+var OB30_REN_ = [ // [code, generic name, size in mm]
+  ['RL-STD-05', 'Ringlock standard', 500], ['RL-STD-10', 'Ringlock standard', 1000], ['RL-STD-15', 'Ringlock standard', 1500], ['RL-STD-20', 'Ringlock standard', 2000], ['RL-STD-25', 'Ringlock standard', 2500], ['RL-STD-30', 'Ringlock standard', 3000],
+  ['RL-LED-600', 'Ringlock ledger', 600], ['RL-LED-900', 'Ringlock ledger', 900], ['RL-LED-1200', 'Ringlock ledger', 1200], ['RL-LED-1500', 'Ringlock ledger', 1500], ['RL-LED-1800', 'Ringlock ledger', 1800], ['RL-LED-2100', 'Ringlock ledger', 2100], ['RL-LED-2400', 'Ringlock ledger', 2400],
+  ['RL-BJ-060', 'Adjustable base jack', 600], ['RL-UH-060', 'Adjustable U-head jack', 600], ['FT-JB-060', 'Adjustable jack base, dia. 34 mm', 600],
+  ['BD-ST-157', 'Steel board', 1570], ['BD-ST-207', 'Steel board', 2070],
+  ['BD-MD-100', 'Metal deck 240 × 1.2 mm', 1000], ['BD-MD-150', 'Metal deck 240 × 1.2 mm', 1500], ['BD-MD-200', 'Metal deck 240 × 1.2 mm', 2000], ['BD-MD-250', 'Metal deck 240 × 1.2 mm', 2500], ['BD-MD-300', 'Metal deck 240 × 1.2 mm', 3000], ['BD-MD-350', 'Metal deck 240 × 1.2 mm', 3500], ['BD-MD-400', 'Metal deck 240 × 1.2 mm', 4000],
+  ['TC-TUBE-0.5', 'MS tube OD 48.3 × 2.65 mm', 500], ['TC-TUBE-1', 'MS tube OD 48.3 × 2.65 mm', 1000], ['TC-TUBE-1.5', 'MS tube OD 48.3 × 2.65 mm', 1500], ['TC-TUBE-2', 'MS tube OD 48.3 × 2.65 mm', 2000], ['TC-TUBE-2.5', 'MS tube OD 48.3 × 2.65 mm', 2500], ['TC-TUBE-3', 'MS tube OD 48.3 × 2.65 mm', 3000],
+  ['TC-TUBE-3.5', 'MS tube OD 48.3 × 2.65 mm', 3500], ['TC-TUBE-4', 'MS tube OD 48.3 × 2.65 mm', 4000], ['TC-TUBE-4.5', 'MS tube OD 48.3 × 2.65 mm', 4500], ['TC-TUBE-5', 'MS tube OD 48.3 × 2.65 mm', 5000], ['TC-TUBE-5.5', 'MS tube OD 48.3 × 2.65 mm', 5500],
+  ['TC-TUBE-6', 'Scaffold tube OD 48.3 mm', 6000], ['FT-LAD-30', 'Vertical ladder 300 mm wide', 3000]];
+var OB30_REF_ = { QuoteLines: ['ItemCode'], ChallanLines: ['ItemCode'], StockMoves: ['ItemCode'], Damage: ['ItemCode'], InvoiceLines: ['ItemCode'], POLines: ['ItemCode'], KitParts: ['SetCode', 'ItemCode'],
+  Conversions: ['FromItem'], ConvLines: ['ToItem'], StockIns: ['ItemCode'], ProdLines: ['ItemCode'], ScrapSales: ['ItemCode'], RFQLines: ['ItemCode'] };
+var OB30_COLS_ = /^(ItemCode|FromItem|ToItem|SetCode)$/;
+function oB30Mm_(v) { var m = OB30_RE_.exec(String(v == null ? '' : v)), n = m ? +m[1] : 0; return n >= 1 && n <= 20000 ? n : 0; }
+function oB30Ls_(db) { // the size list, in number order (an entry not in "<n> mm" form: kept, at the end)
+  return oStLs_(db, OB30_K_).map(function (v, i) { return [oB30Mm_(v) || 1e9, i, v]; }).sort(function (a, b) { return a[0] - b[0] || a[1] - b[1]; }).map(function (x) { return x[2]; });
+}
+function oB30Size_(db, x, cur) { // item save: blank, a listed size, the item's own unchanged value, or (sizeNew) a new whole-mm size; no list yet -> free text as before
+  var Ls = oB30Ls_(db), v = x.size;
+  if (!Ls.length) return oQeTxt_(v, 40, 'size');
+  if (v == null || v === '') return '';
+  if (typeof v !== 'string') oFail_('BADINPUT|size');
+  if ((cur != null && v === String(cur)) || Ls.indexOf(v) >= 0) return v;
+  if (x.sizeNew === true && oB30Mm_(v) && v === oB30Mm_(v) + ' mm') return v;
+  return oFail_('BADINPUT|size');
+}
+function oB30Col_(db) { if (!db.hasTab('Lists')) { db.ensureTab('Lists', [OB30_K_]); return true; } return !!db.ensureColumn('Lists', OB30_K_); }
+function oB30Add_(db, v) { // a size into Lists.SizeMM: the first free cell below the list (the other lists' rows kept)
+  oB30Col_(db);
+  var R = db.rows('Lists'), last = -1, o = {}; o[OB30_K_] = v;
+  if (R.some(function (r) { return String(r[OB30_K_] == null ? '' : r[OB30_K_]) === v; })) return false;
+  R.forEach(function (r, i) { if (!blank(r[OB30_K_])) last = i; });
+  if (last + 1 < R.length) db.update('Lists', R[last + 1], o); else db.insert('Lists', o);
+  return true;
 }
 var OST_PRINT_ = { Quotes: ['Size', 'PicID'], Challans: ['Name', 'Size', 'Unit', 'WeightKg'], POs: ['Name', 'Unit'], Notes: ['Name'] }; // item fields each document prints (PDF.gs specs + the W4 quote grid)
 function oStOpen_(r) { return blank(r.Status) || String(r.Status) === 'Draft'; }
@@ -2374,7 +2411,7 @@ function officeItemSave(token, x) {
       if (typeof x.ev !== 'number' || x.ev !== oStEv_(row, oCanSeeMoney_(oAcc_(L)))) oFail_('STALE');
     }
     var cur = function (k) { return row ? row[k] : null; };
-    var t = { Name: oQeTxt_(x.name, 80, 'name', true), Category: oStList_(db, 'ItemCategory', x.cat, cur('Category'), 'category'), Size: oQeTxt_(x.size, 40, 'size'), Unit: row && x.unit === '' && blank(row.Unit) ? '' : oStList_(db, 'Unit', x.unit, cur('Unit'), 'unit') }; // CR run 13: an unchanged blank unit (legacy item) passes on edit
+    var t = { Name: oQeTxt_(x.name, 80, 'name', true), Category: oStList_(db, 'ItemCategory', x.cat, cur('Category'), 'category'), Size: oB30Size_(db, x, cur('Size')), Unit: row && x.unit === '' && blank(row.Unit) ? '' : oStList_(db, 'Unit', x.unit, cur('Unit'), 'unit') }; // CR run 13: an unchanged blank unit (legacy item) passes on edit
     var n = { WeightKg: oStNum_(x.kg, 0, 10000, 3, 'weight'), ReorderLevel: oStNum_(x.reorder, 0, 1e6, 0, 'reorder level') };
     if (x.status !== 'Active' && x.status !== 'Inactive') oFail_('BADINPUT|status');
     var tr = oStYN_(x.tracked, 'stock tracked'), st = oStYN_(x.isSet, 'set'), fh = oStYN_(x.forHire, 'for hire'), fs = oStYN_(x.forSale, 'for sale'); // for hire / sale: the quote form offers the item on Rental / Sale quotes
@@ -2407,6 +2444,7 @@ function officeItemSave(token, x) {
     var w, old = 0;
     if (!row) { var r = { ItemCode: code }; Object.keys(p).forEach(function (k) { r[k] = p[k]; }); db.insert('Items', r); w = oCtLog_(db, 'Item added', code, t.Name); }
     else { var patch = {}; ch.forEach(function (k) { patch[k] = p[k]; }); var prev = {}; ch.forEach(function (k) { prev[k] = row[k]; }); var po = oStPdfOld_(env, db, code, ch); old = po.n; try { uiPutRow_(db, 'Items', row, patch); } catch (e) { oStPdfBack_(env, db, po, code, prev); throw e; } w = oCtLog_(db, 'Item updated', code, ch.join(', ')); }
+    if (x.sizeNew === true && oB30Mm_(t.Size) && oB30Ls_(db).length) oB30Add_(db, t.Size); // B30: a new size joins the shared list (after the item is written)
     if (nk) env.cput(nk, { code: code }, 21600);
     var o = { code: code }; if (row) o.old = old; if (w) o.warn = w;
     return o;
@@ -8293,6 +8331,62 @@ function officeGdSet(token, on) {
   return { hints: on };
 }
 OFFICE_WEB_API_.push('officeGdSet');
+
+// ---- B30 data change (run from the editor, script lock): upgradeB30Live = list + dropdown + generic names (safe to repeat);
+// upgradeB30UnusedLive = read-only list of the table's unused rows (kept as B30_DEL); upgradeB30DeleteLive = deletes those still unused.
+// Sent / locked documents and their PDFs are not touched; open drafts get the CR7 rule (oStPdfOld_) like an item edit in the app.
+function oB30Up_(env, db) {
+  var out = { col: false, sizes: 0, dd: false, renamed: [], old: 0 };
+  out.col = oB30Col_(db);
+  OB30_SIZES_.forEach(function (n) { if (oB30Add_(db, n + ' mm')) out.sizes++; });
+  if (db.ss && typeof SpreadsheetApp !== 'undefined') { // the Items Size column: dropdown on the list (a value off the list = warning, so other sizes stay)
+    var is = db.sheet('Items'), c = db.headers('Items').indexOf('Size') + 1, ls = db.sheet('Lists'), j = db.headers('Lists').indexOf(OB30_K_) + 1;
+    if (c > 0 && j > 0) { is.getRange(2, c, Math.max(is.getMaxRows() - 1, 1), 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(ls.getRange(2, j, Math.max(ls.getMaxRows() - 1, 1), 1), true).setAllowInvalid(true).build()); out.dd = true; }
+  }
+  OB30_REN_.forEach(function (e) {
+    var row = find(db.rows('Items'), 'ItemCode', e[0]); if (!row || OB30_RE_.test(String(row.Size == null ? '' : row.Size))) return; // gone, or done before (a later hand edit is kept)
+    var nw = { Name: e[1], Size: e[2] + ' mm' }, ch = Object.keys(nw).filter(function (k) { return String(row[k] == null ? '' : row[k]) !== nw[k]; }); if (!ch.length) return;
+    var prev = {}, patch = {}; ch.forEach(function (k) { prev[k] = row[k]; patch[k] = nw[k]; });
+    var po = oStPdfOld_(env, db, e[0], ch); out.old += po.n;
+    try { uiPutRow_(db, 'Items', row, patch); } catch (x) { oStPdfBack_(env, db, po, e[0], prev); throw x; }
+    log_(db, 'Upgrade B30', e[0], String(prev.Name == null ? row.Name : prev.Name) + ' / ' + String(prev.Size == null ? '' : prev.Size) + ' -> ' + nw.Name + ' / ' + nw.Size);
+    out.renamed.push(e[0]);
+  });
+  log_(db, 'Upgrade B30', '', 'Lists.SizeMM ' + (out.col ? 'made' : 'kept') + ', +' + out.sizes + ' sizes, dropdown ' + out.dd + ', ' + out.renamed.length + ' renamed, ' + out.old + ' open PDFs marked old');
+  return out;
+}
+function oB30Used_(db) { // every item code some record refers to (the known item columns + any other tab with one of those column names)
+  var used = oStMap_(), T = Object.keys(OB30_REF_);
+  if (db.ss && typeof db.ss.getSheets === 'function') db.ss.getSheets().forEach(function (s) { var n = s.getName(); if (T.indexOf(n) < 0) T.push(n); });
+  T.forEach(function (t) {
+    if (t === 'Items' || t === 'Log' || !db.hasTab(t)) return;
+    var ks = db.headers(t).filter(function (k) { return OB30_COLS_.test(k); }); if (!ks.length) return;
+    db.rows(t).forEach(function (r) { ks.forEach(function (k) { if (!blank(r[k])) used[String(r[k]).trim()] = 1; }); });
+  });
+  return used;
+}
+function oB30Unused_(db) { var u = oB30Used_(db); return OB30_REN_.map(function (e) { return e[0]; }).filter(function (c) { return !u[c] && !!find(db.rows('Items'), 'ItemCode', c); }); }
+function oB30Delete_(db, codes) { // only codes of the table, still unused now; each row logged in full (undo = put it back)
+  var ok = oB30Unused_(db), rows = [];
+  (Array.isArray(codes) ? codes : []).forEach(function (c) { var r = ok.indexOf(String(c)) >= 0 ? find(db.rows('Items'), 'ItemCode', c) : null; if (r && rows.indexOf(r) < 0) rows.push(r); });
+  rows.forEach(function (r) { var o = {}; db.headers('Items').forEach(function (k) { if (!blank(r[k])) o[k] = r[k]; }); log_(db, 'Upgrade B30 delete', String(r.ItemCode), JSON.stringify(o)); });
+  uiDelRows_(db, 'Items', rows);
+  return rows.map(function (r) { return String(r.ItemCode); });
+}
+function upgradeB30Live() {
+  var env = oEnv_(), o = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oB30Up_(env, db); });
+  SpreadsheetApp.flush(); Logger.log('B30: ' + JSON.stringify(o));
+}
+function upgradeB30UnusedLive() {
+  var db = new SheetDb(), u = oB30Unused_(db);
+  PropertiesService.getScriptProperties().setProperty('B30_DEL', JSON.stringify(u));
+  Logger.log('B30 unused (' + u.length + '): ' + u.map(function (c) { var r = find(db.rows('Items'), 'ItemCode', c); return c + ' = ' + r.Name + ' / ' + r.Size; }).join('; '));
+}
+function upgradeB30DeleteLive() {
+  var P = PropertiesService.getScriptProperties(), L = JSON.parse(P.getProperty('B30_DEL') || '[]'), env = oEnv_();
+  var d = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oB30Delete_(db, L); });
+  P.deleteProperty('B30_DEL'); SpreadsheetApp.flush(); Logger.log('B30 deleted (' + d.length + '): ' + d.join(', '));
+}
 
 // LAST statement of the LAST file: guard every public function of the project (see header).
 oGuardAll_(OFFICE_G_);
