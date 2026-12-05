@@ -39,4 +39,9 @@
           var gr = sp.blocks.filter(function (x) { return x.t === 'grid'; })[0], ci = gr.cols.map(function (x) { return x.h; }).indexOf('Sector'), inPdf = gr.rows.some(function (r) { return r[ci] === 'Petrochemical'; });
           EQ('D10-3 contract view shows the quote sector; track record own row = the quote sector (auto), typed override wins, blank = auto again; quote without one = default Construction (contract: blank); PDF Sector column carries it',
             [G.sector, a.sector, a.auto.sector, !!o1.id, b.sector, c.sector, d.sector, d.auto.sector, Gd.sector, ci >= 0, inPdf].join('|'), 'Petrochemical|Petrochemical|Petrochemical|true|Power|Petrochemical|Construction|Construction||true|true');
+          // D10b (CR fix 3): the sheet gets a text-marked sector ("1/2", "3-4" stay text, not dates); the cached row keeps the plain value; unchanged = no write; cleared = blank cell
+          var w3 = [], r3 = { QuoteNo: 'Q-D10B', Sector: 'Construction', _r: 2 }, f3 = Object.create(SheetDb.prototype);
+          f3.sheet = function () { return { getRange: function () { return { setValue: function (x) { w3.push(x); } }; } }; }; f3.headers = function () { return ['QuoteNo', 'Sector']; }; f3.rows = function () { return [r3]; };
+          var p1 = oD10Put_(f3, 'Q-D10B', '1/2'), c1 = r3.Sector, p2 = oD10Put_(f3, 'Q-D10B', '1/2'), p3 = oD10Put_(f3, 'Q-D10B', '3-4'), p4 = oD10Put_(f3, 'Q-D10B', '');
+          EQ('D10b-1 sector write: sheet value text-marked, cache plain, unchanged = no write, cleared = blank', [p1, c1, p2, p3, p4, r3.Sector, w3.join(',')].join('|'), "true|1/2|false|true|true||'1/2,'3-4,");
         } catch (e) { eq('D10 block crashed after ' + LAST, String(e && e.stack || e), ''); } })();

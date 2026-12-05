@@ -1849,7 +1849,7 @@ function oD10Arg_(db, d, q) { // typed sector -> the list's spelling; '' = clear
 function oD10Put_(db, qn, v) { // the quote's sector -> true when written
   var q = find(db.rows('Quotes'), 'QuoteNo', qn); if (v == null || !q || v === oD10Sec_(q)) return false;
   if (db.headers('Quotes').indexOf('Sector') < 0) { oB4Col_(db, 'Quotes', 'Sector'); q = must(db, 'Quotes', 'QuoteNo', qn); }
-  db.update('Quotes', q, { Sector: v }); return true;
+  db.update('Quotes', q, { Sector: v ? "'" + v : v }); q.Sector = v; return true; // D10b (CR): text mark for the sheet only ("1/2", "3-4" would turn into dates); the cached row keeps the plain value
 }
 function oB9Blob_(id) { var k = String(id).slice(3), b = OB9_IMG_[k]; return b ? Utilities.newBlob(Utilities.base64Decode(b), 'image/jpeg', k + '.jpg') : null; } // 'b9:<type>' -> picture for a PDF cell
 function oB4VatLock_(db, q, jn, p) { // a VAT change once an advance PI / an invoice is made would put the documents out of step
