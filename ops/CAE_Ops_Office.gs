@@ -8343,8 +8343,9 @@ function oB30Up_(env, db) {
     var is = db.sheet('Items'), c = db.headers('Items').indexOf('Size') + 1, ls = db.sheet('Lists'), j = db.headers('Lists').indexOf(OB30_K_) + 1;
     if (c > 0 && j > 0) { is.getRange(2, c, Math.max(is.getMaxRows() - 1, 1), 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInRange(ls.getRange(2, j, Math.max(ls.getMaxRows() - 1, 1), 1), true).setAllowInvalid(true).build()); out.dd = true; }
   }
+  var did = oStMap_(); db.rows('Log').forEach(function (l) { if (String(l.Action) === 'Upgrade B30' && !blank(l.Ref)) did[String(l.Ref)] = 1; });
   OB30_REN_.forEach(function (e) {
-    var row = find(db.rows('Items'), 'ItemCode', e[0]); if (!row || OB30_RE_.test(String(row.Size == null ? '' : row.Size))) return; // gone, or done before (a later hand edit is kept)
+    var row = find(db.rows('Items'), 'ItemCode', e[0]); if (!row || did[e[0]]) return; // gone, or renamed by an earlier run (its Log line; a later hand edit is kept)
     var nw = { Name: e[1], Size: e[2] + ' mm' }, ch = Object.keys(nw).filter(function (k) { return String(row[k] == null ? '' : row[k]) !== nw[k]; }); if (!ch.length) return;
     var prev = {}, patch = {}; ch.forEach(function (k) { prev[k] = row[k]; patch[k] = nw[k]; });
     var po = oStPdfOld_(env, db, e[0], ch); out.old += po.n;

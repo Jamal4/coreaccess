@@ -7,6 +7,7 @@
           var tabs = ['QuoteLines', 'ChallanLines', 'StockMoves', 'POLines', 'KitParts', 'Damage'].filter(function (t) { return db.hasTab(t); });
           var snapL = function () { return J(tabs.map(function (t) { return db.rows(t); })); };
           var snapD = function () { return J(['Quotes', 'Challans'].filter(function (t) { return db.hasTab(t); }).map(function (t) { return db.rows(t).filter(function (r) { return !oStOpen_(r); }); })); };
+          if (!IT('RL-LED-900')) db.insert('Items', { ItemCode: 'RL-LED-900', Name: 'Ringlock ledger 900 mm', Category: 'Ringlock', Size: '900 mm', Unit: 'pc', StockTracked: 'Yes', Status: 'Active' }); else db.update('Items', IT('RL-LED-900'), { Name: 'Ringlock ledger 900 mm', Size: '900 mm' });
           var mine = []; ['TC-TUBE-4.5', 'TC-TUBE-5'].forEach(function (c) { if (!IT(c)) { db.insert('Items', { ItemCode: c, Name: 'MS tube ' + c, Category: 'Tube & coupler', Size: '9.9 m', Unit: 'pc', StockTracked: 'Yes', Status: 'Active' }); mine.push(c); } });
           db.insert('Items', { ItemCode: 'B30-LEG', Name: 'B30 legacy part', Category: IT('RL-STD-20').Category, Size: 'CT8', Unit: 'pc', StockTracked: 'Yes', IsSet: '', ForHire: 'Yes', ForSale: 'No', Status: 'Active' });
           var keep = {}; OB30_REN_.forEach(function (e) { var r = IT(e[0]); if (r) keep[e[0]] = { Name: r.Name, Size: r.Size }; });
@@ -15,12 +16,12 @@
           db.update('Items', IT('B30-LEG'), { Size: 'CT8' });
           EQ('B30-1 before the upgrade: Size stays free text, no size list sent', a1.join('|'), 'ok|0.6 m|[]|[]');
           // B30-2 the upgrade: list made once, table renamed (codes kept), lines + sent / locked documents unchanged, repeat = no change
-          var L0 = snapL(), D0 = snapD(), u1 = oB30Up_(e5, db), u2 = oB30Up_(e5, db), Ls = oB30Ls_(db);
+          var L0 = snapL(), D0 = snapD(), u1 = oB30Up_(e5, db); db.update('Items', IT('RL-STD-30') || IT('RL-STD-20'), { Name: 'B30 hand edit' }); var u2 = oB30Up_(e5, db), hand = (IT('RL-STD-30') || IT('RL-STD-20')).Name, Ls = oB30Ls_(db); db.update('Items', IT('RL-STD-30') || IT('RL-STD-20'), { Name: 'Ringlock standard' });
           var have = OB30_REN_.filter(function (e) { return !!keep[e[0]]; }), okR = have.every(function (e) { var r = IT(e[0]); return r.Name === e[1] && r.Size === e[2] + ' mm'; });
-          EQ('B30-2 upgrade: 20 sizes in mm order, the table renamed (every row present), item lines / moves and sent documents untouched, a 2nd run changes nothing',
+          EQ('B30-2 upgrade: 20 sizes in mm order, the table renamed (every row present), item lines / moves and sent documents untouched, a size already in mm is still renamed, a 2nd run changes nothing (a hand edit after the 1st run is kept)',
             [u1.sizes, Ls.length, Ls[0], Ls[19], Ls.join(',') === OB30_SIZES_.map(function (n) { return n + ' mm'; }).join(','), u1.renamed.length === have.length, okR, IT('RL-STD-20').Name + ' / ' + IT('RL-STD-20').Size,
-              snapL() === L0, snapD() === D0, typeof u1.old === 'number', u2.sizes + '/' + u2.renamed.length + '/' + u2.col, IT('B30-LEG').Size, db.rows('Log').some(function (l) { return l.Action === 'Upgrade B30' && l.Ref === 'RL-STD-20'; })].join('|'),
-            '20|20|500 mm|6000 mm|true|true|true|Ringlock standard / 2000 mm|true|true|true|0/0/false|CT8|true');
+              snapL() === L0, snapD() === D0, typeof u1.old === 'number', u2.sizes + '/' + u2.renamed.length + '/' + u2.col, IT('B30-LEG').Size, IT('RL-LED-900').Name + ' / ' + IT('RL-LED-900').Size, hand, db.rows('Log').some(function (l) { return l.Action === 'Upgrade B30' && l.Ref === 'RL-STD-20'; })].join('|'),
+            '20|20|500 mm|6000 mm|true|true|true|Ringlock standard / 2000 mm|true|true|true|0/0/false|CT8|Ringlock ledger / 900 mm|B30 hand edit|true');
           // B30-3 item save with the list: listed / blank ok, off-list refused, the item's own old size kept, a new whole-mm size joins the list in order
           var r3 = [E(function () { S('RL-STD-20', { size: '2500 mm' }); }), IT('RL-STD-20').Size, E(function () { S('RL-STD-20', { size: '2345 mm' }); }), E(function () { S('RL-STD-20', { size: '2.0 m' }); }),
             E(function () { S('B30-LEG', { name: 'B30 legacy part 2' }); }), IT('B30-LEG').Size + '/' + IT('B30-LEG').Name, E(function () { S('B30-LEG', { size: 'CT9' }); }), E(function () { S('B30-LEG', { size: '' }); }), IT('B30-LEG').Size];
