@@ -5336,7 +5336,7 @@ function viewQuoteEdit(no,cu){ /* M1: cu = customer to pick on a new quote */
     if(my!==QE.seq||!document.getElementById('qe'))return;
     var D=qeForm(r),x=D.quote,today=D.today;QE.d=D;
     if(no&&!x){viewQuotes();toast(no+' could not be opened.');return;}
-    QE.q=x?{no:x.no,rev:x.rev,status:x.status,ev:x.ev,svc:x.svc,type:x.type,cust:x.cust,site:x.site,attention:x.attention,subject:x.subject,date:x.date,valid:x.valid,prep:x.prep,adv:x.adv,vat:x.vat,cash:x.cash,sc:x.sc||'',sector:x.sector||D.secDef,pic:x.pic?x.pic.id:'',lines:x.lines.length?x.lines:[qeLine()]}
+    QE.q=x?{no:x.no,rev:x.rev,status:x.status,ev:x.ev,svc:x.svc,type:x.type,cust:x.cust,site:x.site,attention:x.attention,subject:x.subject,date:x.date,valid:x.valid,prep:x.prep,adv:x.adv,vat:x.vat,cash:x.cash,sc:x.sc||'',sector:x.sector,pic:x.pic?x.pic.id:'',lines:x.lines.length?x.lines:[qeLine()]}
       :{no:'',rev:0,status:'Draft',ev:0,type:'',cust:'',site:'',attention:'',subject:'',date:today,valid:qeAddDays(today,D.set.validDays),prep:D.myStaff,adv:D.set.adv,vat:'add',cash:false,sc:'',sector:D.secDef,pic:'',lines:[qeLine(),qeLine(),qeLine()]};
     QE.picImg=x&&x.pic?x.pic.img:'';
     if(!D.staff.some(function(s){return s.id===QE.q.prep;}))QE.q.prep='';
