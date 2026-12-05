@@ -3986,7 +3986,7 @@ function stHz(z){if(!z||typeof z!=='object')return null;var o={};['yard','site',
 function nstFull(r){
   r=r||{};var o=nst(r),ls=r.lists||{};
   o.kg=ctNum(r.kg);o.forHire=r.forHire===true;o.forSale=r.forSale===true;o.ev=typeof r.ev==='number'?r.ev:0;o.can=r.can===true;o.head=r.head===true;o.money=r.money===true;o.price=r.price===true;
-  o.hire=ctNum(r.hire);o.sale=ctNum(r.sale);o.repl=ctNum(r.repl);o.repair=ctNum(r.repair);o.avg=ctNum(r.avg);o.lists={cats:stList(ls.cats),units:stList(ls.units)};o.ulk=r.ulk===true;o.picOk=r.picOk===true;o.pic=r.pic&&typeof r.pic.id==='string'&&r.pic.id?{id:r.pic.id,img:SG_IMG.test(String(r.pic.img||''))?r.pic.img:''}:null; /* F3 */
+  o.hire=ctNum(r.hire);o.sale=ctNum(r.sale);o.repl=ctNum(r.repl);o.repair=ctNum(r.repair);o.avg=ctNum(r.avg);o.lists={cats:stList(ls.cats),units:stList(ls.units),sizes:stList(ls.sizes)};o.ulk=r.ulk===true;o.picOk=r.picOk===true;o.pic=r.pic&&typeof r.pic.id==='string'&&r.pic.id?{id:r.pic.id,img:SG_IMG.test(String(r.pic.img||''))?r.pic.img:''}:null; /* F3 */
   o.where=cuArr(r.where).map(function(w){w=w||{};return {code:cuS(w.code),name:cuS(w.name),type:cuS(w.type),job:cuS(w.job),cust:cuS(w.cust),qty:stN(w.qty)};}).filter(function(w){return w.code;});
   o.moves=cuArr(r.moves).map(function(m){m=m||{};return {d:isDay(m.d)?m.d:'',f:cuS(m.f),t:cuS(m.t),q:stN(m.q),ref:cuS(m.ref),k:cuS(m.k),job:cuS(m.job)};});o.nMoves=stN(r.nMoves);
   var pt=function(p){p=p||{};return {code:cuS(p.code),name:cuS(p.name),size:cuS(p.size),q:stN(p.q),yard:stN(p.yard),mk:stN(p.mk)};};
@@ -4017,7 +4017,7 @@ function stsLoad(){
   var my=++ST.seq;
   call('officeStockList',S.token).then(function(r){
     if(my!==ST.seq||!document.getElementById('slist'))return;
-    r=r||{};ST.loaded=true;ST.can=r.can===true;ST.head=r.head===true;ST.money=r.money===true;ST.price=r.price===true;ST.cats=stList(r.cats);ST.units=stList(r.units);
+    r=r||{};ST.loaded=true;ST.can=r.can===true;ST.head=r.head===true;ST.money=r.money===true;ST.price=r.price===true;ST.cats=stList(r.cats);ST.units=stList(r.units);ST.sizes=stList(r.sizes);
     ST.defs=cuArr(r.defs).filter(function(x){return Array.isArray(x)&&typeof x[0]==='string'&&x[0];}).map(function(x){return [x[0],x[1]==='Yes'?'Yes':'No',x[2]==='Yes'?'Yes':'No'];});ST.today=isDay(r.today)?r.today:'';
     ST.classes=cuArr(r.classes).filter(function(x){return Array.isArray(x)&&typeof x[0]==='string'&&x[0];}).map(function(x){return [x[0],cuS(x[1]),cuS(x[2])];}); /* B2: item class -> code prefix + next no. */
     ST.locs=cuArr(r.locs).map(function(l){l=l||{};return {code:cuS(l.code),name:cuS(l.name),type:cuS(l.type)};}).filter(function(l){return l.code;});
@@ -4140,6 +4140,7 @@ function stDef(cat){var r=ST.defs.filter(function(x){return x[0]===cat;})[0];ret
 function stSegSet(id,v){[].forEach.call(document.getElementById(id).children,function(x){var on=x.getAttribute('data-v')===v;x.classList.toggle('on',on);x.setAttribute('aria-checked',on);});}
 function stItemDlg(o){
   var nw=!o,P=o?o.price:ST.price,M=o?o.money:ST.money,cats=o?o.lists.cats:ST.cats,units=o?o.lists.units:ST.units;
+  var sizes=(o?o.lists.sizes:ST.sizes)||[]; /* B30: the shared size list (mm); none yet = free text as before */
   o=o||{code:'',name:'',cat:cats[0]||'',size:'',unit:units[0]||'',kg:null,reorder:0,status:'Active',tracked:true,isSet:false,hire:null,sale:null,repl:null,repair:null};
   var df=nw?stDef(o.cat):[o.forHire?'Yes':'No',o.forSale?'Yes':'No'],fh=df[0],fs=df[1],fT=false;
   var tr=o.tracked?'Yes':'No',st=o.isSet?'Yes':'No',pv=function(x){return x==null?'':x;};
@@ -4148,7 +4149,7 @@ function stItemDlg(o){
   var CL=ST.classes||[],cln=nw?acNonce():'',clNext=function(k){var r=CL.filter(function(x){return x[0]===k;})[0];return r?r[2]||(k+'-0001'):'';};
   var my=openDlg('<h3 id="dlgt">'+(nw?'New item':'Edit item')+'</h3><p class="sub">'+(nw?'The code is made from the class on save and can\'t be changed later.':esc(o.code)+' · changes are logged.')+'</p><div id="derr"></div>'+
     '<div class="f2">'+(nw?ctSel('xcl','Class',[['','— pick —']].concat(CL.map(function(x){return [x[0],x[1]+' ('+x[0]+'-)'];})),'')+'<label class="fld"><span>Item code</span><input class="inp np" id="xcn" value="" placeholder="from the class" readonly></label>':'<label class="fld"><span>Item code</span><input class="inp np" id="xc" value="'+esc(o.code)+'" readonly></label>'+cuFld('xn','Name',o.name,{m:80}))+'</div>'+(nw?cuFld('xn','Name',o.name,{m:80}):'')+
-    '<div class="st-f3">'+sel('xk','Category',cats,o.cat)+cuFld('xs','Size',o.size,{m:40})+(o.ulk?'<label class="fld"><span>Unit (in use: fixed)</span><input class="inp np" id="xu" value="'+esc(o.unit)+'" readonly></label>':sel('xu','Unit',units,o.unit))+'</div>'+
+    '<div class="st-f3">'+sel('xk','Category',cats,o.cat)+(sizes.length?ctSel('xs','Size (mm)',[['','—']].concat(stOpts(sizes,o.size)).concat([['+','New size…']]),o.size||'')+'<label class="fld" id="xsw" style="display:none"><span>New size (mm)</span><input class="inp np" id="xsn" inputmode="numeric" maxlength="5" placeholder="e.g. 3000" autocomplete="off"></label>':cuFld('xs','Size',o.size,{m:40}))+(o.ulk?'<label class="fld"><span>Unit (in use: fixed)</span><input class="inp np" id="xu" value="'+esc(o.unit)+'" readonly></label>':sel('xu','Unit',units,o.unit))+'</div>'+
     '<div class="st-f3">'+cuFld('xw','Weight (kg)',pv(o.kg),{im:'decimal',m:10})+cuFld('xr','Reorder level',o.reorder||'',{im:'numeric',m:7})+ctSel('xt','Status',stOpts(['Active','Inactive'],o.status),o.status)+'</div>'+
     '<div class="f2"><div class="fld"><span class="lbl">Stock tracked</span>'+stSeg('xtr','Stock tracked',['Yes','No'],tr)+'</div><div class="fld"><span class="lbl">Is a set (made of parts)</span>'+stSeg('xst','Is a set',['No','Yes'],st)+'</div></div>'+
     '<div class="f2"><div class="fld"><span class="lbl">For hire (Rental quotes)</span>'+stSeg('xfh','For hire',['Yes','No'],fh)+'</div><div class="fld"><span class="lbl">For sale (Sale quotes)</span>'+stSeg('xfs','For sale',['Yes','No'],fs)+'</div></div>'+
@@ -4180,8 +4181,9 @@ function stItemDlg(o){
   stSegOn('xtr',function(x){tr=x;});stSegOn('xst',function(x){st=x;});stSegOn('xfh',function(x){fh=x;fT=true;});stSegOn('xfs',function(x){fs=x;fT=true;});
   if(nw){var xcl=document.getElementById('xcl');xcl.onchange=function(){document.getElementById('xcn').value=clNext(xcl.value);};}
   if(nw){var kc=function(){if(fT)return;var d2=stDef(vl('xk'));fh=d2[0];fs=d2[1];stSegSet('xfh',fh);stSegSet('xfs',fs);};document.getElementById('xk').addEventListener('change',kc);document.getElementById('xk').addEventListener('input',kc);}
+  if(sizes.length){var xs=document.getElementById('xs');xs.addEventListener('change',function(){var w=document.getElementById('xsw'),on=xs.value==='+';w.style.display=on?'':'none';if(on)document.getElementById('xsn').focus();});} /* B30: New size… */
   document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
-  var ifz=function(on){['xc','xcl','xn','xk','xs','xu','xw','xr','xt','xp1','xp2','xp3','xp4','xpf','xpx'].forEach(function(i){var e=document.getElementById(i);if(e)e.disabled=on;});};
+  var ifz=function(on){['xc','xcl','xn','xk','xs','xsn','xu','xw','xr','xt','xp1','xp2','xp3','xp4','xpf','xpx'].forEach(function(i){var e=document.getElementById(i);if(e)e.disabled=on;});};
   picDraw(); /* CR run 14: no edit while Save is pending (no field of this form is disabled otherwise) */
   yes.onclick=function(){
     if(DLG.busy)return;
@@ -4192,7 +4194,9 @@ function stItemDlg(o){
     var kg=stNumIn(v('xw'),3);if(kg===null||kg>10000){dlgErr('Weight: a number in kg (up to 3 decimals).');return;}
     var rl=stNumIn(v('xr'),0);if(rl===null||rl>1e6){dlgErr('Reorder level: a whole number, 0 or more.');return;}
     if(st==='Yes'&&tr==='Yes'){dlgErr('A set is not stock-tracked itself — its parts are. Set <b>Stock tracked</b> to No.');return;} /* CR run 15 */
-    var d={code:c,name:v('xn'),cat:vl('xk'),size:v('xs'),unit:vl('xu'),kg:kg,reorder:rl===''?'':rl,status:document.getElementById('xt').value,tracked:tr,isSet:st,forHire:fh,forSale:fs};
+    var sz=vl('xs'),szN=false;if(sizes.length&&sz==='+'){var mm=v('xsn');if(!/^[1-9]\d{0,4}$/.test(mm)||+mm>20000){dlgErr('New size: a whole number of mm, 1 to 20000.');return;}sz=(+mm)+' mm';szN=sizes.indexOf(sz)<0;} /* B30 */
+    var d={code:c,name:v('xn'),cat:vl('xk'),size:sz,unit:vl('xu'),kg:kg,reorder:rl===''?'':rl,status:document.getElementById('xt').value,tracked:tr,isSet:st,forHire:fh,forSale:fs};
+    if(szN)d.sizeNew=true;
     if(!nw)d.ev=o.ev;else{d.cls=vl('xcl');d.nonce=cln;}
     if(PK&&pic!==pic0)d.pic=pic; /* F3: only a changed picture is sent (none = kept) */
     if(P){var ks=[['xp1','hire','Hire rate'],['xp2','sale','Sale price'],['xp3','repl','Replacement cost'],['xp4','repair','Repair rate']];
