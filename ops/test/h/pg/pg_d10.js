@@ -56,8 +56,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   click($('#qedit')); await wait(120);
   const opts = $$('#qeseclist option').map(o => o.value);
   ok('D10P1 editor: Sector box with the 7-sector searchable list; a quote without one opens blank (D10b: its stored value, not the default)', $('#qesec') && $('#qesec').getAttribute('list') === 'qeseclist' && opts.join('/') === 'Construction/Industrial/Petrochemical/Power/Commercial/Infrastructure/Other' && $('#qesec').value === '', [opts, $('#qesec') && $('#qesec').value]);
-  type($('#qesubj') || $('#qesec'), ($('#qesubj') || {}).value || ''); click($('#qesave')); await wait(200); const qb = Q('CAE/Q/2026/952').split('|')[0]; if ($('#qedit')) { click($('#qedit')); await wait(150); }
-  ok('D10P8 (D10b) edit + save of a quote with a blank sector keeps it blank; reopened = blank', qb !== 'Construction' && $('#qesec') && $('#qesec').value === '', [qb, $('#qesec') && $('#qesec').value]);
+  const ed0 = $('#qesec'); click($('#qesave')); await wait(200); const qb = Q('CAE/Q/2026/952').split('|')[0];
+  const saved = !d.body.contains(ed0) && !!$('#qedit'); /* the save ran: the editor closed, the quote view is back */ if (saved) { click($('#qedit')); await wait(150); }
+  const ed1 = $('#qesec');
+  ok('D10P8 (D10b) edit + save of a quote with a blank sector keeps it blank; reopened editor = blank', saved && qb !== 'Construction' && ed1 && ed1 !== ed0 && ed1.value === '', [saved, qb, ed1 && ed1.value]);
   type($('#qesec'), 'Mining'); click($('#qesave')); await wait(150);
   ok('D10P2 a sector not in the list is not saved (check message)', /sector/i.test(($('#qemsg') || d.body).textContent) && Q('CAE/Q/2026/952').split('|')[0] !== 'Mining', Q('CAE/Q/2026/952'));
   type($('#qesec'), 'petrochemical'); click($('#qesave')); await wait(200);
