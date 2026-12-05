@@ -601,7 +601,7 @@ var TC_SALE_ = [
   ['1', 'Supply', '1.1', 'Goods', 'The goods listed in Section 2, new unless stated otherwise, to the description given there.'],
   ['1', 'Supply', '1.2', 'Standards and certificates', 'Goods are supplied to the manufacturer\'s specification [and the standard stated in Section 2]. Test or mill certificates are provided only where stated.'],
   ['2', 'Commercial Offer', '2.1', 'Prices', 'All prices are in Bangladeshi Taka and exclusive of VAT. VAT is added at the rate in force on the invoice date.'],
-  ['2', 'Commercial Offer', '2.2', 'Transport', 'Prices are ex our yard at Uttarkhan, Dhaka, unless transport is priced in Section 2. Unloading at site is by the client.'],
+  ['2', 'Commercial Offer', '2.2', 'Transport', 'Prices are ex our yard at Demra, Dhaka, unless transport is priced in Section 2. Unloading at site is by the client.'],
   ['2', 'Commercial Offer', '2.3', 'Quantities', 'Goods are counted at loading. The delivery challan is conclusive unless a shortage is noted on it at delivery.'],
   ['3', 'Delivery', '3.1', 'Delivery time', 'Within [__] working days of receipt of the purchase order and advance payment, subject to stock.'],
   ['3', 'Delivery', '3.2', 'Inspection', 'The client shall inspect the goods on delivery and note any shortage or visible damage on the delivery challan. Other defects must be notified in writing within 7 days of delivery.'],
@@ -706,7 +706,7 @@ function menuPdfSamples() {
 // ======================================================================= self-test (in memory)
 function pdfTestDb_() {
   var db = testSeed_('Full period');
-  db.rows('Settings').push({ Key: 'DriveFolderID', Value: 'x' }, { Key: 'OfficeAddress', Value: 'H/39, Block-E, Zakir Hussain Road, Mohammadpur, Dhaka-1207, Bangladesh' }, { Key: 'YardAddress', Value: 'Dag No. 2307, Gobindapur, Uttarkhan, Dhaka' }, { Key: 'Email', Value: 'info.coreaccess@gmail.com' });
+  db.rows('Settings').push({ Key: 'DriveFolderID', Value: 'x' }, { Key: 'OfficeAddress', Value: 'H/39, Block-E, Zakir Hussain Road, Mohammadpur, Dhaka-1207, Bangladesh' }, { Key: 'YardAddress', Value: 'Haji Nuru Mia Market, Amatoli, Bahir Tengra, Sarulia, Demra, Dhaka-1361, Bangladesh' }, { Key: 'Email', Value: 'info.coreaccess@gmail.com' });
   db.insert('Terms', [{ ClauseID: 'TC-0001', QuoteType: 'Rental', Section: '1', SectionTitle: 'Scope of Work', ClauseNo: '1.1', Title: 'Works', Text: '[Description]', SortOrder: 10, Active: 'Yes' }]);
   RENTAL_REWORD_.forEach(function (x, i) { var sec = x[0].split('.')[0], ti = { 2: 'Commercial Offer', 3: 'Programme', 4: 'Payment Terms', 7: 'General Terms and Conditions' }[sec];
     db.insert('Terms', { ClauseID: 'TC-' + pad(i + 2, 4), QuoteType: 'Rental', Section: sec, SectionTitle: ti, ClauseNo: x[0], Title: 'T' + x[0], Text: x[1], SortOrder: 100 + num(x[0]) * 100, Active: 'Yes' }); });

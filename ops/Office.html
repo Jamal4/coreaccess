@@ -1909,7 +1909,7 @@ function nctFree(r){r=r||{};return {no:cuS(r.no),st:cuS(r.st)||'Draft',cust:cuS(
 function nctStaff(s){s=s||{};return {id:cuS(s.id),name:cuS(s.name)};}
 function nctFull(r){
   r=r||{};var o=nct(r),L=r.lists||{},sd=r.sd||{};
-  o.site=cuS(r.site);o.pmName=cuS(r.pmName);o.notes=cuS(r.notes);o.qStatus=cuS(r.qStatus);if(isDay(r.today))CT.today=r.today;o.closed=r.closed===true;o.ev=typeof r.ev==='number'?r.ev:0;o.money=r.money===true;o.can=r.can===true;
+  o.site=cuS(r.site);o.pmName=cuS(r.pmName);o.notes=cuS(r.notes);o.qStatus=cuS(r.qStatus);o.sector=cuS(r.sector);if(isDay(r.today))CT.today=r.today;o.closed=r.closed===true;o.ev=typeof r.ev==='number'?r.ev:0;o.money=r.money===true;o.can=r.can===true;
   o.lines=cuArr(r.lines).map(function(l){l=l||{};return {id:cuS(l.id),n:+l.n||0,desc:cuS(l.desc),size:cuS(l.size),unit:cuS(l.unit),qty:ctNum(l.qty),months:ctNum(l.months),fab:l.fab===true,rate:ctNum(l.rate),amount:ctNum(l.amount)};}).filter(function(l){return l.id;});
   o.fab=o.lines.filter(function(l){return l.fab;}).length;
   o.lists={status:cuArr(L.status).map(cuS).filter(Boolean),sd:cuArr(L.sd).map(cuS).filter(Boolean)};o.staff=cuArr(r.staff).map(nctStaff).filter(function(s){return s.id;});
@@ -2002,7 +2002,7 @@ function ctDraw(){
       return gdB(gE,'<button type="button" class="btn btn-ghost btn-sm" id="tedit">'+ic('edit')+'Edit order</button>')+(M&&c.quote?gdB(gE===true?gq(!c.pi,'PIMADE',c.value>0,'NOTOTAL'):gE,'<button type="button" class="btn btn-primary btn-sm" id="tadv">'+ic('cash')+'Advance invoice (PI)</button>'):'')+gdB(gE,'<button type="button" class="btn btn-danger btn-sm" id="tcx">'+ic('ban')+'Cancel contract</button>');})()+
     (c.quote?'<button type="button" class="btn btn-ghost btn-sm" id="tquote">'+ic('doc')+'Quote '+esc(c.quote)+'</button>':'')+(M&&c.pi&&c.pi.no&&c.pi.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="tpip">'+ic('doc')+'PI PDF</button>'+docBtns('tpi',E)+esBtn('PI',c.pi.no):'')+'</div></div>';
   if(c.closed)h+='<div class="lockn">'+ic('lock')+'<div>'+(c.status==='Cancelled'?'Cancelled':'Closed')+' contract — read only.</div></div>';
-  h+='<div class="qgrid"><div class="box"><h4>Client order</h4>'+cuKv([['Kind',CT_KN[c.kind]],['Number',c.no?esc(c.no):'<span class="tag chg">not given yet</span>'],['Date',fmtDay(c.date)],['Project manager',esc(c.pmName)||'—'],['From quote',c.quote?esc(c.quote)+(c.qStatus?' ('+esc(c.qStatus)+', locked)':' (locked)'):'—']])+'</div>';
+  h+='<div class="qgrid"><div class="box"><h4>Client order</h4>'+cuKv([['Kind',CT_KN[c.kind]],['Number',c.no?esc(c.no):'<span class="tag chg">not given yet</span>'],['Date',fmtDay(c.date)],['Project manager',esc(c.pmName)||'—'],['From quote',c.quote?esc(c.quote)+(c.qStatus?' ('+esc(c.qStatus)+', locked)':' (locked)'):'—'],['Sector',esc(c.sector)||'—']])+'</div>';
   if(M){
     h+='<div class="box"><h4>Value &amp; advance</h4>'+cuKv([['Contract value',ctTk(c.value)+' <small class="tag">'+(c.vat==='none'?'no VAT':'incl. VAT')+', = quote total</small>'],['VAT · payment',esc(b4VatTxt(c.vat))+' · '+(c.cash?'cash accepted':'no cash in the terms')],['Advance',(pct==null?'—':pct+' %')+' = '+ctTk(adv)],['Advance PI',c.pi?esc(c.pi.no)+' · '+esc(c.pi.status):'not made yet'],
       ['Paid',ctTk(c.paid)],['Left to pay',left==null?'—':left>0?'<span style="color:var(--amber)">'+ctTk(left)+'</span>':'nothing'],['Set off on invoices',ctTk(c.set)]])+
@@ -2885,7 +2885,7 @@ var TR={rows:[],can:false,money:false,partners:[],curs:[],now:0,loaded:false,f:'
 function ntr(x){x=x||{};var y=function(v){return typeof v==='number'&&isFinite(v)?v:null;},a=x.auto||{};
   return {id:cuS(x.id),src:x.src==='Partner'?'Partner':'Own',job:cuS(x.job),partner:cuS(x.partner),client:cuS(x.client),project:cuS(x.project),scope:cuS(x.scope),from:y(x.from),to:y(x.to),
     sector:cuS(x.sector),sc:scOk(x.sc),status:x.status==='Completed'||x.status==='Upcoming'?x.status:'Ongoing',amount:y(x.amount),cur:cuS(x.cur)||'BDT',hide:x.hide===true,ev:typeof x.ev==='number'?x.ev:0,
-    st0:x.st0==='Completed'||x.st0==='Ongoing'||x.st0==='Upcoming'?x.st0:'',auto:{client:cuS(a.client),project:cuS(a.project),scope:cuS(a.scope),from:y(a.from),to:y(a.to),status:cuS(a.status),amount:y(a.amount),sc:scOk(a.sc)}};}
+    st0:x.st0==='Completed'||x.st0==='Ongoing'||x.st0==='Upcoming'?x.st0:'',auto:{client:cuS(a.client),project:cuS(a.project),sector:cuS(a.sector),scope:cuS(a.scope),from:y(a.from),to:y(a.to),status:cuS(a.status),amount:y(a.amount),sc:scOk(a.sc)}};}
 /* B7: track record = a table; the columns are ticked by the user (kept in this browser), the PDF prints the same ones */
 var TR_COLS=[['ref','Job / partner'],['client','Client'],['project','Project / site'],['sector','Sector'],['scope','Scope'],['period','Period'],['status','Status'],['amount','Amount']],TR_CK='cae.trcols';
 function trColsGet(){var a=null;try{a=JSON.parse(localStorage.getItem(TR_CK)||'null');}catch(e){} /* B27: scaffold type lives on the quote only (no list column) */
@@ -2966,7 +2966,7 @@ function trEdit(x){
   var pts=TR.partners.slice();if(x&&x.partner&&pts.indexOf(x.partner)<0)pts.unshift(x.partner);
   var my=openDlg('<h3 id="dlgt">'+(x?(P?'Partner project':esc(x.job)):'New partner project')+'</h3><p class="sub">'+(P?'A project done by our strategic partner (Edipro group).':'From the contract. Leave a box blank to keep the automatic value (shown in grey).')+'</p><div id="derr"></div>'+
     (P?ctSel('rp','Partner company',pts.map(function(s){return [s,s];}),x?x.partner:pts[0]):'')+
-    txt('rc','Client',ov('client'),a.client,120)+txt('rj','Project / site',ov('project'),a.project,160)+txt('rse','Sector',x?x.sector:'','e.g. Petrochemical, Airport, Data centre',80)+txt('rs','Scope',ov('scope'),a.scope,200)+
+    txt('rc','Client',ov('client'),a.client,120)+txt('rj','Project / site',ov('project'),a.project,160)+txt('rse','Sector',P?(x?x.sector:''):ov('sector'),P?'e.g. Petrochemical, Airport, Data centre':a.sector,80)+txt('rs','Scope',ov('scope'),a.scope,200)+
     '<div class="f2">'+yr('ry0','Start year',P?(x?x.from:''):ov('from'),P?'':a.from)+yr('ry1','End year',P?(x?x.to:''):ov('to'),P?'blank = ongoing':a.to)+'</div>'+
     ctSel('rst','Status',sts,st)+
     (TR.money?'<div class="f2">'+cuFld('ra','Amount (optional)',x&&(P||x.id&&x.amount!==a.amount)&&x.amount!=null?x.amount:'',{im:'decimal',m:16})+ctSel('rcu','Currency',TR.curs.map(function(c){return [c,c];}),x?x.cur:'BDT')+'</div>':'')+
@@ -5310,11 +5310,11 @@ function qeForm(r){
     customers:arr(r.customers).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||''),contact:String(c.contact||''),phone:String(c.phone||''),email:String(c.email||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
     sites:arr(r.sites).map(function(c){c=c||{};return {id:String(c.id||''),cust:String(c.cust||''),project:String(c.project||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
     staff:arr(r.staff).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||'')};}).filter(function(c){return c.id;}),quote:null,
-    last:r.last&&typeof r.last==='object'&&!Array.isArray(r.last)?r.last:{}}; /* B22: each customer's last quote (advance / VAT / cash / scaffold type) */
+    last:r.last&&typeof r.last==='object'&&!Array.isArray(r.last)?r.last:{},sectors:arr(r.sectors).map(String).filter(Boolean),secDef:String(r.secDef||'')}; /* D10: sector list; B22: each customer's last quote (advance / VAT / cash / scaffold type) */
   if(!o.today){var d=new Date();o.today=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
   var x=r.quote;
   if(x&&typeof x==='object'){o.quote={no:String(x.no||''),rev:+x.rev||0,status:String(x.status||'Draft'),ev:typeof x.ev==='number'?x.ev:0,type:['Rental','Sale','Project'].indexOf(x.type)>=0?x.type:'',
-    cust:String(x.cust||''),site:String(x.site||''),attention:String(x.attention||''),subject:String(x.subject||''),date:isDay(x.date)?x.date:o.today,valid:isDay(x.valid)?x.valid:'',prep:String(x.prep||''),adv:n(x.adv,o.set.adv),vat:b4Vat(x.vat),cash:x.cash===true,sc:scOk(x.sc),
+    cust:String(x.cust||''),site:String(x.site||''),attention:String(x.attention||''),subject:String(x.subject||''),date:isDay(x.date)?x.date:o.today,valid:isDay(x.valid)?x.valid:'',prep:String(x.prep||''),adv:n(x.adv,o.set.adv),vat:b4Vat(x.vat),cash:x.cash===true,sc:scOk(x.sc),sector:String(x.sector||''),
     svc:x.svc===true,pic:x.pic&&typeof x.pic==='object'&&typeof x.pic.id==='string'?{id:x.pic.id,img:String(x.pic.img||'')}:null,lines:arr(x.lines).map(qeLine)};}
   return o;
 }
@@ -5336,8 +5336,8 @@ function viewQuoteEdit(no,cu){ /* M1: cu = customer to pick on a new quote */
     if(my!==QE.seq||!document.getElementById('qe'))return;
     var D=qeForm(r),x=D.quote,today=D.today;QE.d=D;
     if(no&&!x){viewQuotes();toast(no+' could not be opened.');return;}
-    QE.q=x?{no:x.no,rev:x.rev,status:x.status,ev:x.ev,svc:x.svc,type:x.type,cust:x.cust,site:x.site,attention:x.attention,subject:x.subject,date:x.date,valid:x.valid,prep:x.prep,adv:x.adv,vat:x.vat,cash:x.cash,sc:x.sc||'',pic:x.pic?x.pic.id:'',lines:x.lines.length?x.lines:[qeLine()]}
-      :{no:'',rev:0,status:'Draft',ev:0,type:'',cust:'',site:'',attention:'',subject:'',date:today,valid:qeAddDays(today,D.set.validDays),prep:D.myStaff,adv:D.set.adv,vat:'add',cash:false,sc:'',pic:'',lines:[qeLine(),qeLine(),qeLine()]};
+    QE.q=x?{no:x.no,rev:x.rev,status:x.status,ev:x.ev,svc:x.svc,type:x.type,cust:x.cust,site:x.site,attention:x.attention,subject:x.subject,date:x.date,valid:x.valid,prep:x.prep,adv:x.adv,vat:x.vat,cash:x.cash,sc:x.sc||'',sector:x.sector||D.secDef,pic:x.pic?x.pic.id:'',lines:x.lines.length?x.lines:[qeLine()]}
+      :{no:'',rev:0,status:'Draft',ev:0,type:'',cust:'',site:'',attention:'',subject:'',date:today,valid:qeAddDays(today,D.set.validDays),prep:D.myStaff,adv:D.set.adv,vat:'add',cash:false,sc:'',sector:D.secDef,pic:'',lines:[qeLine(),qeLine(),qeLine()]};
     QE.picImg=x&&x.pic?x.pic.img:'';
     if(!D.staff.some(function(s){return s.id===QE.q.prep;}))QE.q.prep='';
     if(!x&&cu&&D.customers.some(function(c){return c.id===cu;})){QE.q.cust=cu;qeLast(cu);}
@@ -5389,7 +5389,7 @@ function qeDraw(){
     '<label class="fld"><span>Valid until</span><input class="inp np" type="date" id="qevu" value="'+esc(q.valid)+'"></label>'+
     '<label class="fld"><span>Prepared by</span><select class="inp np" id="qepb"'+(isDirector(S.user.depts)?'':' disabled title="You sign the quotes you save"')+'>'+staff+'</select></label>'+
     '<label class="fld"><span>Advance %</span><input class="inp np" id="qead" inputmode="decimal" value="'+esc(q.adv)+'"></label>'+
-  '</div><div class="f2">'+scSel('qesc',q.sc)+'<span></span></div>'+(M?b4Fields('qevt','qecs',q.vat,q.cash):'')+'</div>';
+  '</div><div class="f2">'+scSel('qesc',q.sc)+'<label class="fld"><span>Sector</span><input class="inp np" id="qesec" list="qeseclist" value="'+esc(q.sector)+'" placeholder="Type or pick" maxlength="40" autocomplete="off"><datalist id="qeseclist">'+(D.sectors||[]).map(function(x){return '<option value="'+esc(x)+'">';}).join('')+'</datalist></label></div>'+(M?b4Fields('qevt','qecs',q.vat,q.cash):'')+'</div>';
   /* 4 lines */
   h+='<div class="box"><div class="qrow" style="margin-bottom:8px"><h4 style="margin:0">4 · Lines</h4><span class="sp"></span><span class="tag">'+esc(q.type==='Project'?'Pick a scope or type your own; 📐 works out m² / m³':q.type==='Rental'?'Pick an item: unit becomes "… / month", rate = per month':'Pick an item: rate = sale price')+'</span></div>'+
     '<table class="qe-tab"><thead><tr><th>#</th><th>Description</th><th>Size</th><th class="r">Qty</th><th>Unit</th>'+(M?'<th class="r">Rate</th><th class="r">Amount</th>':'')+'<th></th></tr></thead><tbody id="qerows">'+qeRowsHtml()+'</tbody></table>'+
@@ -5449,6 +5449,7 @@ function qeBindHead(){
   document.getElementById('qepb').onchange=function(){q.prep=this.value;mark();};
   document.getElementById('qead').oninput=function(){q.adv=this.value.trim();mark();qeSums();};
   scSelOn('qesc',function(v){q.sc=v;mark();});
+  document.getElementById('qesec').oninput=function(){q.sector=this.value;mark();}; /* D10 */
   var qvt=document.getElementById('qevt'),qcs=document.getElementById('qecs');if(qvt){qvt.onchange=function(){q.vat=b4Vat(this.value);mark();qeSums();};qcs.onchange=function(){q.cash=this.checked;mark();};}
 }
 function qeCombo(inp,kind){
@@ -5792,8 +5793,10 @@ function qeSums(){
   document.getElementById('qewords').textContent=t.total>0?qeWords(t.total):'';
 }
 /* ---------- save ---------- */
+function qeSec(v){v=String(v||'').trim();if(!v)return '';var L=QE.d.sectors||[],i=L.map(function(x){return x.toLowerCase();}).indexOf(v.toLowerCase());if(i>=0)return L[i];return QE.d.quote&&v===QE.d.quote.sector?v:null;} /* D10: the list's spelling; an old value kept; else null */
 function qeCheck(){
   var q=QE.q,M=QE.d.money===true,e=[],units=QE.d.units;
+  if(qeSec(q.sector)===null)e.push('<b>sector</b> (pick one from the list)');
   if(!q.cust)e.push('pick the <b>customer</b>');
   if(!q.site)e.push('pick the <b>project</b>');
   if(!isDay(q.date))e.push('the <b>date</b>');
@@ -5821,7 +5824,7 @@ function qeSave(pdf){
   if(c.e.length){box.innerHTML='<div class="msg warn">'+ic('alert')+'<div>Please check: '+c.e.slice(0,6).join(' · ')+(c.e.length>6?' · …':'')+'</div></div>';return;}
   box.innerHTML='';
   var b1=document.getElementById('qesave');if(b1&&b1.disabled)return;
-  var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim()||((qeCust()||{}).contact||''),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,sc:scOk(q.sc),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
+  var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim()||((qeCust()||{}).contact||''),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,sc:scOk(q.sc),sector:qeSec(q.sector),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
     lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};o.rate=qeNum(l.rate)||0;return o;})};
   var cu=qeCust(),si=qeSite(),s={d:d,q:JSON.parse(JSON.stringify(q)),qd:QE.d,cust:cu?cu.name:'',project:si?si.project:'',type:q.type};
   if(!J)J=QE.job={id:++QB.n,busy:false,next:null,pdf:false,no:q.no||'',ev:q.ev};
