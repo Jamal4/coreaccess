@@ -402,7 +402,7 @@ function chCancelOut_(db, c, errs) { // r34 F5: a posted delivery's outside / ve
   if (!ls.some(function (l) { return num(l.QtyOut) > 0; })) return;
   var h = onHire(db, c.JobNo); ls.forEach(function (l) { var q = num(l.QtyOut); if (!(q > 0)) return; if ((h[l.ItemCode] || 0) < q - 1e-9) errs.push(l.ItemCode + ': only ' + r2(h[l.ItemCode] || 0) + ' on hire, the ' + q + ' from outside already came back'); h[l.ItemCode] = (h[l.ItemCode] || 0) - q; });
 }
-function cancelChallan(db, no) {
+function cancelChallan(db, no, quiet) {
   var c = must(db, 'Challans', 'ChallanNo', no);
   if (c.Status === 'Cancelled') throw new Error(no + ' is already cancelled');
   if (c.Status === 'Posted') {
@@ -428,7 +428,7 @@ function cancelChallan(db, no) {
   db.update('Challans', c, pc);
   var jb = wasP && c.Kind === 'Return' && !blank(c.JobNo) ? find(db.rows('Jobs'), 'JobNo', c.JobNo) : null; /* CR M8 run 5: a cancelled final Return puts the job back on hire */
   if (jb && jb.Status === 'Off-hire') { var lf = onHire(db, jb.JobNo); if (Object.keys(lf).some(function (k) { return lf[k] > 0; })) db.update('Jobs', jb, { Status: 'On hire' }); }
-  log_(db, 'Challan cancelled', no, '');
+  if (!quiet) log_(db, 'Challan cancelled', no, ''); // quiet: reopenChallan reverses the same way but is not a cancel
 }
 // Edit a posted challan (5 Dec 2026): the posted challan goes back to Draft with the SAME number. Its stock moves are reversed exactly as a cancel does
 // (same checks: items still on site, no damage note, vendor / outside qty still out); the original + reversal moves are re-tagged 'Challan-Amend'
@@ -436,7 +436,7 @@ function cancelChallan(db, no) {
 function reopenChallan(db, no) {
   var c = must(db, 'Challans', 'ChallanNo', no);
   if (c.Status !== 'Posted') throw new Error(no + ' is ' + c.Status + ', only a Posted challan can be reopened');
-  try { cancelChallan(db, no); } catch (e) { throw new Error(String(e.message).replace(/^Cannot cancel:/, 'Cannot reopen:')); }
+  try { cancelChallan(db, no, true); } catch (e) { throw new Error(String(e.message).replace(/^Cannot cancel:/, 'Cannot reopen:')); }
   if (db.ss && typeof ensureAllowed_ === 'function') { try { ensureAllowed_(db, 'StockMoves', 'RefType', ['Challan-Amend']); } catch (e) { /* the list is only a dropdown */ } }
   db.rows('StockMoves').filter(function (v) { return v.RefNo === no && (v.RefType === 'Challan' || v.RefType === 'Challan-Cancel'); }).forEach(function (v) { db.update('StockMoves', v, { RefType: 'Challan-Amend' }); });
   db.update('Challans', must(db, 'Challans', 'ChallanNo', no), { Status: 'Draft' });

@@ -18,4 +18,5 @@
           EQ('RO-4 edited + re-posted: Posted, 2 out, one live Challan move set', [row(s.no).Status, n0 - net(), cnt(s.no, 'Challan'), cnt(s.no, 'Challan-Amend')].join('|'), 'Posted|2|1|2');
           RO(tH, s.no, 'again');
           EQ('RO-5 a second reopen then cancel as a discard works, nothing left out', (function () { rc(); officeChallanCancel(tP, s.no, officeChallanGet(tP, s.no).ev, 'drop'); return [row(s.no).Status, net() - n0].join('|'); })(), 'Cancelled|0');
+          EQ('RO-6 log: reopen never writes "Challan cancelled"; plain cancel does (cancelled|reopened|reopened for edit)', (function () { var n = function (a) { return db.rows('Log').filter(function (x) { return x.Ref === s.no && x.Action === a; }).length; }; return [n('Challan cancelled'), n('Challan reopened'), n('Challan reopened for edit')].join('|'); })(), '1|2|2');
         } catch (e) { eq('RO crashed after ' + LAST.slice(0, 6), String(e && e.stack || e).slice(0, 400), 'no crash'); } })();
