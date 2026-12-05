@@ -2567,7 +2567,7 @@ function chRet(c0){
 }
 function chPostDlg(c){
   var vr=c.kind==='Delivery'||c.kind==='Sale',vd=c.src==='Vendor';
-  var my=openDlg('<h3 id="dlgt">Post '+esc(c.no)+'?</h3><p class="sub">'+(vd?'Vendor rental: no stock moves; the PDF is made.':'Stock moves now and the PDF is made.')+' A posted challan can only be cancelled, not edited.</p><div id="derr"></div>'+(vr?chFld('cpv','Vehicle no.',c.veh,'e.g. DM-TA 11-4821','text','prints on the challan'):'')+
+  var my=openDlg('<h3 id="dlgt">Post '+esc(c.no)+'?</h3><p class="sub">'+(vd?'Vendor rental: no stock moves; the PDF is made.':'Stock moves now and the PDF is made.')+' A posted challan can be corrected with Edit challan (stock is reversed, it reopens as Draft, then post it again) or cancelled.</p><div id="derr"></div>'+(vr?chFld('cpv','Vehicle no.',c.veh,'e.g. DM-TA 11-4821','text','prints on the challan'):'')+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('check')+'Post + make PDF</button></div>');
   var yes=document.getElementById('dyes');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
   yes.onclick=function(){if(DLG.busy)return;var pv=document.getElementById('cpv'),veh=pv?pv.value.trim():'';dlgErr('');
