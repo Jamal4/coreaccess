@@ -430,6 +430,18 @@ function cancelChallan(db, no) {
   if (jb && jb.Status === 'Off-hire') { var lf = onHire(db, jb.JobNo); if (Object.keys(lf).some(function (k) { return lf[k] > 0; })) db.update('Jobs', jb, { Status: 'On hire' }); }
   log_(db, 'Challan cancelled', no, '');
 }
+// Edit a posted challan (5 Dec 2026): the posted challan goes back to Draft with the SAME number. Its stock moves are reversed exactly as a cancel does
+// (same checks: items still on site, no damage note, vendor / outside qty still out); the original + reversal moves are re-tagged 'Challan-Amend'
+// (net zero, kept as the audit trail) so the draft is a clean draft and Post writes fresh moves. Damage rows are cancelled; Post makes them again.
+function reopenChallan(db, no) {
+  var c = must(db, 'Challans', 'ChallanNo', no);
+  if (c.Status !== 'Posted') throw new Error(no + ' is ' + c.Status + ', only a Posted challan can be reopened');
+  try { cancelChallan(db, no); } catch (e) { throw new Error(String(e.message).replace(/^Cannot cancel:/, 'Cannot reopen:')); }
+  if (db.ss && typeof ensureAllowed_ === 'function') { try { ensureAllowed_(db, 'StockMoves', 'RefType', ['Challan-Amend']); } catch (e) { /* the list is only a dropdown */ } }
+  db.rows('StockMoves').filter(function (v) { return v.RefNo === no && (v.RefType === 'Challan' || v.RefType === 'Challan-Cancel'); }).forEach(function (v) { db.update('StockMoves', v, { RefType: 'Challan-Amend' }); });
+  db.update('Challans', must(db, 'Challans', 'ChallanNo', no), { Status: 'Draft' });
+  log_(db, 'Challan reopened', no, '');
+}
 // AC2 (28 Nov): while a job is billed (billJob_, every path: office, sheet menu) the items a vendor rented to us for the job are on hire
 // to the client too (vendor-rental challans make no StockMoves): CH_BILL_V_ adds their lines. Stock / return checks (onHire) never see them.
 var CH_BILL_V_ = false;

@@ -539,7 +539,7 @@ function ic(n){return '<svg class="i" viewBox="0 0 24 24" aria-hidden="true">'+I
 var LIVE = (typeof google!=='undefined' && google.script && google.script.run);
 /* B21 (user 30 Nov): every cancel / undo / write-off / delete asks twice. Step 1 = the screen's own box (reason); step 2 = this box, raised here in call()
    itself, so no screen can leave it out. "No" = nothing is sent: the first box comes back as it was. */
-var C2={officeBillCancel:1,officeChallanCancel:1,officeContractCancel:1,officeExpCancel:1,officeFaCancel:1,officeInvCancel:1,officeNoteCancel:1,officePayCancel:1,officePoCancel:1,
+var C2={officeChallanReopen:'reopen for editing',officeBillCancel:1,officeChallanCancel:1,officeContractCancel:1,officeExpCancel:1,officeFaCancel:1,officeInvCancel:1,officeNoteCancel:1,officePayCancel:1,officePoCancel:1,
   officeProdCancel:1,officeQuoteCancel:1,officeRcCancel:1,officeRepairCancel:1,officeRfqCancel:1,officeScrapSaleCancel:1,officeStockInCancel:1,
   officeFaUndo:'undo the depreciation run',officeFaUndispose:'undo the disposal of',officeJobClose:'close and settle',officeTrackDel:'remove',officeSigRemove:'remove the signature',officeSealRemove:'remove the seal',
   officeRcCheque:function(a){return a[2]==='Dishonoured'?'mark as dishonoured':'';},officeExpClaim:function(a){return a[2]&&a[2].ok===false?'reject':'';}};
@@ -2302,7 +2302,7 @@ function chDraw(){
     groups:[{k:'kind',t:'Kind',v:tbF('kind'),sv:'kind'},{k:'job',t:'Job',v:tbF('job'),sv:'job'},{k:'st',t:'Status',v:tbF('st'),sv:'st'},{k:'month',t:'Month',v:function(c){return c.d.slice(0,7);},sv:'d',gm:1,desc:1,lab:tbMon}],
     open:function(c){chView(c.no);},
     menu:function(c){if(c.st==='Cancelled')return [['PDF',go(c,'#cvp'),'doc']];var dr=c.st==='Draft';
-      return (dr?[['Edit draft',go(c,'#cve'),'edit'],['Post',go(c,'#cvo'),'check']]:[]).concat([[dr?'Draft PDF':'PDF',go(c,'#cvp'),'doc'],[dr?'Discard draft':'Cancel challan',go(c,'#cvc'),'ban']]);},
+      return (dr?[['Edit draft',go(c,'#cve'),'edit'],['Post',go(c,'#cvo'),'check']]:[]).concat([[dr?'Draft PDF':'PDF',go(c,'#cvp'),'doc'],[dr?'Discard draft':'Cancel challan',go(c,'#cvc'),'ban']]).concat(c.st==='Posted'?[['Edit challan',go(c,'#cvr'),'edit']]:[]);},
     more:function(){tbMore('ch',function(){chLoad(chDraw);});},all:function(ok,fail){tbAll('ch',function(a,b){chLoad(function(){chDraw();a();},b);},ok,fail);},regroup:function(){chLoad(chDraw);},
     empty:'No challans match.'});
 }
@@ -2310,7 +2310,7 @@ function chNormOne(r){r=chObj(r);var o=chNorm({rows:[r]}).rows[0]||{no:''};
   o.lines=cuArr(r.lines).map(function(l){l=chObj(l);return {it:cuS(l.it),q:chN(l.q),g:chN(l.g),dm:chN(l.dm),l:chN(l.l)};}).filter(function(l){return l.it;});
   o.notes=cuS(r.notes);o.reason=cuS(r.reason);o.ev=typeof r.ev==='number'?r.ev:null;o.ref=cuS(r.ref);o.siteName=cuS(r.siteName);o.jst=cuS(r.jst);o.jtype=cuS(r.jtype);o.al=chObj(r.al);
   o.pdf=/^https:\/\/(docs|drive)\.google\.com\//.test(cuS(r.pdf))?cuS(r.pdf):'';o.pdfOk=r.pdfOk===true&&!!o.pdf;o.doc=/^https:\/\/(docs|drive)\.google\.com\//.test(cuS(r.doc))?cuS(r.doc):'';
-  o.out=chObj(r.out);o.canEdit=r.canEdit===true;o.canPost=r.canPost===true;o.canCancel=r.canCancel===true;o.unfin=r.unfin===true;o.sheet=r.sheet===true;return o;}
+  o.out=chObj(r.out);o.canEdit=r.canEdit===true;o.canPost=r.canPost===true;o.canCancel=r.canCancel===true;o.canReopen=r.canReopen===true;o.unfin=r.unfin===true;o.sheet=r.sheet===true;return o;}
 function chTileOf(k){return k==='Return'?'returns':chY(k)?'tr':'dos';}
 function chBack(){var b=CH.back;if(b){CH.back=null;b.go();}else viewCh(CH.tile);} /* C5: back to the contract / item it was opened from */
 function chView(no,back){
@@ -2335,6 +2335,7 @@ function chViewDraw(c){
   if(c.doc)h+='<a class="btn btn-ghost btn-sm" href="'+esc(c.doc)+'" target="_blank" rel="noopener">'+ic('edit')+'Editable Doc</a>';
   if(c.canPost)h+=gdB(gq(c.unfin||!chSh,['NEEDSTOCK',c.from]),'<button type="button" class="btn btn-primary btn-sm" id="cvo">'+ic('check')+'Post</button>');
   else if(dr&&(CH_NEWK.indexOf(c.kind)>=0||c.unfin))h+=gdB(gq(false,gdLv(chD,2)),'<button type="button" class="btn btn-primary btn-sm" id="cvo">'+ic('check')+'Post</button>');
+  if(c.canReopen)h+='<button type="button" class="btn btn-ghost btn-sm" id="cvr">'+ic('edit')+'Edit challan</button>';
   if(c.canCancel)h+='<button type="button" class="btn btn-danger btn-sm" id="cvc">'+ic('ban')+(dr?'Discard draft':'Cancel challan')+'</button>';
   else if(c.st==='Posted'||dr)h+=gdB(dr?gq(!c.unfin,'CHPART',false,gdLv(chD,2)):gq(!c.dn,['HASDN',c.dn],false,gdLv(chD,3)),'<button type="button" class="btn btn-danger btn-sm" id="cvc">'+ic('ban')+(dr?'Discard draft':'Cancel challan')+'</button>');
   h+='</div></div><div class="qgrid"><div class="box"><h4>Challan</h4>'+chKv([['Date',fmtDay(c.d)],['Kind',esc(c.kind)],['From → to',chRoute(c)],[c.src==='Vendor'?(c.kind==='Sale'?'Bought from':'Vendor (rent payable)'):'Supplier',c.sup?esc((c.supName||c.sup)+' · '+c.sup):''],[c.src==='Vendor'?'Vendor\'s DO / ref':'Supplier\'s DO / ref',c.sup?esc(c.sref||'—'):''],
@@ -2366,6 +2367,7 @@ function chViewDraw(c){
   if((e=document.getElementById('cvp')))e.onclick=function(){chPdf(c,this);};if((e=document.getElementById('cvpr')))e.onclick=function(){chPdf(c,this,true);};
   if((e=document.getElementById('cvem')))e.onclick=function(){docMailDlg('Challan',c.no);};
   if((e=document.getElementById('cvo')))e.onclick=function(){chPostDlg(c);};
+  if((e=document.getElementById('cvr')))e.onclick=function(){chReopenDlg(c);};
   if((e=document.getElementById('cvc')))e.onclick=function(){chCancelDlg(c);};
 }
 function chRetTot(sp){var o={};Object.keys(chObj(sp)).forEach(function(w){var a=cuArr(sp[w]);o[w]=chN(a[0])+chN(a[1])+chN(a[2]);});return o;}
@@ -2577,6 +2579,16 @@ function chPostDlg(c){
       function(m){if(w)try{w.close();}catch(x){}if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var k=code(m).split('|')[0];
         if(k==='STALE'||k==='CHSTATE'||k==='CHPART'){closeDlg();CH.d=null;chView(c.no);toast(chErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(chErr(m));});};
   setTimeout(function(){if(my===DLG.seq)yes.focus();},30);
+}
+function chReopenDlg(c){
+  var my=openDlg('<h3 id="dlgt">Edit posted challan '+esc(c.no)+'?</h3><p class="sub">Its stock moves are reversed and it goes back to <b>Draft</b> with the same number. Correct it, then Post again. Only possible while the items are still on site and no damage note was raised.</p><div id="derr"></div><label class="fld"><span>Reason for the correction</span><textarea class="inp np" id="ccr" placeholder="e.g. wrong quantity on line 2" style="height:auto;min-height:70px;padding-top:10px"></textarea></label>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-primary" id="dyes">'+ic('edit')+'Reopen to edit</button></div>');
+  var yes=document.getElementById('dyes');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;var r=document.getElementById('ccr').value.replace(/\s+/g,' ').trim();dlgErr('');if(!r)return dlgErr('Give a reason.');
+    DLG.busy=true;busyBtn(yes,true,'Working…');
+    call('officeChallanReopen',S.token,c.no,c.ev,r).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();CH.d=null;chView(c.no);toast(c.no+' is a Draft again, stock moves reversed. Edit it, then Post.');},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var k=code(m).split('|')[0];
+        if(k==='STALE'||k==='CHSTATE'){closeDlg();CH.d=null;chView(c.no);toast(chErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(chErr(m));});};
 }
 function chCancelDlg(c){
   var dr=c.st==='Draft';

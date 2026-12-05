@@ -2906,6 +2906,7 @@ function oChView_(env, db, c, a) {
   var can = st === 'Draft' && oChCan_(a, k); // CR M8 run 1: unfin = its moves went in, the post did not finish (Post finishes it); sheet = a Qty 0 set-part damage line
   o.unfin = st === 'Draft' && oChMoved_(db, no, 'Challan'); o.sheet = k === 'Return' && lines.some(function (l) { return !(num(l.Qty) > 0); });
   var nk = OCH_NEW_.indexOf(k) >= 0; o.canEdit = can && nk && !o.unfin && !o.sheet; o.canPost = can && (nk || o.unfin); /* r34 F5-b: an old Hire-in / Off-hire draft: Discard only */ o.canCancel = st === 'Posted' ? oChHead_(a, k) && !o.dn : can && !o.unfin;
+  o.canReopen = st === 'Posted' && nk && oChHead_(a, k) && !o.dn; // 5 Dec: Edit challan (reopen)
   return o;
 }
 function officeChallanGet(token, no) {
@@ -3088,6 +3089,27 @@ function officeChallanPost(token, no, ev, veh) {
   });
   try { var p = oChPdfAs_(env, no, token); res.url = p.url; res.doc = p.doc; } catch (e) { res.url = ''; res.pdfErr = 1; }
   return res;
+}
+// 5 Dec 2026: officeChallanReopen(token, no, ev, why) -> {no, ev}. A Posted challan goes back to Draft (same number): stock moves reversed, then Edit draft + Post.
+// Same access and refusals as Cancel (head level, no damage note, items still on site), plus a reason.
+function officeChallanReopen(token, no, ev, why) {
+  officeGate_(token, null);
+  var env = oEnv_();
+  return oStW_(token, oStSee_, function (env2, db, L) {
+    var a = oAcc_(L), c = oChRow_(db, no), k = String(c.Kind), st = String(c.Status || 'Draft');
+    if (st !== 'Posted') oFail_('CHSTATE|' + st);
+    if (!oChHead_(a, k)) oFail_('NOACCESS');
+    if (OCH_NEW_.indexOf(k) < 0) oFail_('BADINPUT|kind');
+    if (typeof ev !== 'number' || ev !== oChEv_(db, c)) oFail_('STALE');
+    var r = oQeTxt_(why, 200, 'reason', true);
+    oChSetup_(env2, db); c = oChRow_(db, no);
+    oQeRate_(env2, L);
+    oPeBump_(env2, [no]);
+    try { reopenChallan(db, no); }
+    catch (e) { if (oChCode_(e)) throw e; var d2 = env2.db() || db; if (oChMoved_(d2, no, 'Challan-Cancel')) oFail_('POSTUNSURE'); oFail_('NOCANCEL|' + String(e && e.message || e).replace(/^Cannot reopen:\s*/, '').replace(/\|/g, '/').slice(0, 300)); }
+    var d3 = env2.db() || db; oCtLog_(d3, 'Challan reopened for edit', no, r);
+    return { no: no, ev: oChEv_(d3, oChRow_(d3, no)) };
+  });
 }
 function officeChallanCancel(token, no, ev, why) {
   officeGate_(token, null);
@@ -5020,7 +5042,7 @@ var OFFICE_WEB_API_ = ['doGet', 'officeLogin', 'officeMe', 'officeLogout', // la
   'officeCustList', 'officeCustGet', 'officeCustomerSave', 'officeSiteSave',
   'officeContractList', 'officeContractGet', 'officeContractMake', 'officeContractSave', 'officeContractFab', 'officeContractAdvance', 'officeContractCancel',
   'officeStockList', 'officeStockItem', 'officeItemSave', 'officeStockOpening', 'officeLocList', 'officeLocSave',
-  'officeChallanList', 'officeChallanGet', 'officeChallanSave', 'officeChallanPost', 'officeChallanCancel', 'officeChallanPdf',
+  'officeChallanList', 'officeChallanGet', 'officeChallanSave', 'officeChallanPost', 'officeChallanReopen', 'officeChallanCancel', 'officeChallanPdf',
   'officeAcList', 'officeBillSave', 'officeBillCancel', 'officePaySave', 'officePayCancel', 'officePayCleared', 'officeSupSave', 'officeSupActive', // B13
   'officeArList', 'officeInvGet', 'officeInvMake', 'officeInvSend', 'officeInvCancel', 'officeInvPdf', 'officeRcSave', 'officeRcAlloc', 'officeRcM66', 'officeRcCheque', 'officeRcCancel', 'officeRcPdf', 'officePiPdf', 'officeDocEmail', 'officeQuoteCancel',
   'officeSigGet', 'officeSigSave', 'officeSigRemove', 'officeStampGet', 'officeStampSave',
