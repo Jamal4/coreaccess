@@ -6,7 +6,7 @@
 
 ## LOCKED (short — details in the archive)
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
-- Live: main deployment `AKfycbzuf7yk…` = **V144** (B29, code `17270c5`; rollback V142). Repo main = B29 PR merge.
+- Live: main deployment `AKfycbzuf7yk…` = **V148** (D10b, before B30). Repo main = PR #56 merge (`62ba889`).
 - B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
 - B25 searchable dropdowns LIVE 2 Dec 2026 (V134, `51f0de5`; no server change). pg_b25 17.
 - B26a tables (Sales / Projects / Yard / Workshop + paging, server search, list PDF / export) LIVE 3 Dec 2026 (V136, `3c4223c`). Server 1773 / 0, pg_b26a 19.
@@ -26,6 +26,6 @@
 | B27 guidance in the app (+ scaffold type out of lists) | B27.md | **LIVE** V142 (`ec291d8`) |
 | B28 manual retake + screenshots to come + CodeRabbit | B28.md | in progress — retake M0–M19 done; TEST chain shot + cleaned (chat 5, 43 shots in ops/plan/b28_shots); **paused** — user: no more screenshots for now; next instruction after B29 |
 | B29 bug fixes (debit-note PDF rate, depreciation month, expenses PDF width) | B29.md | **LIVE** V144 (`17270c5`) |
-| B30 generic item names + shared Size list (mm) | B30.md | **TEST** V150 (`39e8cee`); data upgrade done on the shared DB — go-live next |
+| B30 generic item names + shared Size list (mm) | B30.md | **TEST** V151 (`10756a8`, CodeRabbit 6 fixed); data upgrade done on the shared DB — go-live next |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
