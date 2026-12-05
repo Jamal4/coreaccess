@@ -2306,12 +2306,12 @@ function oStDraftDN_(db, code) { // a Draft debit note that prints this item's r
   var n = db.rows('Notes').filter(function (x) { return dn[String(x.NoteNo)] && oStOpen_(x); })[0];
   return n ? String(n.NoteNo) : '';
 }
-function oStPdfOld_(env, db, code, ch) { // CR7 rule (before the write): open documents that print a changed field -> quote PDFs marked old, Draft challan / PO / note PDF links cleared (old URL in the Log)
+function oStPdfOld_(env, db, code, ch, draftOnly) { // CR7 rule (before the write): open documents that print a changed field -> quote PDFs marked old, Draft challan / PO / note PDF links cleared (old URL in the Log)
   var hit = function (t) { return OST_PRINT_[t].some(function (k) { return ch.indexOf(k) >= 0; }); }, n = 0, nos = [], qo = [], clr = [];
   // CR run 3: every open document is handled, not only those this execution's read showed with a link (a sheet-panel PDF may have written one since)
   if (hit('Quotes')) {
     var qs = oStMap_(); db.rows('QuoteLines').forEach(function (l) { if (String(l.ItemCode) === code) qs[String(l.QuoteNo)] = 1; });
-    db.rows('Quotes').forEach(function (q) { var no = String(q.QuoteNo); if (qs[no] && oQNo_(no) && !oQLocked_(db, q)) { nos.push(no); qo.push(no); } });
+    db.rows('Quotes').forEach(function (q) { var no = String(q.QuoteNo); if (qs[no] && oQNo_(no) && !oQLocked_(db, q) && (!draftOnly || String(q.Status) === 'Draft')) { nos.push(no); qo.push(no); } });
   }
   [['Challans', 'ChallanNo', 'ChallanLines', 'ChallanNo'], ['POs', 'PONo', 'POLines', 'PONo'], ['Notes', 'NoteNo', 'Damage', 'DNNo']].forEach(function (t) {
     if (!hit(t[0]) || !db.hasTab(t[0]) || !db.hasTab(t[2]) || db.headers(t[0]).indexOf('PDF') < 0) return;
@@ -2441,10 +2441,10 @@ function officeItemSave(token, x) {
     var dn = row && (ch.indexOf('RepairRate') >= 0 || ch.indexOf('ReplacementCost') >= 0) ? oStDraftDN_(db, code) : '';
     if (dn) oFail_('DNOPEN|' + dn); // the draft note would print the new rate next to its stored amount: issue or cancel it first
     oQeRate_(env, L);
+    if (x.sizeNew === true && oB30Mm_(t.Size) && oB30Ls_(db).length) oB30Add_(db, t.Size); // B30 (CR): a new size joins the shared list before the item is written (a failed append writes nothing; a retry adds the item once)
     var w, old = 0;
     if (!row) { var r = { ItemCode: code }; Object.keys(p).forEach(function (k) { r[k] = p[k]; }); db.insert('Items', r); w = oCtLog_(db, 'Item added', code, t.Name); }
     else { var patch = {}; ch.forEach(function (k) { patch[k] = p[k]; }); var prev = {}; ch.forEach(function (k) { prev[k] = row[k]; }); var po = oStPdfOld_(env, db, code, ch); old = po.n; try { uiPutRow_(db, 'Items', row, patch); } catch (e) { oStPdfBack_(env, db, po, code, prev); throw e; } w = oCtLog_(db, 'Item updated', code, ch.join(', ')); }
-    if (x.sizeNew === true && oB30Mm_(t.Size) && oB30Ls_(db).length) oB30Add_(db, t.Size); // B30: a new size joins the shared list (after the item is written)
     if (nk) env.cput(nk, { code: code }, 21600);
     var o = { code: code }; if (row) o.old = old; if (w) o.warn = w;
     return o;
@@ -8346,9 +8346,10 @@ function oB30Up_(env, db) {
   var did = oStMap_(); db.rows('Log').forEach(function (l) { if (String(l.Action) === 'Upgrade B30' && !blank(l.Ref)) did[String(l.Ref)] = 1; });
   OB30_REN_.forEach(function (e) {
     var row = find(db.rows('Items'), 'ItemCode', e[0]); if (!row || did[e[0]]) return; // gone, or renamed by an earlier run (its Log line; a later hand edit is kept)
-    var nw = { Name: e[1], Size: e[2] + ' mm' }, ch = Object.keys(nw).filter(function (k) { return String(row[k] == null ? '' : row[k]) !== nw[k]; }); if (!ch.length) return;
+    var nw = { Name: e[1], Size: e[2] + ' mm' }, ch = Object.keys(nw).filter(function (k) { return String(row[k] == null ? '' : row[k]) !== nw[k]; });
+    if (!ch.length) { log_(db, 'Upgrade B30', e[0], 'already ' + nw.Name + ' / ' + nw.Size); return; } // B30 (CR): its done-line too, so a later hand edit is kept on a repeat run
     var prev = {}, patch = {}; ch.forEach(function (k) { prev[k] = row[k]; patch[k] = nw[k]; });
-    var po = oStPdfOld_(env, db, e[0], ch); out.old += po.n;
+    var po = oStPdfOld_(env, db, e[0], ch, true); out.old += po.n; // B30 (CR): Draft quotes only — a Sent quote's PDF is left as it is
     try { uiPutRow_(db, 'Items', row, patch); } catch (x) { oStPdfBack_(env, db, po, e[0], prev); throw x; }
     log_(db, 'Upgrade B30', e[0], String(prev.Name == null ? row.Name : prev.Name) + ' / ' + String(prev.Size == null ? '' : prev.Size) + ' -> ' + nw.Name + ' / ' + nw.Size);
     out.renamed.push(e[0]);
