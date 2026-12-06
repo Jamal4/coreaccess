@@ -144,6 +144,7 @@ function specQuote(db, quoteNo) {
   var typeTxt = { Sale: 'supply of scaffolding materials', Rental: 'hire of scaffolding / access equipment', Project: 'scaffolding / access works', Service: 'engineering services' }[type] || 'scaffolding';
   var site = siteTxt_(db, q.SiteID), b = [];
   b.push({ t: 'title', text: 'QUOTATION', sub: type === 'Rental' ? 'Hire' : type });
+  if (!blank(S(db, 'YardAddress', ''))) b.push({ t: 'p', text: [['Warehouse & Workshop:  ', { bold: true }], [String(S(db, 'YardAddress', '')), {}]], size: 8.5, color: 'grey', before: 2, after: 4 }); // 6 Dec 2026: workshop address on quotations
   b.push({ t: 'pairs', rows: [['To', cu.Name, 'Quotation No.', no], ['Attention', q.Attention, 'Date', longDate(q.QuoteDate)], ['Address', cu.Address, 'Valid until', longDate(valid)],
     ['Phone / Email', phoneMail_(cu), 'Your reference', q.YourRef], ['Client BIN', cu.BIN, 'Project / Site', site]] });
   b.push({ t: 'p', text: [['Subject:  ', { bold: true }], [blank(q.Subject) ? 'Quotation for ' + typeTxt + (site ? ' at ' + site : '') : String(q.Subject), { bold: true }]], before: 12, after: 9 });
