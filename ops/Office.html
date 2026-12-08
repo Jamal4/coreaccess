@@ -3024,7 +3024,7 @@ function trPdfDlg(){
 
 /* ======================= AC › Invoices & receipts (AC2) ======================= */
 var AR={d:null,seq:0,tab:'inv',q:'',st:'open',cur:null};
-var AR_DT={PI:'Proforma (advance)',INV:'Invoice',DN:'Debit note',CN:'Credit note'},AR_KIND={Hire:'Hire',Final:'Final account',Milestone:'Stage',Sale:'Sale',Service:'Service'};
+var AR_DT={PI:'Proforma (advance)',INV:'Invoice',DN:'Debit note',CN:'Credit note'},AR_KIND={Hire:'Hire',Final:'Final account',Advance:'Advance',Milestone:'Stage',Sale:'Sale',Service:'Service'};
 function arNorm(r){r=chObj(r);var o={},c=chObj(r.can);o.can={make:c.make===true,head:c.head===true};o.today=isDay(r.today)?r.today:'';var dy=function(v){return isDay(v)?v:'';};
   o.invs=cuArr(r.invs).map(function(i){i=chObj(i);return {no:cuS(i.no),kind:cuS(i.kind),d:dy(i.d),due:dy(i.due),cust:cuS(i.cust),job:cuS(i.job),quote:cuS(i.quote),from:dy(i.from),to:dy(i.to),sub:chN(i.sub),vat:chN(i.vat),vatPct:chN(i.vatPct),incl:i.incl===true,tot:chN(i.tot),adv:chN(i.adv),amt:chN(i.amt),paid:chN(i.paid),cn:chN(i.cn),bal:chN(i.bal),
     st:cuS(i.st)||'Draft',m63:cuS(i.m63),pdf:i.pdf===true,by:cuS(i.by),reason:cuS(i.reason),ev:typeof i.ev==='number'?i.ev:null};}).filter(function(i){return i.no;});
@@ -3035,7 +3035,7 @@ function arNorm(r){r=chObj(r);var o={},c=chObj(r.can);o.can={make:c.make===true,
   o.nts=cuArr(r.nts).map(function(n){n=chObj(n);return {no:cuS(n.no),kind:cuS(n.kind)==='CN'?'CN':'DN',inv:cuS(n.inv),cust:cuS(n.cust),job:cuS(n.job),d:dy(n.d),ex:chN(n.ex),vat:chN(n.vat),tot:chN(n.tot),paid:chN(n.paid),bal:chN(n.bal),st:cuS(n.st)||'Draft',reason:cuS(n.reason),by:cuS(n.by),why:cuS(n.why),pdf:n.pdf===true};}).filter(function(n){return n.no;});
   o.dmg=cuArr(r.dmg).map(function(g){g=chObj(g);return {job:cuS(g.job),cust:cuS(g.cust),name:cuS(g.name),type:cuS(g.type),rows:cuArr(g.rows).map(function(x){x=chObj(x);return {id:cuS(x.id),item:cuS(x.item),name:cuS(x.name),ch:cuS(x.ch),dmg:chN(x.dmg),lost:chN(x.lost),charge:cuS(x.charge),amt:typeof x.amt==='number'&&isFinite(x.amt)?x.amt:null,miss:x.miss===true};}).filter(function(x){return x.id;})};}).filter(function(g){return g.job&&g.rows.length;}); /* B12 */
   o.custs=cuArr(r.custs).map(function(c){c=chObj(c);return {id:cuS(c.id),name:cuS(c.name)||cuS(c.id),phone:cuS(c.phone),owed:chN(c.owed),adv:chN(c.adv),onacc:chN(c.onacc),off:c.off===true};}).filter(function(c){return c.id;});
-  o.jobs=cuArr(r.jobs).map(function(j){j=chObj(j);return {no:cuS(j.no),quote:cuS(j.quote),cust:cuS(j.cust),name:cuS(j.name),type:cuS(j.type),basis:cuS(j.basis),st:cuS(j.st),hire:j.hire===true,quoteInv:j.quoteInv===true,
+  o.jobs=cuArr(r.jobs).map(function(j){j=chObj(j);return {no:cuS(j.no),quote:cuS(j.quote),cust:cuS(j.cust),name:cuS(j.name),type:cuS(j.type),basis:cuS(j.basis),st:cuS(j.st),hire:j.hire===true,quoteInv:j.quoteInv===true,pis:cuArr(j.pis).map(function(p){p=chObj(p);return {no:cuS(p.no),amt:chN(p.amt)};}).filter(function(p){return p.no;}),
     stages:cuArr(j.stages).map(function(s){s=chObj(s);return {n:chN(s.n),name:cuS(s.name),pct:chN(s.pct),amt:chN(s.amt),st:cuS(s.st),inv:cuS(s.inv)};})};}).filter(function(j){return j.no;});
   o.methods=cuArr(r.methods).map(cuS).filter(Boolean);if(!o.methods.length)o.methods=['Bank transfer','Cheque','Pay order','Cash'];
   return o;}
@@ -3055,6 +3055,7 @@ function arErr(m){var k=code(m).split('|');
     case 'BILLERR': return 'The invoice could not be made: '+esc(k.slice(1).join(' '))+'.';
     case 'OVERPAY': return 'More than is open on that document / receipt (Tk '+tk(k[1])+').';
     case 'INVPAID': return 'Tk '+tk(k[1])+' is already received on this invoice, so it can\'t be cancelled. Cancel that receipt first.';
+    case 'INVADV': return 'A later invoice (<b>'+esc(k[1]||'')+'</b>) already sets this advance off. Cancel that one first.';
     case 'INVLATER': return 'A later hire invoice (<b>'+esc(k[1]||'')+'</b>) exists for this job. Cancel the latest one first, or the gap would never be billed again.';
     case 'INVSTATE': return 'This invoice is <b>'+esc(k[1]||'closed')+'</b>.';
     case 'RCSTATE': return 'This receipt is already <b>'+esc(k[1]||'closed')+'</b>.';
@@ -3252,17 +3253,18 @@ function arCusView(id){
 function arMake(job0){
   var D=AR.d;if(!D){arLoad(function(){arMake(job0);});return;}var nonce=acNonce();AR.seq++;
   var jo=[{v:'',t:'— pick the job —'}].concat(D.jobs.map(function(j){return {v:j.no,t:j.no+' · '+j.name+(j.quote?' · '+j.quote:'')+' · '+j.type};}));
-  var h='<div class="qhead"><div><h2>Make an invoice</h2><div class="sub">From the job: hire (monthly in advance), stage payments, or a sale / service from its quote. Approved variations and any unused advance are added by the system.</div></div></div><div id="aim"></div><div class="box">'+
-    (D.jobs.length?'':'<div class="note">'+ic('alert')+'<span>No job is ready to bill: hire needs a posted delivery; stages need milestone lines on the quote; a sale / service is billed once.</span></div>')+
-    '<div>'+chSel('aij','Job',jo,job0)+'</div><div id="aikw"></div><div id="aisw"></div>'+
+  var h='<div class="qhead"><div><h2>Make an invoice</h2><div class="sub">From the job (its quote no. is shown): the advance — turn its proforma into an invoice, no delivery needed; the whole quote; hire (monthly in advance, after a posted delivery); or stage payments. Approved variations and any advance already invoiced or paid are set off by the system.</div></div></div><div id="aim"></div><div class="box">'+
+    (D.jobs.length?'':'<div class="note">'+ic('alert')+'<span>No job is ready to bill: it needs a proforma not yet invoiced, a quote not yet invoiced, a posted delivery (hire) or milestone lines (stages).</span></div>')+
+    '<div>'+chSel('aij','Job',jo,job0)+'</div><div id="aikw"></div><div id="aipw"></div><div id="aisw"></div>'+
     '<div class="f2">'+chFld('aid','Date',D.today,'','date','')+'<span></span></div></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="aix">Cancel</button><button type="button" class="btn btn-primary" id="aisv">'+ic('check')+'Make invoice</button></div>';
   shell('Accounts · Make invoice',h);
   var g=function(i){var x=document.getElementById(i);return x?x.value.trim():'';},job=function(){var n=g('aij');return D.jobs.filter(function(j){return j.no===n;})[0]||null;};
   var upd=function(){var j=job(),kw=document.getElementById('aikw'),sw=document.getElementById('aisw'),k=[];
-    if(j){if(j.hire)k.push({v:'hire',t:'Hire — every period started up to the date'});if(j.stages.some(function(s){return s.st==='Pending'||s.st==='Reached';}))k.push({v:'stage',t:'Stage payment (milestones)'});if(j.quoteInv)k.push({v:'quote',t:(j.type==='Sale'?'Sale':'Service')+' — the quote\'s lines'});}
+    if(j){if(j.hire)k.push({v:'hire',t:'Hire — every period started up to the date'});if(j.stages.some(function(s){return s.st==='Pending'||s.st==='Reached';}))k.push({v:'stage',t:'Stage payment (milestones)'});if(j.pis.length)k.push({v:'advance',t:'Advance — turn the proforma into an invoice'});if(j.quoteInv)k.push({v:'quote',t:(j.type==='Sale'?'Sale — the quote\'s lines':j.type==='Service'?'Service — the quote\'s lines':'Whole quote — all its lines, no delivery needed')+(j.pis.length?' (balance: set off the advance)':'')});}
     var cur=g('aik');kw.innerHTML=j?'<div class="f2">'+chSel('aik','Invoice for',k,k.some(function(x){return x.v===cur;})?cur:(k[0]||{}).v)+'<span class="tag" style="align-self:center">'+esc(j.name)+' · '+esc(j.type)+(j.basis?' · '+esc(j.basis):'')+' · '+esc(j.st)+'</span></div>':'';
     var kk=g('aik');document.getElementById('aid').parentNode.querySelector('span').textContent=kk==='hire'?'Bill up to (today or earlier)':'Invoice date';
+    var pw=document.getElementById('aipw'),curp=g('aip');if(pw)pw.innerHTML=j&&kk==='advance'?chSel('aip','Proforma',j.pis.map(function(p){return {v:p.no,t:p.no+' · Tk '+tk(p.amt)};}),j.pis.some(function(p){return p.no===curp;})?curp:j.pis[0].no)+'<p class="tag">The invoice is for the proforma amount. The balance is made later (whole quote, or hire after delivery) and sets this advance off.</p>':'';
     sw.innerHTML=j&&kk==='stage'?'<div class="tblw"><table class="ltab"><thead><tr><th></th><th>Stage</th><th class="r">%</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>'+j.stages.map(function(s){var can=s.st==='Pending'||s.st==='Reached';
       return '<tr><td>'+(can?'<input type="checkbox" class="aick" data-n="'+s.n+'"'+(s.st==='Reached'?' checked disabled':'')+' aria-label="Stage '+s.n+'">':'')+'</td><td>'+s.n+'. '+esc(s.name)+'</td><td class="r">'+stQ(s.pct)+'</td><td class="r">'+tk(s.amt)+'</td><td>'+esc(s.st==='Reached'?'reached (always in)':s.st==='Invoiced'?'invoiced '+s.inv:s.st)+'</td></tr>';}).join('')+'</tbody></table></div><p class="tag">Tick the stages reached now; they are marked reached and invoiced together.</p>':'';
     if((e=document.getElementById('aik')))e.onchange=upd;};
@@ -3272,6 +3274,7 @@ function arMake(job0){
     if(!j)return chMsg('aim','Pick the job.');if(!kk)return chMsg('aim','Nothing can be billed on this job.');
     if(!isDay(dt)||dt>D.today)return chMsg('aim','Date: today or earlier.');
     var p={nonce:nonce,job:j.no,kind:kk,date:dt};
+    if(kk==='advance'){p.pi=g('aip');if(!p.pi)return chMsg('aim','Pick the proforma.');}
     if(kk==='stage'){p.stages=[].map.call(document.querySelectorAll('.aick:checked'),function(c){return +c.getAttribute('data-n');});if(!p.stages.length)return chMsg('aim','Tick at least one stage.');}
     busyBtn(btn,true,'Making…');
     call('officeInvMake',S.token,p).then(function(r){busyBtn(btn,false);r=chObj(r);var ns=cuArr(r.nos).map(cuS).filter(Boolean);arFresh(function(){if(ns.length)arInvView(ns[0]);else viewAr('inv',true);toast((ns.length===1?'Invoice '+ns[0]:ns.length+' invoices ('+ns.join(', ')+')')+' made as Draft.'+(r.again?' (already made by the first try)':''));});},

@@ -532,15 +532,32 @@ function voLines_(db, job) {
 }
 function jobVATIncl_(db, job) { return vatIncl_(find(db.rows('Quotes'), 'QuoteNo', job.QuoteNo)); }
 function jobVAT_(db, job) { var q = find(db.rows('Quotes'), 'QuoteNo', job.QuoteNo); return q && !blank(q.VATPct) ? num(q.VATPct) : num(S(db, 'VATPct', 0.15)); }
-function unadjustedAdvance(db, job) {
+function unadjustedAdvance(db, job, noAdvInv) { // noAdvInv: an advance invoice itself only sets off money paid on the PI, never another advance invoice
   var pis = db.rows('Proformas').filter(function (p) { return p.QuoteNo === job.QuoteNo && p.Status !== 'Cancelled'; }).map(function (p) { return p.PINo; });
   var paid = sum(db.rows('Allocations').filter(function (a) { return a.DocType === 'PI' && pis.indexOf(a.DocNo) >= 0; }), function (a) { return num(a.Amount); });
   var used = sum(db.rows('Invoices').filter(function (i) { return i.JobNo === job.JobNo && i.Status !== 'Cancelled'; }), function (i) { return num(i.AdvanceAdjusted); });
-  return Math.max(0, r2(paid - used));
+  var advInv = noAdvInv ? 0 : sum(db.rows('Invoices').filter(function (i) { return i.JobNo === job.JobNo && i.Status !== 'Cancelled' && i.Kind === 'Advance'; }), function (i) { return invTotal(db, i.InvNo); }); // the PI turned into an invoice is advance already billed, whether or not it is paid
+  return Math.max(0, r2(paid + advInv - used));
+}
+function piInvoiced_(db, piNo) { // the live invoice made from this proforma (or '')
+  var tag = 'Advance as per Proforma ' + piNo, hit = '';
+  db.rows('Invoices').forEach(function (i) { if (!hit && i.Kind === 'Advance' && i.Status !== 'Cancelled' && db.rows('InvoiceLines').some(function (l) { return l.InvNo === i.InvNo && String(l.Description) === tag; })) hit = String(i.InvNo); });
+  return hit;
+}
+function invoiceFromPI(db, jobNo, piNo, o) { // the proforma's amount as an advance invoice (no delivery needed); the balance is invoiced later and sets it off
+  o = o || {};
+  var job = must(db, 'Jobs', 'JobNo', jobNo), pi = must(db, 'Proformas', 'PINo', piNo);
+  if (String(pi.QuoteNo) !== String(job.QuoteNo) || pi.Status === 'Cancelled') throw new Error(piNo + ' is not a live proforma of ' + jobNo);
+  var ex = piInvoiced_(db, piNo); if (ex && !o.force) throw new Error(piNo + ' already invoiced: ' + ex);
+  var amt = r2(num(pi.Amount)), vat = jobVAT_(db, job), inc = jobVATIncl_(db, job);
+  if (!(amt > 0)) throw new Error(piNo + ' has no amount');
+  var net = inc || !vat ? amt : r2(amt - vatOf_(amt, vat, true)); // the proforma amount is the gross figure
+  var lines = [{ ItemCode: '', Description: 'Advance as per Proforma ' + piNo, Unit: 'lot', Qty: 1, Months: '', Rate: net }];
+  return makeInvoice_(db, job, 'Advance', o.date ? toDate(o.date) : today(), null, null, lines);
 }
 function makeInvoice_(db, job, kind, date, a, b, lines) {
   var vatPct = jobVAT_(db, job), inc = jobVATIncl_(db, job), sub = r2(sum(lines, lineAmt)), tot = grossOf_(sub, vatPct, inc);
-  var adv = Math.min(Math.max(tot, 0), unadjustedAdvance(db, job));
+  var adv = Math.min(Math.max(tot, 0), unadjustedAdvance(db, job, kind === 'Advance'));
   var inv = {
     InvNo: nextId(db, 'INV', date), Kind: kind, InvDate: toDate(date), CustID: job.CustID, JobNo: job.JobNo,
     PeriodFrom: a != null ? fromDay(a) : '', PeriodTo: b != null ? fromDay(b) : '', VATPct: vatPct, AdvanceAdjusted: adv, Status: 'Draft',
