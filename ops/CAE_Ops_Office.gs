@@ -4530,7 +4530,7 @@ function officeSupActive(token, id, ev, on) {
 // Codes: NOACCESS, BUSY, SLOW, BADINPUT|field, NOTFOUND, STALE, NOTHING, BILLERR|text, INVSTATE|status, INVPAID|amount, INVLATER|invoice, OVERPAY|open, RCSTATE|status, NOPDF.
 var OAR_TABS_ = ['Invoices', 'InvoiceLines', 'Payments', 'Allocations', 'Proformas', 'Notes', 'Variations', 'Challans', 'ChallanLines', 'StockMoves', 'OffHire', 'Damage'];
 var OAR_INV_ = /^CAE\/INV\/20\d\d\/\d{3,6}$/, OAR_MR_ = /^CAE\/MR\/20\d\d\/\d{3,6}$/, OAR_METHODS_ = ['Bank transfer', 'Cheque', 'Pay order', 'Cash'] /* B4 (29 Nov, user): cash accepted, no limit */, OAR_INV_COLS_ = ['MadeBy', 'CancelReason'];
-var OAR_DOC_ = { PI: 1, INV: 1, DN: 1 }, OAR_KINDS_ = ['hire', 'stage', 'quote'], OAR_NONCE_ = 'Nonce'; // CR AC2 F3: the nonce kept in the row (durable; the cache only speeds it up)
+var OAR_DOC_ = { PI: 1, INV: 1, DN: 1 }, OAR_KINDS_ = ['hire', 'stage', 'quote', 'advance'], OAR_NONCE_ = 'Nonce'; // CR AC2 F3: the nonce kept in the row (durable; the cache only speeds it up)
 var OAR_F05_ = ['CAE-AC-F05', 'Money receipt (payment received from a customer)', 'AC', 'Form', 'Accounts Head', 'Active', 'Receipt', '']; // in the register by oArSetup_ (the D1 seed list stays as it was)
 ODOC_SRC_['CAE-AC-F05'] = ['Payments', 'PayID', function (r) { return String(r.Direction) === 'In'; }];
 ODOC_PDF_.Receipt = 'CAE-AC-F05'; OPDF_.Receipt = ['Payments', 'PayID', 'PayDate', 'Receipts']; OSG_COMM_.Receipt = 1; if (ODOC_SYS_.indexOf('Receipt') < 0) ODOC_SYS_.push('Receipt');
@@ -4576,6 +4576,11 @@ function oArStages_(db, j) { // the job's stages with their amounts (none: [])
   if (blank(j.QuoteNo) || !db.hasTab('Milestones')) return [];
   return milestoneAmounts(db, String(j.QuoteNo)).map(function (x) { return { n: num(x.row.StageNo), name: oUncell_(x.row.Stage), pct: r2(num(x.row.Pct) * 100), amt: x.amount, st: String(x.row.Status || 'Pending'), inv: oUncell_(x.row.InvNo) }; });
 }
+function oArHireBilled_(db, jn) { return db.rows('Invoices').some(function (i) { return String(i.JobNo) === jn && i.Status !== 'Cancelled' && (i.Kind === 'Hire' || i.Kind === 'Final'); }); } // a hire job is billed by the hire engine OR by its whole quote, never both
+function oArPis_(db, j) { // the job's live proformas not yet turned into an invoice
+  if (blank(j.QuoteNo)) return [];
+  return db.rows('Proformas').filter(function (p) { return !blank(p.PINo) && String(p.QuoteNo) === String(j.QuoteNo) && String(p.Status) !== 'Cancelled' && num(p.Amount) > 0 && !piInvoiced_(db, String(p.PINo)); }).map(function (p) { return { no: String(p.PINo), amt: r2(num(p.Amount)) }; });
+}
 function oArQuoteDone_(db, jn) { return db.rows('Invoices').some(function (i) { return String(i.JobNo) === jn && i.Status !== 'Cancelled' && (i.Kind === 'Sale' || i.Kind === 'Service'); }); }
 function officeArList(token) {
   var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
@@ -4598,8 +4603,9 @@ function officeArList(token) {
   var hs = oStMap_(); db.rows('Challans').forEach(function (c) { if (c.Kind === 'Delivery' && c.Status === 'Posted' && !blank(c.JobNo)) hs[String(c.JobNo)] = 1; });
   var jobs = Object.keys(X.jobs).sort().filter(function (n) { return oArJobOk_(X.jobs[n]); }).map(function (n) {
     var j = X.jobs[n], o = { no: n, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: String(j.CustID || ''), name: X.cust(j), type: String(j.JobType || ''), basis: oUncell_(j.HireBasis), st: String(j.Status || '') };
-    o.hire = oArHireJob_(j) && !!hs[n]; o.stages = oArStages_(db, j); o.quoteInv = (j.JobType === 'Sale' || j.JobType === 'Service') && !blank(j.QuoteNo) && !oArQuoteDone_(db, n); return o;
-  }).filter(function (o) { return o.hire || o.quoteInv || o.stages.some(function (s) { return s.st === 'Pending' || s.st === 'Reached'; }); });
+    var hb = oArHireBilled_(db, n), qd = oArQuoteDone_(db, n); // no delivery needed for the advance (PI) or the whole quote; hire and whole-quote billing exclude each other
+    o.hire = oArHireJob_(j) && !!hs[n] && !qd; o.stages = oArStages_(db, j); o.quoteInv = !blank(j.QuoteNo) && !qd && !(oArHireJob_(j) && hb); o.pis = oArPis_(db, j); return o;
+  }).filter(function (o) { return o.hire || o.quoteInv || o.pis.length || o.stages.some(function (s) { return s.st === 'Pending' || s.st === 'Reached'; }); });
   return { can: { make: oArCan_(a), head: oArHead_(a) }, today: oDayOf_(env.now()), invs: invs, rcs: rcs, pis: pis, dns: dns, nts: oB12Nts_(db, NET), dmg: oB12Dmg_(db, X), custs: custs, jobs: jobs, methods: OAR_METHODS_.slice() };
 }
 function officeInvGet(token, no) {
@@ -4634,7 +4640,7 @@ function officeInvMake(token, x) {
       if (!op) { op = { job: jn, kind: kind, had: db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn; }).map(function (i) { return String(i.InvNo); }) }; env.put(K, op); } // CR AC2 F6: just before the engine writes (durable)
       try { return f(); } catch (e) { var m = String(e && e.message || e); if (/^(BADINPUT|NOTHING|BUSY|SLOW|NOACCESS|STALE)\b/.test(m)) throw e; oFail_('BILLERR|' + m.replace(/[\r\n|]+/g, ' ').slice(0, 160)); } };
     if (kind === 'hire') {
-      if (!oArHireJob_(j)) oFail_('BADINPUT|kind');
+      if (!oArHireJob_(j) || oArQuoteDone_(db, jn)) oFail_('BADINPUT|kind');
       var P = num(S(db, 'HirePeriodDays', 30)) || 30, rule = S(db, 'PartPeriodRule', 'Full period');
       made = run(function () { return billJob_(db, j, oQDn_(date), P, rule); }).map(function (r) { return r.no; });
       var all = mine(); if (all.length) return oArMade_(env, db, K, x.nonce, all, L, all.length > made.length); // CR AC2 F6: a retry after a failure in a later period -> every invoice this nonce made
@@ -4646,8 +4652,12 @@ function officeInvMake(token, x) {
       if (!want.length) oFail_('NOTHING');
       if (st.some(function (s) { return s.st === 'Reached' && !pick[s.n]; })) oFail_('BADINPUT|stages (a reached stage is always invoiced)');
       made = [run(function () { st.forEach(function (s) { if (pick[s.n] && s.st === 'Pending') reachMilestone(db, String(j.JobNo), s.n, date); }); return invoiceMilestones(db, String(j.JobNo), { date: date }); }).no];
+    } else if (kind === 'advance') {
+      var pn = typeof x.pi === 'string' ? x.pi : '', pr = pn ? oArPis_(db, j).filter(function (p) { return p.no === pn; })[0] : null;
+      if (!pr) oFail_(pn && find(db.rows('Proformas'), 'PINo', pn) && piInvoiced_(db, pn) ? 'NOTHING' : 'BADINPUT|pi');
+      made = [run(function () { return invoiceFromPI(db, jn, pn, { date: date }); }).no];
     } else {
-      if ((j.JobType !== 'Sale' && j.JobType !== 'Service') || blank(j.QuoteNo)) oFail_('BADINPUT|kind');
+      if (blank(j.QuoteNo) || (oArHireJob_(j) && oArHireBilled_(db, jn))) oFail_('BADINPUT|kind');
       if (oArQuoteDone_(db, String(j.JobNo))) oFail_('NOTHING');
       made = [run(function () { return invoiceFromQuote(db, String(j.JobNo), { date: date }); }).no];
     }
@@ -4685,6 +4695,7 @@ function officeInvCancel(token, no, ev, why) {
     if (String(i.Status) === 'Cancelled' && left().length) { back(); return { no: n, again: true }; } // CR AC2 F9: a cancel that stopped half-way: its stages finished now
     oArInvHold_(db, i, ev);
     var paid = r2(oArNet_(db)['INV|' + n] || 0); if (paid > 0.005) oFail_('INVPAID|' + paid);
+    if (i.Kind === 'Advance') { var sets = db.rows('Invoices').filter(function (r) { return String(r.JobNo) === String(i.JobNo) && String(r.InvNo) !== n && r.Status !== 'Cancelled' && num(r.AdvanceAdjusted) > 0.005; })[0]; if (sets) oFail_('INVADV|' + String(sets.InvNo)); } // a later invoice already sets this advance off
     var cnx = cnOn_(db, n); if (cnx > 0.005) oFail_('INVCN|' + cnx); // B12: cancel its credit notes first
     if (i.Kind === 'Hire' || i.Kind === 'Final') { // a gap in the hire periods would never be billed again
       var dn = function (r) { return oQDn_(r.PeriodFrom) || oQDn_(r.InvDate) || 0; }, me = dn(i);
