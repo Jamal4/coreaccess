@@ -520,7 +520,7 @@ function makePdf(db, what, no, o) {
   o = o || {};
   if (!PDF_SPECS[what]) throw new Error('Unknown document ' + what);
   var spec = PDF_SPECS[what](db, no), co = co_(db);
-  var root = o.folder || subFolder_(subFolder_(opsFolder_(db), 'PDF'), spec.folder), keep = S(db, 'KeepPdfDocs', 'Yes') === 'Yes';
+  var root = o.folder || subFolder_(subFolder_(opsFolder_(db), 'PDF'), spec.folder), keep = S(db, 'KeepPdfDocs', 'No') === 'Yes';
   var docDir = keep ? subFolder_(root, 'Editable') : root;
   trashSame_(docDir, spec.file); trashSame_(root, spec.file + '.pdf');
   var copy = DriveApp.getFileById(baseDocId_(db)).makeCopy(spec.file, docDir), doc = DocumentApp.openById(copy.getId());
@@ -652,7 +652,7 @@ function upgradeO3(db, o) {
     m.getRange(2, mh.indexOf('Status') + 1, 999, 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['Pending', 'Reached', 'Invoiced', 'Cancelled'], true).build());
   }
   var setRows = [['MilestoneStages', 'Erection complete:40|Mid-way:30|Dismantling complete:30', 'Default stages (name:% | …) for lump-sum lines with Billing = Milestone. To confirm.'],
-    ['DocBaseID', o.docBaseId || '', 'Google Doc "CAE Doc Base" in Templates (letterhead, header, footer)'], ['KeepPdfDocs', 'Yes', 'Keep the editable Google Doc next to each PDF (PDF/<type>/Editable)']];
+    ['DocBaseID', o.docBaseId || '', 'Google Doc "CAE Doc Base" in Templates (letterhead, header, footer)'], ['KeepPdfDocs', 'No', 'Keep the editable Google Doc next to each PDF (PDF/<type>/Editable)']];
   setRows.forEach(function (r) { var x = find(db.rows('Settings'), 'Key', r[0]); if (!x) { db.insert('Settings', { Key: r[0], Value: r[1], Notes: r[2] }); done.push('Settings.' + r[0]); } else if (blank(x.Value) && r[1]) db.update('Settings', x, { Value: r[1] }); });
   if (!find(db.rows('Sequences'), 'SeqKey', 'MS')) { db.insert('Sequences', { SeqKey: 'MS', Prefix: 'MS-', Year: '', Pad: 5, LastNo: 0 }); done.push('Sequences.MS'); }
   // Terms: reword Rental (only where the text is still the original), then add Project / Service / Sale / PO sets once.

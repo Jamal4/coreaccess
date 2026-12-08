@@ -4598,7 +4598,7 @@ function officeArList(token) {
   var hs = oStMap_(); db.rows('Challans').forEach(function (c) { if (c.Kind === 'Delivery' && c.Status === 'Posted' && !blank(c.JobNo)) hs[String(c.JobNo)] = 1; });
   var jobs = Object.keys(X.jobs).sort().filter(function (n) { return oArJobOk_(X.jobs[n]); }).map(function (n) {
     var j = X.jobs[n], o = { no: n, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: String(j.CustID || ''), name: X.cust(j), type: String(j.JobType || ''), basis: oUncell_(j.HireBasis), st: String(j.Status || '') };
-    o.hire = oArHireJob_(j) && !!hs[n]; o.stages = oArStages_(db, j); o.quoteInv = (j.JobType === 'Sale' || j.JobType === 'Service') && !blank(j.QuoteNo) && !oArQuoteDone_(db, n); return o;
+    o.hire = oArHireJob_(j) && !!hs[n]; o.stages = oArStages_(db, j); o.quoteInv = !blank(j.QuoteNo) && !oArQuoteDone_(db, n); // 8 Dec: any job with a quote can be billed from the quote, no delivery needed return o;
   }).filter(function (o) { return o.hire || o.quoteInv || o.stages.some(function (s) { return s.st === 'Pending' || s.st === 'Reached'; }); });
   return { can: { make: oArCan_(a), head: oArHead_(a) }, today: oDayOf_(env.now()), invs: invs, rcs: rcs, pis: pis, dns: dns, nts: oB12Nts_(db, NET), dmg: oB12Dmg_(db, X), custs: custs, jobs: jobs, methods: OAR_METHODS_.slice() };
 }
@@ -4647,7 +4647,7 @@ function officeInvMake(token, x) {
       if (st.some(function (s) { return s.st === 'Reached' && !pick[s.n]; })) oFail_('BADINPUT|stages (a reached stage is always invoiced)');
       made = [run(function () { st.forEach(function (s) { if (pick[s.n] && s.st === 'Pending') reachMilestone(db, String(j.JobNo), s.n, date); }); return invoiceMilestones(db, String(j.JobNo), { date: date }); }).no];
     } else {
-      if ((j.JobType !== 'Sale' && j.JobType !== 'Service') || blank(j.QuoteNo)) oFail_('BADINPUT|kind');
+      if (blank(j.QuoteNo)) oFail_('BADINPUT|kind');
       if (oArQuoteDone_(db, String(j.JobNo))) oFail_('NOTHING');
       made = [run(function () { return invoiceFromQuote(db, String(j.JobNo), { date: date }); }).no];
     }

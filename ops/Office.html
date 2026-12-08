@@ -3260,7 +3260,7 @@ function arMake(job0){
   shell('Accounts · Make invoice',h);
   var g=function(i){var x=document.getElementById(i);return x?x.value.trim():'';},job=function(){var n=g('aij');return D.jobs.filter(function(j){return j.no===n;})[0]||null;};
   var upd=function(){var j=job(),kw=document.getElementById('aikw'),sw=document.getElementById('aisw'),k=[];
-    if(j){if(j.hire)k.push({v:'hire',t:'Hire — every period started up to the date'});if(j.stages.some(function(s){return s.st==='Pending'||s.st==='Reached';}))k.push({v:'stage',t:'Stage payment (milestones)'});if(j.quoteInv)k.push({v:'quote',t:(j.type==='Sale'?'Sale':'Service')+' — the quote\'s lines'});}
+    if(j){if(j.hire)k.push({v:'hire',t:'Hire — every period started up to the date'});if(j.stages.some(function(s){return s.st==='Pending'||s.st==='Reached';}))k.push({v:'stage',t:'Stage payment (milestones)'});if(j.quoteInv)k.push({v:'quote',t:(j.type==='Sale'?'Sale — the quote\'s lines':j.type==='Service'?'Service — the quote\'s lines':'From the quote (no delivery needed; advance is set off)')});}
     var cur=g('aik');kw.innerHTML=j?'<div class="f2">'+chSel('aik','Invoice for',k,k.some(function(x){return x.v===cur;})?cur:(k[0]||{}).v)+'<span class="tag" style="align-self:center">'+esc(j.name)+' · '+esc(j.type)+(j.basis?' · '+esc(j.basis):'')+' · '+esc(j.st)+'</span></div>':'';
     var kk=g('aik');document.getElementById('aid').parentNode.querySelector('span').textContent=kk==='hire'?'Bill up to (today or earlier)':'Invoice date';
     sw.innerHTML=j&&kk==='stage'?'<div class="tblw"><table class="ltab"><thead><tr><th></th><th>Stage</th><th class="r">%</th><th class="r">Amount</th><th>Status</th></tr></thead><tbody>'+j.stages.map(function(s){var can=s.st==='Pending'||s.st==='Reached';
