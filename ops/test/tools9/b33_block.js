@@ -145,4 +145,9 @@
             var L = ['officeQuoteCorrect', 'officePoCorrect', 'officeBillCorrect', 'officeExpCorrect', 'officeStockInCorrect', 'officePvCorrect', 'officeSweep'];
             EQ('B33-9 every new call is on the web list and starts with officeGate_', L.filter(function (f) { return OFFICE_WEB_API_.indexOf(f) < 0 || !/officeGate_\(token/.test(String((OFFICE_G_[f] && OFFICE_G_[f].officeRaw_) || OFFICE_G_[f])); }).join() || 'all', 'all');
           });
+          // B33-10 (live-run finding): the move type the stock-in correction posts is allowed in the strict StockMoves.RefType dropdown by the B33 upgrade
+          T2(function () {
+            var up = String(oB33Up_), sc = String(officeStockInCorrect);
+            EQ('B33-10 officeStockInCorrect posts RefType GRN-Correct and runs oB33Up_ first; oB33Up_ allows GRN-Correct in StockMoves.RefType through ensureAllowed_ (guarded for the harness)', [/GRN-Correct/.test(sc), sc.indexOf('oB33Up_(db)') > 0 && sc.indexOf('oB33Up_(db)') < sc.indexOf('oB8Moves_'), /ensureAllowed_\(db, 'StockMoves', 'RefType', \['GRN-Correct'\]\)/.test(up), /db\.ss && typeof ensureAllowed_/.test(up)].join('|'), 'true|true|true|true');
+          });
         } catch (e) { eq('B33 block threw after ' + LAST, String(e && e.stack || e).slice(0, 400), ''); } })();

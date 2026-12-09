@@ -6163,7 +6163,11 @@ OFFICE_WEB_API_.push('officeInvCorrect', 'officeRcCorrect', 'officeRcRelease', '
 // Same rules as B31 / B32: Admin / directors only, reason (5-200 chars) + ev stale check, the number never changes, Log `Correct …` line with before → after, Rev +1,
 // AfterSent = Yes once sent (cleared when e-mailed again), PDF replaced after the lock (a failed PDF never undoes the correction), money below what is paid = overpaid, never blocked.
 var OB33_COLS_ = [['Quotes', 'AfterSent'], ['POs', 'Rev'], ['POs', 'AfterSent'], ['Bills', 'Rev'], ['Expenses', 'Rev'], ['StockIns', 'Rev']];
-function oB33Up_(db) { var d = []; OB33_COLS_.forEach(function (c) { if (oB32Col_(db, c[0], c[1])) d.push(c[0] + '.' + c[1]); }); if (d.length) log_(db, 'Upgrade B33', '', d.join(', ')); }
+function oB33Up_(db) {
+  var d = []; OB33_COLS_.forEach(function (c) { if (oB32Col_(db, c[0], c[1])) d.push(c[0] + '.' + c[1]); }); if (d.length) log_(db, 'Upgrade B33', '', d.join(', '));
+  // the stock-in correction posts moves with RefType GRN-Correct; StockMoves.RefType is a strict dropdown, so the value must be allowed first (found in the B33 live run: without it the move row was half written)
+  if (db.ss && typeof ensureAllowed_ === 'function') { try { var a = ensureAllowed_(db, 'StockMoves', 'RefType', ['GRN-Correct']); if (a && a.length) log_(db, 'Upgrade B33', '', 'StockMoves.RefType + ' + a.join(', ')); } catch (e) { /* no dropdown there */ } }
+}
 function oB33QSnap_(db, q) {
   var no = String(q.QuoteNo), j = oQJob_(db, no), ls = oQLines_(db, no);
   return { cust: String(q.CustID || ''), site: String(q.SiteID || ''), adv: r2(num(q.AdvancePct) * 100), vat: oB4Mode_(q), vatp: r2(num(q.VATPct) * 100), cash: cashOk_(q), n: ls.length, sub: r2(sum(ls.filter(function (l) { return l.Selected === 'Yes'; }), lineAmt)), tot: oCuQTot_(db, q, no), job: j ? String(j.JobNo) : '', cv: j ? oCtValue_(db, j, q) : null };
