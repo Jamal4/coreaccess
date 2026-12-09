@@ -1909,7 +1909,7 @@ function nctFree(r){r=r||{};return {no:cuS(r.no),st:cuS(r.st)||'Draft',cust:cuS(
 function nctStaff(s){s=s||{};return {id:cuS(s.id),name:cuS(s.name)};}
 function nctFull(r){
   r=r||{};var o=nct(r),L=r.lists||{},sd=r.sd||{};
-  o.site=cuS(r.site);o.pmName=cuS(r.pmName);o.notes=cuS(r.notes);o.qStatus=cuS(r.qStatus);o.sector=cuS(r.sector);if(isDay(r.today))CT.today=r.today;o.closed=r.closed===true;o.ev=typeof r.ev==='number'?r.ev:0;o.money=r.money===true;o.can=r.can===true;
+  o.site=cuS(r.site);o.pmName=cuS(r.pmName);o.notes=cuS(r.notes);o.qStatus=cuS(r.qStatus);o.sector=cuS(r.sector);if(isDay(r.today))CT.today=r.today;o.closed=r.closed===true;o.ev=typeof r.ev==='number'?r.ev:0;o.money=r.money===true;o.can=r.can===true;o.cor=r.cor===true;
   o.lines=cuArr(r.lines).map(function(l){l=l||{};return {id:cuS(l.id),n:+l.n||0,desc:cuS(l.desc),size:cuS(l.size),unit:cuS(l.unit),qty:ctNum(l.qty),months:ctNum(l.months),fab:l.fab===true,rate:ctNum(l.rate),amount:ctNum(l.amount)};}).filter(function(l){return l.id;});
   o.fab=o.lines.filter(function(l){return l.fab;}).length;
   o.lists={status:cuArr(L.status).map(cuS).filter(Boolean),sd:cuArr(L.sd).map(cuS).filter(Boolean)};o.staff=cuArr(r.staff).map(nctStaff).filter(function(s){return s.id;});
@@ -1999,7 +1999,7 @@ function ctDraw(){
   var M=c.money,E=c.can,adv=c.adv,base=c.pi&&c.pi.amount!=null?c.pi.amount:adv,left=base==null?null:Math.max(0,ctR2(base-c.paid)),pct=c.advPct==null?null:ctR2(c.advPct*100);
   var h='<div class="qhead"><div><h2>'+esc(c.job)+'</h2><div class="sub">'+esc([c.cust,c.project].filter(Boolean).join(' · '))+'</div><div class="qrow" style="margin-top:8px"><span class="pill '+ctJs(c.status)+'">'+esc(c.status)+'</span>'+(c.type?'<span class="pill ty">'+esc(c.type)+'</span>':'')+'</div></div>'+
     '<div class="qacts">'+(function(){var gE=gq(!c.closed,[c.status==='Cancelled'?'CANCELLED':'CLOSED','contract'],E,gdLv('SC',2)); /* B27: greyed with why */
-      return gdB(gE,'<button type="button" class="btn btn-ghost btn-sm" id="tedit">'+ic('edit')+'Edit order</button>')+(M&&c.quote?gdB(gE===true?gq(!c.pi,'PIMADE',c.value>0,'NOTOTAL'):gE,'<button type="button" class="btn btn-primary btn-sm" id="tadv">'+ic('cash')+'Advance invoice (PI)</button>'):'')+gdB(gE,'<button type="button" class="btn btn-danger btn-sm" id="tcx">'+ic('ban')+'Cancel contract</button>');})()+
+      return gdB(gE,'<button type="button" class="btn btn-ghost btn-sm" id="tedit">'+ic('edit')+'Edit order</button>')+(M&&c.quote?gdB(gE===true?gq(!c.pi,'PIMADE',c.value>0,'NOTOTAL'):gE,'<button type="button" class="btn btn-primary btn-sm" id="tadv">'+ic('cash')+'Advance invoice (PI)</button>'):'')+gdB(gE,'<button type="button" class="btn btn-danger btn-sm" id="tcx">'+ic('ban')+'Cancel contract</button>')+(M?gdB(gq(c.cor,gdLv('AC',3)),'<button type="button" class="btn btn-ghost btn-sm" id="tcor" title="Fix the order after a PI, invoice or receipt exists, or on a closed order. Asked twice and logged. Needs a Director or Accounts level 3.">'+ic('edit')+'Correct order</button>'):'')+(M&&c.pi&&c.pi.no&&c.pi.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="tpic" title="Open this PI to correct it or revise the advance.">'+ic('edit')+'Correct / revise PI</button>':'');})()+
     (c.quote?'<button type="button" class="btn btn-ghost btn-sm" id="tquote">'+ic('doc')+'Quote '+esc(c.quote)+'</button>':'')+(M&&c.pi&&c.pi.no&&c.pi.status!=='Cancelled'?'<button type="button" class="btn btn-ghost btn-sm" id="tpip">'+ic('doc')+'PI PDF</button>'+docBtns('tpi',E)+esBtn('PI',c.pi.no):'')+'</div></div>';
   if(c.closed)h+='<div class="lockn">'+ic('lock')+'<div>'+(c.status==='Cancelled'?'Cancelled':'Closed')+' contract — read only.</div></div>';
   h+='<div class="qgrid"><div class="box"><h4>Client order</h4>'+cuKv([['Kind',CT_KN[c.kind]],['Number',c.no?esc(c.no):'<span class="tag chg">not given yet</span>'],['Date',fmtDay(c.date)],['Project manager',esc(c.pmName)||'—'],['From quote',c.quote?esc(c.quote)+(c.qStatus?' ('+esc(c.qStatus)+', locked)':' (locked)'):'—'],['Sector',esc(c.sector)||'—']])+'</div>';
@@ -2023,7 +2023,7 @@ function ctDraw(){
   var tc=document.getElementById('tch');if(tc)tc.onclick=function(e){var b=e.target.closest?e.target.closest('.qcard'):null;if(!b)return;var x=c.ch.filter(function(y){return y.no===b.getAttribute('data-c');})[0];
     CH.tile=x?chTileOf(x.kind):'dos';var jn=c.job;chView(b.getAttribute('data-c'),{t:'Contract '+jn,go:function(){viewContract(jn);}});};
   if(!E)return;
-  var te=document.getElementById('tedit');if(te)te.onclick=function(){ctEditDlg(c);};
+  var te=document.getElementById('tedit');if(te)te.onclick=function(){ctEditDlg(c);};var tco=document.getElementById('tcor');if(tco)tco.onclick=function(){ctEditDlg(c,true);};var tpc=document.getElementById('tpic');if(tpc)tpc.onclick=function(){arOpenPi(c.pi.no);};
   var ab=document.getElementById('tadv');if(ab)ab.onclick=function(){ctAdvDlg(c);};
   var cx=document.getElementById('tcx');if(cx)cx.onclick=function(){ctCancelDlg(c);};
   [['tpip',false],['tpipr',true]].forEach(function(x){var b=document.getElementById(x[0]);if(b)b.onclick=function(){arPdf('officePiPdf',c.pi.no,this,x[1]);};});var pm=document.getElementById('tpiem');if(pm)pm.onclick=function(){docMailDlg('PI',c.pi.no);};
@@ -2125,20 +2125,21 @@ function ctCancelDlg(c){
       dlgErr(errText(m));});
   };
 }
-function ctEditDlg(c){
+function ctEditDlg(c,cor){
   var M=c.money,kind=c.kind,st=c.lists.status.slice();if(st.indexOf(c.status)<0)st.unshift(c.status);
   var sd=c.lists.sd.slice();if(!sd.length)sd=['None'];if(sd.indexOf(c.sd.status)<0)sd.unshift(c.sd.status);
-  var my=openDlg('<h3 id="dlgt">Edit order</h3><p class="sub">'+esc(c.job)+' · changes are logged.</p><div id="derr"></div><span class="lbl">Client order</span><div style="margin-bottom:14px">'+ctSeg('tk',CT_KINDS,kind)+'</div>'+
+  var my=openDlg('<h3 id="dlgt">'+(cor?'Correct order':'Edit order')+'</h3><p class="sub">'+esc(c.job)+(cor?' · works after a PI, invoice or receipt, and on a closed order. Asked twice, logged before → after.':' · changes are logged.')+'</p><div id="derr"></div><div id="cf1"><span class="lbl">Client order</span><div style="margin-bottom:14px">'+ctSeg('tk',CT_KINDS,kind)+'</div>'+
     '<div class="f2">'+cuFld('tn','PO / WO no.',c.no,{m:60})+cuFld('td','Order date',c.date,{t:'date'})+'</div>'+
     '<div class="f2">'+ctSel('tp','Project manager',ctPmOpts(c.staff,c.pm),c.pm)+ctSel('ts','Status',st.map(function(s){return [s,s];}),c.status)+'</div>'+
-    (M?'<div class="f2"><label class="fld"><span>Advance %</span><input class="inp np" id="ta" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="'+(c.advPct==null?'':ctR2(c.advPct*100))+'"'+(c.pi?' readonly':'')+' autocomplete="off">'+(c.pi?'<small>Advance PI '+esc(c.pi.no)+' is made — change the PI instead.</small>':'')+'</label>'+
+    (M?'<div class="f2"><label class="fld"><span>Advance %</span><input class="inp np" id="ta" type="number" min="0" max="100" step="0.01" inputmode="decimal" value="'+(c.advPct==null?'':ctR2(c.advPct*100))+'"'+(c.pi&&!cor?' readonly':'')+' autocomplete="off">'+(c.pi?(cor?'<small>PI '+esc(c.pi.no)+' keeps its amount — Revise PI after this.</small>':'<small>Advance PI '+esc(c.pi.no)+' is made — use Revise PI, or Correct order.</small>'):'')+'</label>'+
       cuFld('tsa','Security deposit (Tk)',c.sd.amount||'',{im:'decimal',m:14})+'</div><div class="f2">'+cuFld('tsc','Deposit cheque no.',c.sd.cheque,{m:40})+ctSel('tss','Deposit status',sd.map(function(s){return [s,s];}),c.sd.status)+'</div>'+b4Fields('tvt','tcs',c.vat,c.cash):'')+
     '<label class="fld"><span>Notes</span><textarea class="inp np" id="to" maxlength="500">'+esc(c.notes)+'</textarea></label>'+
     '<div class="note">'+ic('alert')+'<span>Changing the PO / WO no. marks the PDFs of this job\'s open (Draft) invoices / challans / notes as old — they print that number.</span></div>'+
-    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Save changes</button></div>');
-  var yes=document.getElementById('dyes'),v=function(i){return document.getElementById(i).value.trim();};
+    (cor?'<label class="fld"><span>Reason (kept in the log)</span><input class="inp" id="cwhy" maxlength="200" autocomplete="off" placeholder="e.g. cash deal, advance is 50 %"></label>':'')+'</div><div id="cf2" style="display:none"></div>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">'+(cor?'Review':'Save changes')+'</button></div>');
+  var yes=document.getElementById('dyes'),v=function(i){return document.getElementById(i).value.trim();},corS=0;
   ctSegOn('tk',function(x){kind=x;});
-  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  document.getElementById('dno').onclick=function(){if(DLG.busy)return;if(corS===1){corS=0;document.getElementById('cf2').style.display='none';document.getElementById('cf1').style.display='';yes.textContent='Review';this.textContent='Cancel';dlgErr('');}else closeDlg();};
   yes.onclick=function(){
     if(DLG.busy)return;
     var dd=v('td');if(dd&&!isDay(dd)){dlgErr('Please check the order date.');return;}
@@ -2150,23 +2151,36 @@ function ctEditDlg(c){
       if(ss!=='None'&&!(+sa>0)){dlgErr('Deposit status "'+esc(ss)+'" needs an amount.');return;}
       d.sdAmount=sa===''?'':+sa;d.sdCheque=v('tsc');d.sdStatus=ss;d.vat=document.getElementById('tvt').value;d.cash=document.getElementById('tcs').checked;
     }
+    if(cor){d.why=v('cwhy');if(d.why.length<3){dlgErr('Please give a reason (a few words).');return;}
+      if(corS===0){var ln=ctCorLines(c,d);if(!ln.length){dlgErr('Nothing changed.');return;}corS=1;dlgErr('');document.getElementById('cf1').style.display='none';var f2=document.getElementById('cf2');f2.style.display='';
+        f2.innerHTML='<p><b>Correct order '+esc(c.job)+' — are you sure?</b></p>'+corRows(ln)+'<p class="sub">Reason: '+esc(d.why)+'</p><div class="note">'+ic('alert')+'<span>Changes a live contract. PIs, invoices and receipts are not touched — if the advance or VAT changed, the next step shows what to revise.</span></div>';yes.textContent='Yes, correct it';document.getElementById('dno').textContent='Back';return;}}
     DLG.busy=true;busyBtn(yes,true,'Saving…');dlgErr('');
-    call('officeContractSave',S.token,d).then(function(r){
+    call(cor?'officeContractCorrect':'officeContractSave',S.token,d).then(function(r){
       if(my!==DLG.seq)return;DLG.busy=false;closeDlg();
-      var o=r&&+r.old||0;toast(r&&r.same?'Nothing changed.':'Saved.'+(o?' '+o+' open PDF'+(o===1?'':'s')+' of this job marked old.':'')+(r&&r.warn==='LOG'?' (Log entry not written.)':''));viewContract(c.job);
+      var o=r&&+r.old||0;toast(r&&r.same?'Nothing changed.':(cor?'Corrected.':'Saved.')+(o?' '+o+' open PDF'+(o===1?'':'s')+' of this job marked old.':'')+(r&&r.warn==='LOG'?' (Log entry not written.)':''));viewContract(c.job);if(cor&&r&&r.follow&&r.follow.length)ctFollow(c,r.follow);
     },function(m){
       if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);
       var k=code(m).split('|')[0];
       if(k==='STALE'){staleClose(function(){viewContract(c.job);});return;}
       if(k==='CLOSED'){closeDlg();viewContract(c.job);toast('This contract is closed now — nothing saved.');return;}
-      if(k==='PIMADE'){dlgErr('An advance PI is already made — the advance % can\'t change now. Nothing saved.');return;}
-      if(k==='VATLOCK'){dlgErr(b4LockTxt(code(m).split('|')[1]));return;}
+      if(k==='PIMADE'){dlgErr('An advance PI is already made. To change the advance %, use <b>Revise PI</b> (Invoices & receipts › Proformas) or <b>Correct order</b>. Nothing saved.');return;}
+      if(k==='VATLOCK'){dlgErr(b4LockTxt(code(m).split('|')[1])+' Use <b>Correct order</b> (Director) to change it.');return;}
+      if(k==='NOTHING'){dlgErr('Nothing changed.');return;}if(k==='CANCELLED'){closeDlg();viewContract(c.job);toast('This contract is cancelled — read only.');return;}
       if(k==='NOTFOUND'){closeDlg();viewContracts();toast('This contract no longer exists.');return;}
       dlgErr(errText(m));
     });
   };
   setTimeout(function(){if(my===DLG.seq)document.getElementById('tn').focus();},30);
 }
+function ctCorLines(c,d){var l=[],ch=function(n,a,b){if(String(a)!==String(b))l.push([n,String(a)||'—',String(b)||'—']);};
+  ch('Order kind',CT_KN[c.kind]||c.kind,CT_KN[d.kind]||d.kind);ch('Order no.',c.no,d.no);ch('Order date',c.date,d.date);ch('Project manager',c.pm,d.pm);ch('Status',c.status,d.status);ch('Notes',c.notes,d.notes);
+  if(c.money){ch('Advance %',c.advPct==null?'':ctR2(c.advPct*100),d.adv);ch('Security deposit',c.sd.amount||'',d.sdAmount);ch('Deposit cheque',c.sd.cheque,d.sdCheque);ch('Deposit status',c.sd.status,d.sdStatus);ch('VAT',b4VatTxt(c.vat),b4VatTxt(d.vat));ch('Cash accepted',c.cash?'yes':'no',d.cash?'yes':'no');}
+  return l;}
+function ctFollow(c,f){var h='<h3 id="dlgt">Next: bring the documents in line</h3><p class="sub">'+esc(c.job)+' was corrected. These documents keep their own figures until you revise them.</p><div id="derr"></div>',pi=null;
+  f.forEach(function(x){var k=x.split('|');if(k[0]==='PIREV'){pi=k[1];h+='<div class="note">'+ic('alert')+'<span><b>'+esc(k[1])+'</b> asks Tk '+tk(+k[2])+'; at the corrected advance it would be Tk '+tk(+k[3])+'. Receipts stay and move across.</span></div>';}
+    if(k[0]==='VATINV')h+='<div class="note">'+ic('alert')+'<span>'+esc(k[1])+' invoice(s) on this job keep their own VAT figures.</span></div>';});
+  openDlg(h+'<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Later</button>'+(pi?'<button type="button" class="btn btn-primary" id="dyes">Revise '+esc(pi)+'</button>':'')+'</div>');
+  document.getElementById('dno').onclick=function(){closeDlg();};var y=document.getElementById('dyes');if(y)y.onclick=function(){closeDlg();arOpenPi(pi);};}
 function ctAdvDlg(c){
   var my=openDlg('<h3 id="dlgt">Advance invoice (proforma)</h3><p class="sub">'+esc(c.job)+' · '+(c.advPct==null?'—':ctR2(c.advPct*100)+' %')+' of '+ctTk(c.value)+'</p><div id="derr"></div>'+
     '<div class="f2">'+cuFld('taa','Amount (Tk)',c.adv==null?'':c.adv,{im:'decimal',m:14})+cuFld('tad','PI date',ctToday(),{t:'date'})+'</div>'+
@@ -3030,7 +3044,7 @@ function arNorm(r){r=chObj(r);var o={},c=chObj(r.can);o.can={make:c.make===true,
     st:cuS(i.st)||'Draft',m63:cuS(i.m63),pdf:i.pdf===true,by:cuS(i.by),reason:cuS(i.reason),ev:typeof i.ev==='number'?i.ev:null};}).filter(function(i){return i.no;});
   var al=function(a){return cuArr(a).map(function(x){x=chObj(x);return {type:cuS(x.type),no:cuS(x.no),amt:chN(x.amt)};}).filter(function(x){return x.no;});};
   o.rcs=cuArr(r.rcs).map(function(p){p=chObj(p);return {id:cuS(p.id),d:dy(p.d),cust:cuS(p.cust),method:cuS(p.method),ref:cuS(p.ref),bank:cuS(p.bank),amt:chN(p.amt),vds:chN(p.vds),m66:p.m66===true,st:cuS(p.st),notes:cuS(p.notes),by:cuS(p.by),reason:cuS(p.reason),free:chN(p.free),pdf:p.pdf===true,al:al(p.al),was:al(p.was)};}).filter(function(p){return p.id;});
-  o.pis=cuArr(r.pis).map(function(p){p=chObj(p);return {no:cuS(p.no),quote:cuS(p.quote),job:cuS(p.job),cust:cuS(p.cust),d:dy(p.d),amt:chN(p.amt),paid:chN(p.paid),bal:chN(p.bal),st:cuS(p.st)};}).filter(function(p){return p.no;});
+  o.pis=cuArr(r.pis).map(function(p){p=chObj(p);return {no:cuS(p.no),quote:cuS(p.quote),job:cuS(p.job),cust:cuS(p.cust),d:dy(p.d),amt:chN(p.amt),paid:chN(p.paid),bal:chN(p.bal),st:cuS(p.st),ev:typeof p.ev==='number'?p.ev:0,over:chN(p.over)||0,after:p.after===true,rep:cuS(p.rep),repl:cuS(p.repl),rev:chN(p.rev)||0,desc:cuS(p.desc),terms:cuS(p.terms)};}).filter(function(p){return p.no;});
   o.dns=cuArr(r.dns).map(function(n){n=chObj(n);return {no:cuS(n.no),cust:cuS(n.cust),job:cuS(n.job),d:dy(n.d),tot:chN(n.tot),paid:chN(n.paid),bal:chN(n.bal),st:cuS(n.st),reason:cuS(n.reason)};}).filter(function(n){return n.no;});
   o.nts=cuArr(r.nts).map(function(n){n=chObj(n);return {no:cuS(n.no),kind:cuS(n.kind)==='CN'?'CN':'DN',inv:cuS(n.inv),cust:cuS(n.cust),job:cuS(n.job),d:dy(n.d),ex:chN(n.ex),vat:chN(n.vat),tot:chN(n.tot),paid:chN(n.paid),bal:chN(n.bal),st:cuS(n.st)||'Draft',reason:cuS(n.reason),by:cuS(n.by),why:cuS(n.why),pdf:n.pdf===true};}).filter(function(n){return n.no;});
   o.dmg=cuArr(r.dmg).map(function(g){g=chObj(g);return {job:cuS(g.job),cust:cuS(g.cust),name:cuS(g.name),type:cuS(g.type),rows:cuArr(g.rows).map(function(x){x=chObj(x);return {id:cuS(x.id),item:cuS(x.item),name:cuS(x.name),ch:cuS(x.ch),dmg:chN(x.dmg),lost:chN(x.lost),charge:cuS(x.charge),amt:typeof x.amt==='number'&&isFinite(x.amt)?x.amt:null,miss:x.miss===true};}).filter(function(x){return x.id;})};}).filter(function(g){return g.job&&g.rows.length;}); /* B12 */
@@ -3052,12 +3066,14 @@ function arOpen(cust){var D=AR.d,o=[];if(!D||!cust)return o; /* the customer's o
 function arErr(m){var k=code(m).split('|');
   switch(k[0]){
     case 'NOTHING': return 'Nothing new to do — e.g. nothing left to bill for that job up to that date, or nothing changed.';
+    case 'PARTYRCT': return 'Receipt <b>'+esc(k[1]||'')+'</b> from another customer is applied to this PI. Change that receipt\'s customer first, then the PI.';
+    case 'QUOTEPI': return 'That quotation already has a PI (<b>'+esc(k[1]||'')+'</b>). Correct or revise that one instead.';
     case 'BILLERR': return 'The invoice could not be made: '+esc(k.slice(1).join(' '))+'.';
     case 'OVERPAY': return 'More than is open on that document / receipt (Tk '+tk(k[1])+').';
     case 'INVPAID': return 'Tk '+tk(k[1])+' is already received on this invoice, so it can\'t be cancelled. Cancel that receipt first.';
     case 'INVADV': return 'A later invoice (<b>'+esc(k[1]||'')+'</b>) already sets this advance off. Cancel that one first.';
     case 'INVLATER': return 'A later hire invoice (<b>'+esc(k[1]||'')+'</b>) exists for this job. Cancel the latest one first, or the gap would never be billed again.';
-    case 'INVSTATE': return 'This invoice is <b>'+esc(k[1]||'closed')+'</b>.';
+    case 'INVSTATE': return 'This document is <b>'+esc(k[1]||'closed')+'</b>.';
     case 'RCSTATE': return 'This receipt is already <b>'+esc(k[1]||'closed')+'</b>.';
     case 'NOPDF': return 'No up-to-date PDF yet: Accounts must remake it.';
     case 'INVCN': return 'Tk '+tk(k[1])+' is credited on this invoice by credit note(s). Cancel them first.';
@@ -3089,7 +3105,7 @@ function arListUi(){
   var late=D.invs.filter(function(i){return i.bal>0.005&&i.due&&i.due<D.today;}).length,chq=D.rcs.filter(function(p){return p.st==='Pending';}).length;
   document.getElementById('arsum').innerHTML='<div class="box" style="margin-bottom:12px"><div class="meta"><span>Customers owe</span><b>Tk '+tk(owed)+(late?' · <span style="color:var(--orange)">'+late+' past due</span>':'')+'</b><span>Advance asked (open PIs)</span><b>Tk '+tk(adv)+'</b>'+
     (acc>0.005?'<span>Received, not applied</span><b>Tk '+tk(acc)+'</b>':'')+(chq?'<span>Cheques pending</span><b>'+chq+'</b>':'')+(D.jobs.length&&D.can.make?'<span>Jobs ready to bill</span><b>'+D.jobs.length+'</b>':'')+'</div></div>';
-  var tb=document.getElementById('artb');tb.innerHTML=[['inv','Invoices'],['rc','Receipts'],['nt','Notes'],['cus','Customers']].map(function(x){return '<button type="button" class="chip'+(AR.tab===x[0]?' on':'')+'" data-k="'+x[0]+'" aria-pressed="'+(AR.tab===x[0])+'">'+x[1]+'</button>';}).join('');
+  var tb=document.getElementById('artb');tb.innerHTML=[['inv','Invoices'],['pi','Proformas'],['rc','Receipts'],['nt','Notes'],['cus','Customers']].map(function(x){return '<button type="button" class="chip'+(AR.tab===x[0]?' on':'')+'" data-k="'+x[0]+'" aria-pressed="'+(AR.tab===x[0])+'">'+x[1]+'</button>';}).join('');
   tb.onclick=function(ev){var b=ev.target.closest?ev.target.closest('.chip'):null;if(!b)return;AR.tab=b.getAttribute('data-k');AR.st=AR.tab==='inv'?'open':'all';arListUi();};
   document.getElementById('arst').onclick=function(ev){var b=ev.target.closest?ev.target.closest('.chip'):null;if(!b)return;AR.st=b.getAttribute('data-s');arDraw();};
   arDraw();
@@ -3134,6 +3150,19 @@ function arDraw(){
       menu:function(p){var vd=arVoid(p),C=D.can,pdf=p.pdf||C.make;return tbAct(rO(p),[['Money receipt PDF','#arp','doc',pdf],['Print','#arppr','doc',pdf],['Email','#arpem','mail',pdf&&C.make&&!vd],['E-stamp','[data-es]','okc',pdf&&!vd&&S.user&&isDirector(S.user.depts)],
         ['Apply Tk '+tk(p.free),'#ara','check',gq(!vd,['VOID','receipt'],p.free>0.005,null,C.make,gdLv('AC',2))],['Cheque cleared','#arcl','check',gq(p.st==='Pending',null,C.make,gdLv('AC',2))],['Dishonoured','#ardh','ban',gq(p.st==='Pending',null,C.head,gdLv('AC',3))],['Cancel receipt','#arx','ban',gq(!vd,['VOID','receipt'],C.head,gdLv('AC',3))]]);},
       empty:'No receipts match.'});
+  }else if(AR.tab==='pi'){ /* B31: advance proformas, incl. replaced ones */
+    var pz=D.pis.filter(function(x){return has([x.no,x.cust,arCus(x.cust).name,x.job,x.quote,x.rep,x.repl].join(' '));}),pg=function(x){return x.rep?'rep':x.st==='Cancelled'?'Cancelled':x.over>0.005?'over':x.bal>0.005?'open':'Paid';};
+    cnt={all:pz.length,open:0,Paid:0,over:0,rep:0,Cancelled:0};pz.forEach(function(x){cnt[pg(x)]++;});
+    arChips(S0,[['all','All'],['open','Open'],['Paid','Paid'],['over','Overpaid'],['rep','Replaced'],['Cancelled','Cancelled']],cnt);
+    sh=pz.filter(function(x){return AR.st==='all'||pg(x)===AR.st;}).sort(arNew);
+    document.getElementById('arc').textContent=sh.length+' proforma'+(sh.length===1?'':'s')+' shown · newest first';
+    tbDraw(L,{id:'arpi',title:'Proformas',rows:sh,key:tbF('no'),count:function(t){return t+' proforma'+(t===1?'':'s');},rowCls:function(x){return x.st==='Cancelled'?'ch-cx':'';},
+      cols:[{k:'no',t:'Proforma',v:tbF('no'),h:function(x){return '<span class="qno">'+esc(x.no)+'</span>';}},{k:'cust',t:'Customer',v:function(x){return arCus(x.cust).name;}},{k:'job',t:'Job',v:tbF('job')},{k:'quote',t:'Quote',v:tbF('quote'),off:1},
+        {k:'d',t:'Date',v:tbF('d'),f:fmtDay},{k:'st',t:'Status',v:function(x){return x.rep?'Replaced':x.st;},h:function(x){return (x.rep?'<span class="pill ac-s-Cancelled">Replaced by '+esc(x.rep)+'</span>':acPill(x.st))+(x.over>0.005?' <span class="tag chg">overpaid</span>':'')+(x.after?' <span class="tag chg">resend</span>':'');}},
+        {k:'amt',t:'Amount (Tk)',v:tbF('amt'),n:1,sum:1,f:tk},{k:'paid',t:'Received (Tk)',v:tbF('paid'),n:1,sum:1,f:tk},
+        {k:'bal',t:'Owed (Tk)',v:function(x){return x.bal>0.005?x.bal:null;},n:1,sum:1,f:tk},{k:'over',t:'Overpaid (Tk)',v:function(x){return x.over>0.005?x.over:null;},n:1,sum:1,f:tk}],
+      groups:[{k:'st',t:'Status',v:function(x){return x.rep?'Replaced':x.st;}},{k:'cust',t:'Customer',v:function(x){return arCus(x.cust).name;}},{k:'month',t:'Month',v:function(x){return x.d.slice(0,7);},desc:1,lab:tbMon}],
+      open:function(x){arPiView(x.no);},empty:'No proformas match.'});
   }else if(AR.tab==='nt'){arNtDraw(L,S0,has); /* B12 */
   }else{
     var cs=D.custs.filter(function(c){return has(c.id+' '+c.name+' '+c.phone);});
@@ -3187,6 +3216,74 @@ function arPdf(fn,no,b,pr){
     function(m){busyBtn(b,false);if(w)try{w.close();}catch(x){}if(srvGate(m))return;toast(arErr(m).replace(/<[^>]+>/g,''));});
 }
 function arDocRows(a){return '<div class="tblw"><table class="ltab"><tbody>'+a.map(function(x){return '<tr'+(x.type==='INV'?' class="go" data-i="'+esc(x.no)+'"':'')+'><td><span class="qno">'+esc(x.no)+'</span><small>'+esc(AR_DT[x.type]||x.type)+'</small></td><td class="r">'+tk(x.amt)+'</td></tr>';}).join('')+'</tbody></table></div>';}
+/* ======================= B31 (9 Dec): Correct PI / Revise PI / Correct order — every one asks twice, asks a reason, is logged before -> after ======================= */
+function corRows(l){return '<div class="tblw"><table class="ltab"><thead><tr><th></th><th>Was</th><th>Now</th></tr></thead><tbody>'+l.map(function(x){return '<tr><td>'+esc(x[0])+'</td><td>'+esc(x[1])+'</td><td><b>'+esc(x[2])+'</b></td></tr>';}).join('')+'</tbody></table></div>';}
+function corDlg(c){ /* c: {title,sub,form,yes,collect()->{err}|{lines,run()},note,ok(r),bad(k,m)->true when handled} */
+  var step=1,cur=null,my=openDlg('<h3 id="dlgt">'+esc(c.title)+'</h3><p class="sub">'+c.sub+'</p><div id="derr"></div><div id="cf1">'+c.form+'<label class="fld"><span>Reason (kept in the log)</span><input class="inp" id="cwhy" maxlength="200" autocomplete="off" placeholder="e.g. cash agreed was 80,000"></label></div><div id="cf2" style="display:none"></div>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Review</button></div>');
+  var yes=document.getElementById('dyes'),no=document.getElementById('dno'),F1=document.getElementById('cf1'),F2=document.getElementById('cf2');
+  no.onclick=function(){if(DLG.busy)return;if(step===2){step=1;F2.style.display='none';F1.style.display='';yes.textContent='Review';no.textContent='Cancel';dlgErr('');}else closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;
+    if(step===1){var why=document.getElementById('cwhy').value.trim();var r=c.collect(why);if(r.err){dlgErr(r.err);return;}if(!why||why.length<3){dlgErr('Please give a reason (a few words).');return;}
+      cur=r;step=2;dlgErr('');F1.style.display='none';F2.style.display='';F2.innerHTML='<p><b>'+esc(c.yes)+' — are you sure?</b></p>'+corRows(r.lines)+'<p class="sub">Reason: '+esc(why)+'</p><div class="note">'+ic('alert')+'<span>'+c.note+'</span></div>';yes.textContent='Yes, '+c.yes.toLowerCase();no.textContent='Back';return;}
+    DLG.busy=true;busyBtn(yes,true,'Saving…');dlgErr('');
+    cur.run().then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();c.ok(chObj(r));},function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);yes.textContent='Yes, '+c.yes.toLowerCase();
+      var k=code(m).split('|')[0];if(c.bad&&c.bad(k,m))return;if(k==='STALE'){closeDlg();arFresh(function(){c.again();});toast('It changed meanwhile — reloaded. Check and try again.');return;}dlgErr(arErr(m));});};
+  setTimeout(function(){var f=document.querySelector('#cf1 input');if(my===DLG.seq&&f)f.focus();},30);
+}
+function arOpenPi(no){arLoad(function(){AR.tab='pi';arPiView(no);},function(m){toast(arErr(m).replace(/<[^>]+>/g,''));});}
+function piPdfMsg(r){return r&&r.pdfErr?' The PDF could not be remade — press PDF.':'';}
+function piCorDlg(p){
+  var D=AR.d;corDlg({title:'Correct '+p.no,sub:esc(arCus(p.cust).name)+' · changes are logged and the PDF is remade. The number stays.',yes:'Correct PI',again:function(){arPiView(p.no);},
+    form:'<div class="f2">'+cuFld('pca','Amount (Tk)',p.amt,{im:'decimal',m:14})+cuFld('pcd','PI date',p.d,{t:'date'})+'</div>'+cuFld('pcn','Description',p.desc,{m:200})+'<div class="f2">'+cuFld('pct','Payment terms',p.terms,{m:60})+cuFld('pcq','Quotation no.',p.quote,{m:30})+'</div>'+
+      '<label class="fld"><span>Customer</span><select class="inp" id="pcc">'+D.custs.map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===p.cust?' selected':'')+'>'+esc(c.name)+' · '+esc(c.id)+'</option>';}).join('')+'</select></label>'+
+      (p.paid>0.005?'<div class="note">'+ic('alert')+'<span>Tk '+tk(p.paid)+' is received on this PI. If the new amount is lower, the money stays on it as an <b>overpaid</b> credit — you can apply or refund it later. Nothing is cancelled.</span></div>':''),
+    note:'This changes a posted document. Receipts stay and follow it; the PDF is replaced'+(p.st!=='Draft'?'; it was sent, so it will be marked <b>corrected after sending</b> — send it again':'')+'.',
+    collect:function(){var v=function(i){return document.getElementById(i).value.trim();},a=v('pca').replace(/,/g,''),d={},l=[];
+      if(!/^\d+(\.\d{1,2})?$/.test(a)||!(+a>0))return {err:'Amount: more than 0, up to 2 decimals.'};if(v('pcd')&&!isDay(v('pcd')))return {err:'Please check the date.'};if(!v('pcn'))return {err:'Description: please write a few words.'};if(!v('pct'))return {err:'Payment terms: please write a few words.'};
+      if(Math.abs(+a-p.amt)>0.004){d.amt=+a;l.push(['Amount','Tk '+tk(p.amt),'Tk '+tk(+a)]);}if(v('pcd')&&v('pcd')!==p.d){d.date=v('pcd');l.push(['Date',fmtDay(p.d),fmtDay(v('pcd'))]);}
+      if(v('pcn')!==p.desc){d.desc=v('pcn');l.push(['Description',p.desc,v('pcn')]);}if(v('pct')!==p.terms){d.terms=v('pct');l.push(['Terms',p.terms,v('pct')]);}if(v('pcq')!==p.quote){d.quote=v('pcq');l.push(['Quotation',p.quote,v('pcq')]);}
+      var cu=document.getElementById('pcc').value;if(cu!==p.cust){d.cust=cu;l.push(['Customer',arCus(p.cust).name,arCus(cu).name]);}
+      if(!l.length)return {err:'Nothing changed.'};if(d.amt!=null&&d.amt<p.paid-0.005)l.push(['Overpaid','—','Tk '+tk(p.paid-d.amt)+' stays on it as credit']);
+      return {lines:l,run:function(){return call('officePiCorrect',S.token,p.no,p.ev,d,document.getElementById('cwhy').value.trim());}};},
+    ok:function(r){arFresh(function(){arPiView(p.no);toast(p.no+' corrected.'+(r.over>0.005?' Overpaid by Tk '+tk(r.over)+' (credit).':'')+(r.after?' Corrected after sending — send it again.':'')+piPdfMsg(r)+(r.warn==='LOG'?' (Log entry not written.)':''));});},
+    bad:function(k,m){if(k==='NOTHING'){dlgErr('Nothing changed.');return true;}if(k==='INVSTATE'||k==='NOTFOUND'){closeDlg();arFresh(function(){viewAr('pi',true);});toast(p.no+' is cancelled or replaced now — nothing saved.');return true;}return false;}});
+}
+function piRevDlg(p){
+  corDlg({title:'Revise '+p.no,sub:esc(arCus(p.cust).name)+' · a new PI is issued, the receipts move to it, this one is marked replaced.',yes:'Revise PI',again:function(){arPiView(p.no);},
+    form:'<div class="f2">'+cuFld('pra','New amount (Tk)',p.amt,{im:'decimal',m:14})+cuFld('prp','or advance % of the contract value',"",{im:'decimal',m:6})+'</div>'+cuFld('prd','New PI date',AR.d.today,{t:'date'})+
+      '<div class="note">'+ic('alert')+'<span>Fill the amount <b>or</b> the %. A % also becomes the contract\'s advance % (this is how it changes after a PI exists). New number; <b>'+esc(p.no)+'</b> stays as a record, marked replaced. Tk '+tk(p.paid)+' received moves across.</span></div>',
+    note:'The new PI gets the next number; '+esc(p.no)+' becomes <b>Replaced</b>. Receipts are not touched — they now apply to the new PI. If the new amount is below the money received it shows as overpaid.',
+    collect:function(){var v=function(i){return document.getElementById(i).value.trim();},a=v('pra').replace(/,/g,''),q=v('prp').replace(/,/g,''),d={},l=[];
+      if(q!==''){if(!/^\d+(\.\d{1,2})?$/.test(q)||!(+q>0&&+q<=100))return {err:'Advance %: a number above 0, up to 100.'};d.pct=+q;l.push(['Advance %','as now',q+' % of the contract value']);}
+      else{if(!/^\d+(\.\d{1,2})?$/.test(a)||!(+a>0))return {err:'Amount: more than 0, up to 2 decimals — or fill the %.'};if(Math.abs(+a-p.amt)<0.005)return {err:'Same amount — change the amount or the %.'};d.amt=+a;l.push(['Amount','Tk '+tk(p.amt),'Tk '+tk(+a)]);}
+      if(v('prd')&&!isDay(v('prd')))return {err:'Please check the date.'};if(v('prd'))d.date=v('prd');l.push(['PI',p.no,'new number; '+p.no+' marked replaced']);if(p.paid>0.005)l.push(['Receipts','Tk '+tk(p.paid)+' on '+p.no,'moved to the new PI']);
+      return {lines:l,run:function(){return call('officePiRevise',S.token,p.no,p.ev,d,document.getElementById('cwhy').value.trim());}};},
+    ok:function(r){arFresh(function(){arPiView(r.no);toast(p.no+' replaced by '+cuS(r.no)+'.'+piPdfMsg(r)+(r.warn==='LOG'?' (Log entry not written.)':''));});},
+    bad:function(k){if(k==='BADINPUT'){dlgErr('Please check the amount / % (not above the contract value).');return true;}if(k==='NOTOTAL'){dlgErr('This PI\'s quote has no value yet.');return true;}if(k==='INVSTATE'||k==='NOTFOUND'){closeDlg();arFresh(function(){viewAr('pi',true);});toast(p.no+' is cancelled or replaced already — nothing saved.');return true;}return false;}});
+}
+function arPiView(no){
+  var D=AR.d,p=D?D.pis.filter(function(x){return x.no===no;})[0]:null;if(!p){viewAr('pi');toast(no+' no longer exists.');return;}
+  var c=arCus(p.cust),cx=p.st==='Cancelled',hd=gdLv('AC',3),mk=gdLv('AC',2);AR.cur=no;
+  var h='<div class="qhead"><div><h2>'+esc(p.no)+'</h2><div class="sub">'+esc(c.name)+' · '+esc(p.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">Advance proforma</span>'+(p.rep?'<span class="pill ac-s-Cancelled">Replaced by '+esc(p.rep)+'</span>':acPill(p.st))+(p.after?' <span class="tag chg">corrected after sending — send again</span>':'')+(p.rev?' <span class="tag">revision '+p.rev+'</span>':'')+'</div></div><div class="qacts">';
+  if(!cx)h+='<button type="button" class="btn btn-ghost btn-sm" id="apip">'+ic('doc')+'PDF</button>'+docBtns('api',D.can.make)+esBtn('PI',p.no)+
+    gdB(gq(D.can.head,hd),'<button type="button" class="btn btn-ghost btn-sm" id="apic" title="Change amount, date, wording, customer or quote. Receipts stay on it; the PDF is remade; the number stays. Needs a Director or Accounts level 3.">'+ic('edit')+'Correct PI</button>')+
+    gdB(gq(D.can.head,hd),'<button type="button" class="btn btn-ghost btn-sm" id="apir" title="Issue a new PI at a new amount or advance %, move the receipts to it, mark this one replaced. Needs a Director or Accounts level 3.">'+ic('plus')+'Revise PI</button>')+
+    gdB(gq(p.bal>0.005,'NOTOWED',D.can.make,mk),'<button type="button" class="btn btn-primary btn-sm" id="apiR" title="Needs money still owed on this PI and Accounts level 2.">'+ic('cash')+'Record receipt</button>');
+  h+='</div></div><div class="qgrid"><div class="box"><h4>Proforma</h4>'+chKv([['Date',fmtDay(p.d)],['Job',esc(p.job||'—')],['Quotation',esc(p.quote||'—')],['Description',esc(p.desc||'—')],['Terms',esc(p.terms||'—')]])+'</div>'+
+    '<div class="box"><h4>Money</h4>'+chKv([['Advance asked','<b>Tk '+tk(p.amt)+'</b>'],['Received','Tk '+tk(p.paid)],[p.over>0.005?'Overpaid (credit)':'Still owed',cx?'—':p.over>0.005?'<b style="color:var(--amber)">Tk '+tk(p.over)+'</b>':'<b style="color:var(--orange)">Tk '+tk(p.bal)+'</b>']])+'</div></div>';
+  if(p.rep)h+='<div class="msg warn">'+ic('alert')+'<div>Replaced by <a href="#" id="apin">'+esc(p.rep)+'</a>. It stays for the record; receipts moved to the new PI.</div></div>';
+  else if(cx)h+='<div class="msg warn">'+ic('alert')+'<div>Cancelled. Not owed; the number is kept.</div></div>';
+  if(p.repl)h+='<div class="note">'+ic('alert')+'<span>Replaces '+esc(p.repl)+'.</span></div>';
+  if(p.after&&!cx)h+='<div class="msg warn">'+ic('alert')+'<div>This PI was changed after it was sent. Press <b>Email</b> to send the corrected PDF; the mark clears then.</div></div>';
+  if(p.over>0.005&&!cx)h+='<div class="msg warn">'+ic('alert')+'<div>Tk '+tk(p.over)+' more is received than this PI asks. It stays applied here as credit; correct the receipt or re-apply it later (Receipts tab).</div></div>';
+  if(!cx&&!p.after)h+='<div class="note">'+ic('alert')+'<span>Wrong amount or wording? <b>Correct PI</b> changes this PI in place. A different advance (e.g. cash agreed) → <b>Revise PI</b>. Neither needs a receipt to be cancelled.</span></div>';
+  arShell('Proforma '+p.no,h);var e;
+  if((e=document.getElementById('apip')))e.onclick=function(){arPdf('officePiPdf',p.no,this);};if((e=document.getElementById('apipr')))e.onclick=function(){arPdf('officePiPdf',p.no,this,true);};
+  if((e=document.getElementById('apiem')))e.onclick=function(){docMailDlg('PI',p.no,function(){arFresh(function(){arPiView(p.no);});});};
+  if((e=document.getElementById('apic')))e.onclick=function(){piCorDlg(p);};if((e=document.getElementById('apir')))e.onclick=function(){piRevDlg(p);};if((e=document.getElementById('apiR')))e.onclick=function(){arRc(p.cust,'PI|'+p.no);};
+  if((e=document.getElementById('apin')))e.onclick=function(ev){ev.preventDefault();arPiView(p.rep);};
+}
 function arInvView(no){
   var i=arInv(no);if(!i){viewAr('inv');toast(no+' no longer exists.');return;}var D=AR.d,c=arCus(i.cust),my=++AR.seq;AR.cur=no;
   arShell('Invoice '+i.no,'<div class="empty">Loading…</div>');
@@ -4359,7 +4456,7 @@ function errText(m){
     case 'NOREG': return 'The document register is not set up yet. A Director runs <b>Web app › Set up document register</b> in the sheet.';
     case 'EXISTS': return 'This quote already has a contract (<b>'+esc(k[1]||'')+'</b>).';
     case 'CLOSED': return 'This contract is <b>closed</b> — read only.';
-    case 'PIMADE': return 'An advance PI is already made for this contract.';
+    case 'PIMADE': return 'An advance PI is already made for this contract — use Revise PI (Invoices & receipts › Proformas) or Correct order.';
     case 'NOTOTAL': return 'The quote has no total yet.';
     case 'SYSDOC': return 'The system prints this document, so it can\'t be withdrawn. Revise it instead.';
     default: return GD.r[k[0]]?esc(gdTxt(k[0],k.slice(1)))+'.':'Could not finish: '+esc(code(m)); /* B27: the rules table */

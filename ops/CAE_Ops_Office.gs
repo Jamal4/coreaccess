@@ -1920,7 +1920,7 @@ function officeContractGet(token, no) {
   var cl = oCtClosed_(j), lines = q ? oCtLines_(db, qn, M) : [];
   var o = { job: String(j.JobNo), quote: qn, custId: String(j.CustID), cust: oUncell_(cu.Name || j.CustID), project: s && !blank(s.Project) ? oUncell_(s.Project) : q ? oUncell_(q.Subject) : '', site: s ? oUncell_(s.Address) : '',
     type: String(j.JobType || (q ? oQType_(q) : '')), kind: oCtKind_(j), no: oUncell_(j.ClientWONo), date: oDay_(j.ClientWODate), pm: blank(j.PM) ? '' : String(j.PM), pmName: pm ? oUncell_(pm.Name) : '',
-    status: String(j.Status || 'Awaiting order'), notes: oUncell_(j.Notes), closed: cl, ev: oCtEvX_(db, j), money: M, can: oQCan_(a) && !cl, lines: lines, qStatus: q ? String(q.Status || '') : '', today: oDayOf_(env.now()),
+    status: String(j.Status || 'Awaiting order'), notes: oUncell_(j.Notes), closed: cl, ev: oCtEvX_(db, j), money: M, can: oQCan_(a) && !cl, cor: oQCan_(a) && oB31Can_(a) && String(j.Status) !== 'Cancelled', lines: lines, qStatus: q ? String(q.Status || '') : '', today: oDayOf_(env.now()),
     fab: lines.filter(function (l) { return l.fab; }).length, lists: { status: uiList_(db, 'JobStatus'), sd: uiList_(db, 'SecDepStatus') }, staff: oCtStaff_(db), sc: oB9Sc_(q), scTypes: OB9_SC_.slice(), sector: oD10Sec_(q) || (q ? '' : oD10Def_(db)) }; // D10
   if (oStSee_(a)) o.ch = oChOfJob_(db, o.job); // C5: this job's challans (no prices), for logins that see Stock
   if (M) { var b4 = oB4Out_(q); o.vat = b4.vat; o.cash = b4.cash;
@@ -4686,7 +4686,7 @@ function officeArList(token) {
   var ps = oStMap_(), pis = db.rows('Proformas').filter(function (p) { var n = String(p.PINo); if (blank(p.PINo) || ps[n]) return false; ps[n] = 1; return true; }).map(function (p) { // open PIs as openDocs sees them (once its job is invoiced, money goes to invoices)
     var n = String(p.PINo), paid = r2(NET['PI|' + n] || 0), jn = qj[String(p.QuoteNo)] || '', cx = String(p.Status) === 'Cancelled', open = !cx && !(jn && invoiced[jn]);
     var o = { no: n, quote: oUncell_(p.QuoteNo), job: jn, cust: String(p.CustID || ''), d: oDay_(p.PIDate), amt: r2(num(p.Amount)), paid: paid, bal: open ? Math.max(0, r2(num(p.Amount) - paid)) : 0, st: String(p.Status || 'Draft') };
-    if (paid - num(p.Amount) > 0.005 && !cx) o.over = r2(paid - num(p.Amount)); if (String(p.AfterSent) === 'Yes' && !cx) o.after = true; if (!blank(p.ReplacedBy)) o.rep = String(p.ReplacedBy); if (!blank(p.Replaces)) o.repl = String(p.Replaces); if (num(p.Rev) > 0) o.rev = num(p.Rev);
+    if (paid - num(p.Amount) > 0.005 && !cx) o.over = r2(paid - num(p.Amount)); if (String(p.AfterSent) === 'Yes' && !cx) o.after = true; if (!blank(p.ReplacedBy)) o.rep = String(p.ReplacedBy); if (!blank(p.Replaces)) o.repl = String(p.Replaces); if (num(p.Rev) > 0) o.rev = num(p.Rev); o.ev = oB31Ev_(p); o.desc = oUncell_(p.Description); o.terms = oUncell_(p.DueTerms);
     if (o.bal > 0.005) adv[o.cust] = r2((adv[o.cust] || 0) + o.bal); return o; });
   var dns = db.rows('Notes').filter(function (n) { return !blank(n.NoteNo) && String(n.Kind) === 'DN'; }).map(function (n) { var no = String(n.NoteNo), t = r2(num(n.Amount) + r2(num(n.Amount) * num(n.VATPct))), paid = r2(NET['DN|' + no] || 0);
     var o = { no: no, cust: String(n.CustID || ''), job: oUncell_(n.JobNo), d: oDay_(n.NoteDate), tot: t, paid: paid, bal: String(n.Status) === 'Cancelled' ? 0 : r2(t - paid), st: String(n.Status || ''), reason: oUncell_(n.Reason) };

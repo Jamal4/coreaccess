@@ -96,7 +96,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   dom.window.close(); dom = makeDom(); w = dom.window; d = w.document; w.addEventListener('error', e => jsErr.push(e.message)); $ = s => d.querySelector(s); $$ = s => [...d.querySelectorAll(s)];
   await login('view@p.com'); w.viewContract('CAE/J/2026/951'); await wait(200);
   const ct = $$('.qacts [aria-disabled="true"]').map(b => b.textContent.trim());
-  ok('B27P16 contract view, view login: Edit order + Cancel contract greyed (Sales & Contracts level 2), no handler ids', ['Edit order', 'Cancel contract'].every(t => ct.indexOf(t) >= 0) && !$('#tedit') && !$('#tcx') && $$('.qacts [aria-disabled="true"]').every(b => /Sales & Contracts level 2/.test(b.title)), ct);
+  ok('B27P16 contract view, view login: Edit order + Cancel contract greyed (Sales & Contracts level 2; B31: Correct order needs Accounts level 3), no handler ids', ['Edit order', 'Cancel contract'].every(t => ct.indexOf(t) >= 0) && !$('#tedit') && !$('#tcx') && $$('.qacts [aria-disabled="true"]').every(b => /Sales & Contracts level 2|Accounts level 3/.test(b.title)), ct);
   dom.window.close(); dom = makeDom(); w = dom.window; d = w.document; w.addEventListener('error', e => jsErr.push(e.message)); $ = s => d.querySelector(s); $$ = s => [...d.querySelectorAll(s)];
   await login('yard@p.com'); w.viewStock(); await wait(250);
   const so = $$('[aria-disabled="true"]').map(b => b.textContent.trim() + '=' + b.title);
