@@ -7,12 +7,12 @@
           var RS = function (t, x) { rc(); return officeRcSave(t, Object.assign({ nonce: nn() }, x)); }, PI = function (n) { return find(db.rows('Proformas'), 'PINo', n); }, LP = function (n) { return officeArList(tH).pis.filter(function (p) { return p.no === n; })[0]; };
           var COR = function (t, no, d, why) { rc(); return officePiCorrect(t, no, PI(no).Status === undefined ? 0 : oB31Ev_(PI(no)), d, why === undefined ? 'wrong amount typed' : why); };
           var REV = function (t, no, d, why) { rc(); return officePiRevise(t, no, oB31Ev_(PI(no)), d, why === undefined ? 'cash received differs' : why); };
-          var C = 'CUST-0981', C2 = 'CUST-0982', Q1 = 'CAE/Q/2026/981', Q2 = 'CAE/Q/2026/982', Q3 = 'CAE/Q/2026/983';
+          var C = 'CUST-0991', C2 = 'CUST-0992', Q1 = 'CAE/Q/2026/991', Q2 = 'CAE/Q/2026/992', Q3 = 'CAE/Q/2026/993';
           db.insert('Customers', [{ CustID: C, Name: 'B31 Client', PaymentDays: 10, Status: 'Active' }, { CustID: C2, Name: 'B31 Two', Status: 'Active' }]);
-          db.insert('Sites', { SiteID: 'SITE-0981', CustID: C, Project: 'B31 site', Address: 'x' }); ensureSiteLoc(db, must(db, 'Sites', 'SiteID', 'SITE-0981'));
-          var X = { CustID: C, SiteID: 'SITE-0981' };
+          db.insert('Sites', { SiteID: 'SITE-0991', CustID: C, Project: 'B31pi site', Address: 'x' }); ensureSiteLoc(db, must(db, 'Sites', 'SiteID', 'SITE-0991'));
+          var X = { CustID: C, SiteID: 'SITE-0991' };
           testQuote_(db, Q1, 'Rental', [['RL-STD-20', 'Ringlock standard 2.0 m', 'pc', 10, 1, 1000]], X); testQuote_(db, Q2, 'Rental', [['RL-STD-20', 'Ringlock standard 2.0 m', 'pc', 5, 1, 1000]], X); testQuote_(db, Q3, 'Rental', [['RL-STD-20', 'x', 'pc', 1, 1, 1000]], X);
-          var J1 = quoteToJob(db, Q1); db.update('Jobs', must(db, 'Jobs', 'JobNo', J1), { OrderKind: 'WO', ClientWONo: 'WO-981' }); var V1 = quoteTotals(db, Q1).total;
+          var J1 = quoteToJob(db, Q1); db.update('Jobs', must(db, 'Jobs', 'JobNo', J1), { OrderKind: 'WO', ClientWONo: 'WO-991' }); var V1 = quoteTotals(db, Q1).total;
           var P1 = quoteToPI(db, Q1, { amount: 1000, date: new Date(2026, 10, 10) }), logL = function (a, ref) { return db.rows('Log').filter(function (r) { return r.Action === a && String(r.Ref) === ref; }).map(function (r) { return String(r.Details); }); };
           T = function (f) { var n = LAST; try { f(); } catch (e) { eq('B31 crash after ' + (n || 'start').slice(0, 6), String(e && e.message || e).slice(0, 200), 'no crash'); } };
           T(function () {
@@ -43,7 +43,7 @@
             var r6 = REV(tH, P2, { amt: 70 });
             EQ('B31-6 half-done revise finished once', [db.rows('Proformas').length - n6, r6.no, PI(P2).Status, PI(P2).ReplacedBy].join('|'), '0|' + R6 + '|Cancelled|' + R6);
             // B31-7 contract correct: PI exists -> the plain save still says PIMADE, the correction goes through, before -> after in the Log, follow-up named; Closed contract too
-            var g = function () { rc(); return officeContractGet(tH, J1); }, ct = g(), d7 = { job: J1, ev: ct.ev, kind: 'WO', no: 'WO-981', date: '', pm: '', status: ct.status || 'Ongoing', notes: '', adv: 50, sdAmount: '', sdCheque: '', sdStatus: 'None' };
+            var g = function () { rc(); return officeContractGet(tH, J1); }, ct = g(), d7 = { job: J1, ev: ct.ev, kind: 'WO', no: 'WO-991', date: '', pm: '', status: ct.status || 'Ongoing', notes: '', adv: 50, sdAmount: '', sdCheque: '', sdStatus: 'None' };
             var e7 = E(function () { rc(); officeContractSave(tH, d7); });
             rc(); var o7 = officeContractCorrect(tH, Object.assign({}, d7, { why: 'cash deal: advance is 50 %' }));
             EQ('B31-7 contract: plain Save = PIMADE; Correct changes the advance % after a PI, names the PI to revise, Log has before -> after + reason', [e7, String(find(db.rows('Jobs'), 'JobNo', J1).AdvancePct === '' ? 'default' : 'set'), (o7.follow || []).join('~').split('|').slice(0, 1).join(), /^PIREV\|/.test((o7.follow || [])[0] || ''), /advance %: 40 → 50/.test(logL('Correct contract', J1)[0] || ''), typeof o7.ev].join('|'), 'PIMADE|default|PIREV|true|true|number');
@@ -55,4 +55,4 @@
             var l = officeArList(tH), cu = l.custs.filter(function (c) { return c.id === C; })[0];
             EQ('B31-8 customer view: advance asked = open balances of the live PIs only (new PI + the other quote\'s), the replaced PI counts 0; money on the new PI = 600', [cu.adv, LP(rv.no).bal + LP(R6).bal, LP(rv.no).paid, LP(P1).paid].join('|'), (LP(rv.no).bal + LP(R6).bal) + '|' + (LP(rv.no).bal + LP(R6).bal) + '|600|0');
           });
-        } catch (e) { eq('B31 block threw after ' + LAST, String(e && e.stack || e).slice(0, 400), ''); } })();
+        } catch (e) { eq('B31pi block threw after ' + LAST, String(e && e.stack || e).slice(0, 400), ''); } })();
