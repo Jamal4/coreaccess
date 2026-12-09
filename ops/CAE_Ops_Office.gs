@@ -6398,6 +6398,25 @@ var OB33_SWEEP_ = [
 function officeSweep(token) { officeGate_(token, null); return OB33_SWEEP_.map(function (x) { return { t: x.t, fn: x.fn, how: x.how, gap: x.gap === true }; }); }
 OFFICE_WEB_API_.push('officeQuoteCorrect', 'officePoCorrect', 'officeBillCorrect', 'officeExpCorrect', 'officeStockInCorrect', 'officePvCorrect', 'officeSweep');
 
+// ---- B34: audit trail = the Log lines of one document (and the lines that name it), before -> after + reason, oldest first. Read only; money logins from level 2.
+function oB34Ts_(t) { if (t instanceof Date) { try { if (typeof Utilities !== 'undefined' && typeof Session !== 'undefined') return Utilities.formatDate(t, Session.getScriptTimeZone(), 'dd MMM yyyy HH:mm'); } catch (e) { /* fall through */ } return t.toISOString().slice(0, 16).replace('T', ' '); } return String(t == null ? '' : t); }
+function oB34Row_(r) {
+  var det = oUncell_(r.Details), act = oUncell_(r.Action), o = { at: oB34Ts_(r.Timestamp), by: oUncell_(r.User), act: act, ref: oUncell_(r.Ref), d: det, ch: [], why: '' };
+  if (/^(Correct |Release receipt|Revise PI|Reopen)/.test(act)) {
+    var i = det.lastIndexOf(' — '), body = i >= 0 ? det.slice(0, i) : det; if (i >= 0) o.why = det.slice(i + 3);
+    body.split('; ').forEach(function (c) { var m = /^(.*?): (.*) → (.*)$/.exec(c); o.ch.push(m ? { k: m[1], a: m[2], b: m[3] } : { k: '', a: '', b: c }); });
+  }
+  return o;
+}
+function officeAudit(token, ref) {
+  officeGate_(token, { level: 2, money: true });
+  ref = typeof ref === 'string' ? ref.trim() : ''; if (ref.length < 3 || ref.length > 40 || !/^[A-Za-z0-9][A-Za-z0-9\/\-\. ]*$/.test(ref)) oFail_('BADINPUT|document no.');
+  var db = oEnv_().db(); if (!db) oFail_('BUSY');
+  var rows = db.hasTab('Log') ? db.rows('Log').filter(function (r) { return oUncell_(r.Ref) === ref || (ref.length >= 6 && oUncell_(r.Details).indexOf(ref) >= 0); }) : [];
+  return { ref: ref, n: rows.length, rows: rows.slice(-120).map(oB34Row_) };
+}
+OFFICE_WEB_API_.push('officeAudit');
+
 // ----------------------------------------------------------------- Batch 14 (29 Nov): PS › Jobs — list, view, status, close + settlement
 // One screen over every job (contract or not): status, quote, order, challans, what is on site now, invoices / notes, money owed (money logins only).
 // Status by hand: Awaiting order / Mobilising (only before a posted delivery), On hire, Off-hire (a hire job: date -> an OffHire Full notice, the engine

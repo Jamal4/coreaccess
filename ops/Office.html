@@ -916,7 +916,7 @@ function viewHome(f){
   f=f||'';
   var a=myAccess(S.user), mine=myTiles(S.user);
   var ds=DEPTS.filter(function(D){return mine.some(function(t){return t.d===D.d;});});
-  var body='<div class="hello"><div><h2>'+greet()+', '+esc(S.user.name.split(' ')[0])+'</h2><p>What would you like to do?</p></div>'+(S.user.staff?'<button type="button" class="btn btn-ghost btn-sm" id="mysig">'+ic('edit')+' My signature</button>':'')+'</div>';
+  var body='<div class="hello"><div><h2>'+greet()+', '+esc(S.user.name.split(' ')[0])+'</h2><p>What would you like to do?</p></div>'+(S.user.staff?'<button type="button" class="btn btn-ghost btn-sm" id="mysig">'+ic('edit')+' My signature</button>':'')+(DEPTS.some(function(D){return (a[D.d]||0)>=2;})?'<button type="button" class="btn btn-ghost btn-sm" id="hcor">'+ic('edit')+' Corrections</button>':'')+'</div>';
   if(ds.length>1){
     body+='<div class="chips" role="group" aria-label="Filter by department"><button type="button" class="chip'+(f?'':' on')+'" data-f="" aria-pressed="'+!f+'">All</button>';
     ds.forEach(function(D){body+='<button type="button" class="chip '+D.c+(f===D.d?' on':'')+'" data-f="'+D.d+'" aria-pressed="'+(f===D.d)+'" title="'+esc(D.n)+'"><i></i>'+D.d+'</button>';});
@@ -932,7 +932,7 @@ function viewHome(f){
     body+='</div></section>';
   });
   shell('Home',body);
-  var ms=document.getElementById('mysig');if(ms)ms.onclick=function(){sigDlg('sig',S.user.staff,S.user.name,null);};
+  var ms=document.getElementById('mysig');if(ms)ms.onclick=function(){sigDlg('sig',S.user.staff,S.user.name,null);};var hc=document.getElementById('hcor');if(hc)hc.onclick=b33Sweep;
   [].forEach.call(document.querySelectorAll('.chip'),function(c){c.onclick=function(){var v=c.getAttribute('data-f');viewHome(v);var n=document.querySelector('.chip[data-f="'+v+'"]');if(n)n.focus();};});
   [].forEach.call(document.querySelectorAll('.tile'),function(b){b.onclick=function(){
     var k=b.getAttribute('data-k');
@@ -3353,8 +3353,16 @@ function b33Follow(f){var k=String(f).split('|');switch(k[0]){case 'CVAL':return
 /* ---- sweep: every posted document type and its Correct action ---- */
 function b33Sweep(){
   call('officeSweep',S.token).then(function(rows){rows=cuArr(rows);
-    openDlg('<h3 id="dlgt">Correct — every posted document</h3><p class="sub">Each posted document type, and how it is corrected. Gaps are named, with the way round.</p><div class="tblw"><table class="ltab"><thead><tr><th>Document</th><th>Correct</th><th>Who</th></tr></thead><tbody>'+rows.map(function(x){x=chObj(x);return '<tr><td>'+esc(cuS(x.t))+'</td><td>'+(x.gap?'<span class="pill ch-s-Draft">no Correct</span> ':'')+esc(cuS(x.how))+'</td><td>'+esc(cuS(x.who))+'</td></tr>';}).join('')+'</tbody></table></div><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
-    document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};},function(m){if(srvGate(m))return;toast(code(m));});
+    openDlg('<h3 id="dlgt">Correct — every posted document</h3><p class="sub">Each posted document type, and how it is corrected. Gaps are named, with the way round.</p><div class="tblw"><table class="ltab"><thead><tr><th>Document</th><th>Correct</th><th>Who</th></tr></thead><tbody>'+rows.map(function(x){x=chObj(x);return '<tr><td>'+esc(cuS(x.t))+'</td><td>'+(x.gap?'<span class="pill ch-s-Draft">no Correct</span> ':'')+esc(cuS(x.how))+'</td><td>'+esc(cuS(x.who))+'</td></tr>';}).join('')+'</tbody></table></div><label class="fld"><span>Audit trail — what was corrected on one document</span><input class="inp" id="aud" maxlength="40" placeholder="e.g. CAE/INV/2026/002 or BILL-00001" autocomplete="off"></label><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button><button type="button" class="btn btn-primary" id="audgo">Show audit trail</button></div>');
+    document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};var ag=function(){b34Audit(document.getElementById('aud').value);};document.getElementById('audgo').onclick=ag;document.getElementById('aud').onkeydown=function(e){if(e.key==='Enter')ag();};},function(m){if(srvGate(m))return;toast(code(m));});
+}
+/* ---- B34 audit trail: the Log lines of one document, before → after + reason ---- */
+function b34Audit(no){
+  no=String(no||'').trim();if(no.length<3){toast('Type the document number first.');return;}
+  call('officeAudit',S.token,no).then(function(r){r=chObj(r);var rows=cuArr(r.rows);
+    openDlg('<h3 id="dlgt">Audit trail — '+esc(no)+'</h3><p class="sub">'+(rows.length?rows.length+' log line'+(rows.length===1?'':'s')+', oldest first. A correction shows what it was → what it became, and why.':'Nothing is logged for this number.')+'</p>'+(rows.length?'<div class="tblw"><table class="ltab"><thead><tr><th>When</th><th>Who</th><th>What</th><th>Detail</th></tr></thead><tbody>'+rows.map(function(x){x=chObj(x);var ch=cuArr(x.ch);
+      return '<tr><td>'+esc(cuS(x.at))+'</td><td>'+esc(cuS(x.by).replace(/^office:/,''))+'</td><td>'+esc(cuS(x.act))+(cuS(x.ref)!==no?'<br><small>'+esc(cuS(x.ref))+'</small>':'')+'</td><td>'+(ch.length?ch.map(function(c){c=chObj(c);return c.k?'<div><b>'+esc(cuS(c.k))+'</b>: '+esc(cuS(c.a))+' → '+esc(cuS(c.b))+'</div>':'<div>'+esc(cuS(c.b))+'</div>';}).join('')+(cuS(x.why)?'<div><i>Why: '+esc(cuS(x.why))+'</i></div>':''):esc(cuS(x.d)))+'</td></tr>';}).join('')+'</tbody></table></div>':'')+'<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button></div>');
+    document.getElementById('dno').onclick=function(){if(!DLG.busy)b33Sweep();};},function(m){if(srvGate(m))return;toast(arErr(m).replace(/<[^>]+>/g,''));});
 }
 function arOpenPi(no){arLoad(function(){AR.tab='pi';arPiView(no);},function(m){toast(arErr(m).replace(/<[^>]+>/g,''));});}
 function piPdfMsg(r){return r&&r.pdfErr?' The PDF could not be remade — press PDF.':'';}
