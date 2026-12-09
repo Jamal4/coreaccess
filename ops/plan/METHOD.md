@@ -2,8 +2,8 @@
 Repo **Jamal4/coreaccess** (add with push access). Branch `bNN-<name>` from main. Sources = 16 files (ops/*.gs + ops/Office.html). Tests stay in the harness (ops/test), never in the production scripts. Harness temp dir: `export TMPDIR=$(mktemp -d /tmp/hXXXX)` (the Cowork VM's /sessions disk can be full).
 
 ## Harness
-`cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh ..` → print only the summary line (B31: server 1804 / 0; latest block tools9/b31_block.js).
-Pages, one at a time: `node h/pg/<name>.js ..` (last line = `page-x n/n`) — counts at B31: pg_b31 19 · pg_b30 11 · pg_d10 9 · pg_b27 19 · pg_b26b 24 · pg_b26a 19 · pg_b25 17 · pg_b24 6 · pg_b23 6 · pg_b22 9 · pg_b21 11 · pg_b20 12 · pg_b19 17 · pg_b18 16 · pg_b17 18 · pg_b15 8 · pg_b14 10 · pg_b13 11 · pg_b12 15 · pg_b11 10 · pg_b10 20 · pg_b9 13 · pg_b8 18 · pg_tr 29 · pg_ar 38 · pg_ac 30 · pg_m2 30 · pg_ch 33 · pg_f 35 · pg_w4g 79 · pg_m3_r18 116.
+`cd ops/test && npm install && export TMPDIR=$HOME/tx && bash tools9/run_ac_tests.sh ..` → print only the summary line (B32: server 1849 / 0; latest block tools9/b32_block.js; B31 PI block tools9/b31pi_block.js).
+Pages, one at a time: `node h/pg/<name>.js ..` (last line = `page-x n/n`) — counts at B32: pg_b32 23 · pg_b31 19 · pg_b30 11 · pg_d10 9 · pg_b27 19 · pg_b26b 24 · pg_b26a 19 · pg_b25 17 · pg_b24 6 · pg_b23 6 · pg_b22 9 · pg_b21 11 · pg_b20 12 · pg_b19 17 · pg_b18 16 · pg_b17 18 · pg_b15 8 · pg_b14 10 · pg_b13 11 · pg_b12 15 · pg_b11 10 · pg_b10 20 · pg_b9 13 · pg_b8 18 · pg_tr 29 · pg_ar 38 · pg_ac 30 · pg_m2 30 · pg_ch 33 · pg_f 35 · pg_w4g 79 · pg_m3_r18 116.
 A new batch adds `tools9/bNN_block.js` (server, listed in run_ac_tests.sh) + `h/pg/pg_bNN.js` (page) and adds them to this list. New server calls go on `OFFICE_WEB_API_` (pg_b11 P0 checks; first statement `officeGate_(token, …)` — use `officeGate_(token, null)` for "any signed-in login") and must start with `officeGate_(token, …)` (self-test O73). The harness runs with `B24_ON_ = false` (b24_block turns it on). Page tests reach read-only lists through `officeB24` (the proxy sees `officeB24`, inner name = args[1]).
 
 ## TEST install (Claude in Chrome)
@@ -16,7 +16,10 @@ TEST web app: `…/macros/s/AKfycbxCJqJWFmxhP6j1RFhEmZTq7CZevSumUSfYDBpklD2H2PT3
 Editor 16 files sha256 = branch head → main deployment `AKfycbzuf7yk…` → New version, description `MAIN Batch NN go-live: … (<sha>)`, rollback = previous main version → PR bNN → main, merge → README LOCKED line + batch file LIVE.
 
 ## Records
-TEST and main share **one DB**. Prefer no saves. Any record made for a check = "TEST …", deleted (DB + Drive) in the same chat, Sequences reset. After **any DB edit outside the app** (Sheets connector, script editor), run Web app menu › **Speed cache: clear** (or `menuB24Reset` in the editor) — hand edits in the sheet clear their tab by themselves.
+TEST and main share **one DB** (`OFFICE_DB_ID_` in CAE_Ops_Office.gs). Prefer no saves. Any record made for a check = "TEST …", deleted (DB + Drive) in the same chat, Sequences reset. After **any DB edit outside the app** (Sheets connector, script editor), run Web app menu › **Speed cache: clear** (or `menuB24Reset` in the editor: open file CAE_Ops_Office.gs first, then pick it in the function list and Run; the Log shows `B24 bump *`) — hand edits in the sheet clear their tab by themselves.
 
 ## Token rules
 Read only README + the batch file + this. Print only test summary lines. Screenshots only when something fails or a screen must be checked (scale ≤ 0.4; a `scroll` action returns a full image — use the AC chip / keys instead). Report before / after as one short table.
+
+## Clean-up tools (B32 chat)
+DB rows: Sheets connector `update_spreadsheet` + `deleteDimension` per tab (read the rows first, bottom-up per tab, then re-read to verify), `update_values` for Sequences `LastNo` (reset to the value before the run; keep the RF-2026 row at 0 and the empty Refunds tab). Drive PDFs: the Drive connector refuses to trash files the app made (`canTrash` false) — use Chrome: open the folder, select the one file, right-click › Move to bin. Keep the Log lines (audit trail). Local git in the device VM: fetch over `https://github.com/Jamal4/coreaccess.git` (ssh is not reachable there); deleting `.git/*.lock` needs the delete permission.
