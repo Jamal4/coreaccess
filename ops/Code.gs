@@ -750,7 +750,7 @@ function openDocs(db, partyType, partyId) {
 }
 function payAvailable(db, p) {
   if (payVoid_(p.ChequeStatus)) return 0;
-  var cap = num(p.Amount) + (p.Mushak66Received === 'Yes' ? num(p.VDSDeducted) : 0);
+  var cap = num(p.Amount) + (p.Mushak66Received === 'Yes' ? num(p.VDSDeducted) : 0) - (db.hasTab('Refunds') ? sum(db.rows('Refunds').filter(function (x) { return String(x.PayID) === String(p.PayID) && String(x.Status) !== 'Cancelled'; }), function (x) { return num(x.Amount); }) : 0); // B32: money refunded to the customer is no longer on account
   return r2(cap - sum(db.rows('Allocations').filter(function (a) { return a.PayID === p.PayID; }), function (a) { return num(a.Amount); }));
 }
 // p = { Direction, PayDate, PartyType, PartyID, Method, RefNo, Bank, Amount, VDSDeducted, Mushak66Received, Notes }
