@@ -4693,6 +4693,7 @@ function officeArList(token) {
     if (o.bal > 0.005) owed[o.cust] = r2((owed[o.cust] || 0) + o.bal); return o; });
   var AL = oArRcAl_(db), rs = oStMap_(), rcs = db.rows('Payments').filter(function (p) { var n = String(p.PayID); if (!OAR_MR_.test(n) || rs[n] || String(p.Direction) !== 'In' || String(p.PartyType) !== 'Customer') return false; rs[n] = 1; return true; })
     .map(function (p) { return oArRcOut_(db, p, AL); });
+  var rfs = db.hasTab('Refunds') ? db.rows('Refunds').filter(function (f) { return OB32_RF_.test(String(f.RefundID)); }).map(function (f) { return { rf: String(f.RefundID), pay: String(f.PayID), d: oDay_(f.RefundDate), amt: r2(num(f.Amount)), method: String(f.Method || ''), ref: oUncell_(f.RefNo), st: String(f.Status || 'Done'), reason: oUncell_(f.Reason) }; }) : []; // B32
   var onAcc = oStMap_(); rcs.forEach(function (r) { if (r.free > 0.005) onAcc[r.cust] = r2((onAcc[r.cust] || 0) + r.free); });
   var custs = Object.keys(X.cus).filter(function (c) { return !blank(c); }).sort().map(function (c) { var r = X.cus[c], o = { id: c, name: oUncell_(r.Name || c), phone: oUncell_(r.Phone), owed: owed[c] || 0, adv: adv[c] || 0, onacc: onAcc[c] || 0 }; if (String(r.Status) === 'Inactive') o.off = true; return o; });
   var hs = oStMap_(); db.rows('Challans').forEach(function (c) { if (c.Kind === 'Delivery' && c.Status === 'Posted' && !blank(c.JobNo)) hs[String(c.JobNo)] = 1; });
@@ -4701,7 +4702,7 @@ function officeArList(token) {
     var hb = oArHireBilled_(db, n), qd = oArQuoteDone_(db, n); // no delivery needed for the advance (PI) or the whole quote; hire and whole-quote billing exclude each other
     o.hire = oArHireJob_(j) && !!hs[n] && !qd; o.stages = oArStages_(db, j); o.quoteInv = !blank(j.QuoteNo) && !qd && !(oArHireJob_(j) && hb); o.pis = oArPis_(db, j); return o;
   }).filter(function (o) { return o.hire || o.quoteInv || o.pis.length || o.stages.some(function (s) { return s.st === 'Pending' || s.st === 'Reached'; }); });
-  return { can: { make: oArCan_(a), head: oArHead_(a) }, today: oDayOf_(env.now()), invs: invs, rcs: rcs, pis: pis, dns: dns, nts: oB12Nts_(db, NET), dmg: oB12Dmg_(db, X), custs: custs, jobs: jobs, methods: OAR_METHODS_.slice() };
+  return { can: { make: oArCan_(a), head: oArHead_(a) }, today: oDayOf_(env.now()), invs: invs, rcs: rcs, rfs: rfs, pis: pis, dns: dns, nts: oB12Nts_(db, NET), dmg: oB12Dmg_(db, X), custs: custs, jobs: jobs, methods: OAR_METHODS_.slice() };
 }
 function officeInvGet(token, no) {
   var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
@@ -4964,6 +4965,9 @@ function officeDocEmail(token, what, no, o) {
       if (what === 'Invoice') { var i = find(db.rows('Invoices'), 'InvNo', no); if (i && String(i.Status) === 'Draft') { db.update('Invoices', i, { Status: 'Sent' }); refreshDoc(db, 'INV', no); o2.st = String(find(db.rows('Invoices'), 'InvNo', no).Status); } }
       if (what === 'PI') { var pe = find(db.rows('Proformas'), 'PINo', no); if (pe && String(pe.AfterSent) === 'Yes') db.update('Proformas', pe, { AfterSent: '' }); } // B31: resent = no longer 'corrected after sending'
       if (what === 'Note') { var nt = find(db.rows('Notes'), 'NoteNo', no); if (nt && String(nt.Status || 'Draft') === 'Draft') { db.update('Notes', nt, { Status: 'Sent' }); o2.st = 'Sent'; } }
+      if (what === 'Invoice') { var ie = find(db.rows('Invoices'), 'InvNo', no); if (ie && String(ie.AfterSent) === 'Yes') db.update('Invoices', ie, { AfterSent: '' }); } // B32: resent = no longer 'corrected after sending'
+      if (what === 'Receipt') { var re = find(db.rows('Payments'), 'PayID', no); if (re && String(re.AfterSent) === 'Yes') db.update('Payments', re, { AfterSent: '' }); }
+      if (what === 'Note') { var ne = find(db.rows('Notes'), 'NoteNo', no); if (ne && String(ne.AfterSent) === 'Yes') db.update('Notes', ne, { AfterSent: '' }); }
       w = oCtLog_(db, lb + ' emailed', no, ('To ' + to.join(', ') + (cc.length ? ' · Cc ' + cc.join(', ') : '')).slice(0, 480)); } catch (e) { w = 'LOG'; }
     if (w) o2.warn = w; return o2;
   });

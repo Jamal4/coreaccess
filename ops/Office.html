@@ -540,7 +540,7 @@ var LIVE = (typeof google!=='undefined' && google.script && google.script.run);
 /* B21 (user 30 Nov): every cancel / undo / write-off / delete asks twice. Step 1 = the screen's own box (reason); step 2 = this box, raised here in call()
    itself, so no screen can leave it out. "No" = nothing is sent: the first box comes back as it was. */
 var C2={officeChallanReopen:'reopen for editing',officeBillCancel:1,officeChallanCancel:1,officeContractCancel:1,officeExpCancel:1,officeFaCancel:1,officeInvCancel:1,officeNoteCancel:1,officePayCancel:1,officePoCancel:1,
-  officeProdCancel:1,officeQuoteCancel:1,officeRcCancel:1,officeRepairCancel:1,officeRfqCancel:1,officeScrapSaleCancel:1,officeStockInCancel:1,
+  officeProdCancel:1,officeQuoteCancel:1,officeRcCancel:1,officeRfCancel:1,officeRepairCancel:1,officeRfqCancel:1,officeScrapSaleCancel:1,officeStockInCancel:1,
   officeFaUndo:'undo the depreciation run',officeFaUndispose:'undo the disposal of',officeJobClose:'close and settle',officeTrackDel:'remove',officeSigRemove:'remove the signature',officeSealRemove:'remove the seal',
   officeRcCheque:function(a){return a[2]==='Dishonoured'?'mark as dishonoured':'';},officeExpClaim:function(a){return a[2]&&a[2].ok===false?'reject':'';}};
 function c2Verb(fn,a){var v=Object.prototype.hasOwnProperty.call(C2,fn)?C2[fn]:'';if(typeof v==='function')v=v(a);return v===1?'cancel':v||'';}
@@ -3040,13 +3040,14 @@ function trPdfDlg(){
 var AR={d:null,seq:0,tab:'inv',q:'',st:'open',cur:null};
 var AR_DT={PI:'Proforma (advance)',INV:'Invoice',DN:'Debit note',CN:'Credit note'},AR_KIND={Hire:'Hire',Final:'Final account',Advance:'Advance',Milestone:'Stage',Sale:'Sale',Service:'Service'};
 function arNorm(r){r=chObj(r);var o={},c=chObj(r.can);o.can={make:c.make===true,head:c.head===true};o.today=isDay(r.today)?r.today:'';var dy=function(v){return isDay(v)?v:'';};
-  o.invs=cuArr(r.invs).map(function(i){i=chObj(i);return {no:cuS(i.no),kind:cuS(i.kind),d:dy(i.d),due:dy(i.due),cust:cuS(i.cust),job:cuS(i.job),quote:cuS(i.quote),from:dy(i.from),to:dy(i.to),sub:chN(i.sub),vat:chN(i.vat),vatPct:chN(i.vatPct),incl:i.incl===true,tot:chN(i.tot),adv:chN(i.adv),amt:chN(i.amt),paid:chN(i.paid),cn:chN(i.cn),bal:chN(i.bal),
+  o.invs=cuArr(r.invs).map(function(i){i=chObj(i);return {no:cuS(i.no),kind:cuS(i.kind),d:dy(i.d),due:dy(i.due),cust:cuS(i.cust),job:cuS(i.job),quote:cuS(i.quote),from:dy(i.from),to:dy(i.to),sub:chN(i.sub),vat:chN(i.vat),vatPct:chN(i.vatPct),incl:i.incl===true,tot:chN(i.tot),adv:chN(i.adv),amt:chN(i.amt),paid:chN(i.paid),cn:chN(i.cn),bal:chN(i.bal),over:chN(i.over)||0,rev:chN(i.rev)||0,after:i.after===true,
     st:cuS(i.st)||'Draft',m63:cuS(i.m63),pdf:i.pdf===true,by:cuS(i.by),reason:cuS(i.reason),ev:typeof i.ev==='number'?i.ev:null};}).filter(function(i){return i.no;});
   var al=function(a){return cuArr(a).map(function(x){x=chObj(x);return {type:cuS(x.type),no:cuS(x.no),amt:chN(x.amt)};}).filter(function(x){return x.no;});};
-  o.rcs=cuArr(r.rcs).map(function(p){p=chObj(p);return {id:cuS(p.id),d:dy(p.d),cust:cuS(p.cust),method:cuS(p.method),ref:cuS(p.ref),bank:cuS(p.bank),amt:chN(p.amt),vds:chN(p.vds),m66:p.m66===true,st:cuS(p.st),notes:cuS(p.notes),by:cuS(p.by),reason:cuS(p.reason),free:chN(p.free),pdf:p.pdf===true,al:al(p.al),was:al(p.was)};}).filter(function(p){return p.id;});
+  o.rcs=cuArr(r.rcs).map(function(p){p=chObj(p);return {id:cuS(p.id),d:dy(p.d),cust:cuS(p.cust),method:cuS(p.method),ref:cuS(p.ref),bank:cuS(p.bank),amt:chN(p.amt),vds:chN(p.vds),m66:p.m66===true,st:cuS(p.st),notes:cuS(p.notes),by:cuS(p.by),reason:cuS(p.reason),free:chN(p.free),pdf:p.pdf===true,rev:chN(p.rev)||0,after:p.after===true,ev:typeof p.ev==='number'?p.ev:0,refunded:chN(p.refunded)||0,al:al(p.al),was:al(p.was)};}).filter(function(p){return p.id;});
   o.pis=cuArr(r.pis).map(function(p){p=chObj(p);return {no:cuS(p.no),quote:cuS(p.quote),job:cuS(p.job),cust:cuS(p.cust),d:dy(p.d),amt:chN(p.amt),paid:chN(p.paid),bal:chN(p.bal),st:cuS(p.st),ev:typeof p.ev==='number'?p.ev:0,over:chN(p.over)||0,after:p.after===true,rep:cuS(p.rep),repl:cuS(p.repl),rev:chN(p.rev)||0,desc:cuS(p.desc),terms:cuS(p.terms)};}).filter(function(p){return p.no;});
   o.dns=cuArr(r.dns).map(function(n){n=chObj(n);return {no:cuS(n.no),cust:cuS(n.cust),job:cuS(n.job),d:dy(n.d),tot:chN(n.tot),paid:chN(n.paid),bal:chN(n.bal),st:cuS(n.st),reason:cuS(n.reason)};}).filter(function(n){return n.no;});
-  o.nts=cuArr(r.nts).map(function(n){n=chObj(n);return {no:cuS(n.no),kind:cuS(n.kind)==='CN'?'CN':'DN',inv:cuS(n.inv),cust:cuS(n.cust),job:cuS(n.job),d:dy(n.d),ex:chN(n.ex),vat:chN(n.vat),tot:chN(n.tot),paid:chN(n.paid),bal:chN(n.bal),st:cuS(n.st)||'Draft',reason:cuS(n.reason),by:cuS(n.by),why:cuS(n.why),pdf:n.pdf===true};}).filter(function(n){return n.no;});
+  o.nts=cuArr(r.nts).map(function(n){n=chObj(n);return {no:cuS(n.no),kind:cuS(n.kind)==='CN'?'CN':'DN',inv:cuS(n.inv),cust:cuS(n.cust),job:cuS(n.job),d:dy(n.d),ex:chN(n.ex),vat:chN(n.vat),tot:chN(n.tot),paid:chN(n.paid),bal:chN(n.bal),over:chN(n.over)||0,rev:chN(n.rev)||0,after:n.after===true,ev:typeof n.ev==='number'?n.ev:0,st:cuS(n.st)||'Draft',reason:cuS(n.reason),by:cuS(n.by),why:cuS(n.why),pdf:n.pdf===true};}).filter(function(n){return n.no;});
+  o.rfs=cuArr(r.rfs).map(function(f){f=chObj(f);return {rf:cuS(f.rf),pay:cuS(f.pay),d:dy(f.d),amt:chN(f.amt),method:cuS(f.method),ref:cuS(f.ref),st:cuS(f.st),reason:cuS(f.reason)};}).filter(function(f){return f.rf;}); /* B32 */
   o.dmg=cuArr(r.dmg).map(function(g){g=chObj(g);return {job:cuS(g.job),cust:cuS(g.cust),name:cuS(g.name),type:cuS(g.type),rows:cuArr(g.rows).map(function(x){x=chObj(x);return {id:cuS(x.id),item:cuS(x.item),name:cuS(x.name),ch:cuS(x.ch),dmg:chN(x.dmg),lost:chN(x.lost),charge:cuS(x.charge),amt:typeof x.amt==='number'&&isFinite(x.amt)?x.amt:null,miss:x.miss===true};}).filter(function(x){return x.id;})};}).filter(function(g){return g.job&&g.rows.length;}); /* B12 */
   o.custs=cuArr(r.custs).map(function(c){c=chObj(c);return {id:cuS(c.id),name:cuS(c.name)||cuS(c.id),phone:cuS(c.phone),owed:chN(c.owed),adv:chN(c.adv),onacc:chN(c.onacc),off:c.off===true};}).filter(function(c){return c.id;});
   o.jobs=cuArr(r.jobs).map(function(j){j=chObj(j);return {no:cuS(j.no),quote:cuS(j.quote),cust:cuS(j.cust),name:cuS(j.name),type:cuS(j.type),basis:cuS(j.basis),st:cuS(j.st),hire:j.hire===true,quoteInv:j.quoteInv===true,pis:cuArr(j.pis).map(function(p){p=chObj(p);return {no:cuS(p.no),amt:chN(p.amt)};}).filter(function(p){return p.no;}),
@@ -3066,18 +3067,22 @@ function arOpen(cust){var D=AR.d,o=[];if(!D||!cust)return o; /* the customer's o
 function arErr(m){var k=code(m).split('|');
   switch(k[0]){
     case 'NOTHING': return 'Nothing new to do — e.g. nothing left to bill for that job up to that date, or nothing changed.';
-    case 'PARTYRCT': return 'Receipt <b>'+esc(k[1]||'')+'</b> from another customer is applied to this PI. Change that receipt\'s customer first, then the PI.';
+    case 'PARTYRCT': return 'Receipt <b>'+esc(k[1]||'')+'</b> from another customer is applied here. Release that money (receipt › Release) or correct that receipt\'s customer first.';
     case 'QUOTEPI': return 'That quotation already has a PI (<b>'+esc(k[1]||'')+'</b>). Correct or revise that one instead.';
     case 'BILLERR': return 'The invoice could not be made: '+esc(k.slice(1).join(' '))+'.';
     case 'OVERPAY': return 'More than is open on that document / receipt (Tk '+tk(k[1])+').';
-    case 'INVPAID': return 'Tk '+tk(k[1])+' is already received on this invoice, so it can\'t be cancelled. Cancel that receipt first.';
+    case 'INVPAID': return 'Tk '+tk(k[1])+' is already received on this invoice, so it can\'t be cancelled. If the figures are wrong use <b>Correct invoice</b> (the money stays as overpaid credit); if the receipt is wrong, correct or cancel the <b>receipt</b>.';
     case 'INVADV': return 'A later invoice (<b>'+esc(k[1]||'')+'</b>) already sets this advance off. Cancel that one first.';
-    case 'INVLATER': return 'A later hire invoice (<b>'+esc(k[1]||'')+'</b>) exists for this job. Cancel the latest one first, or the gap would never be billed again.';
+    case 'INVLATER': return 'A later hire invoice (<b>'+esc(k[1]||'')+'</b>) exists for this job. Cancel the latest one first, or the gap would never be billed again. To change this invoice\'s figures use <b>Correct invoice</b>.';
     case 'INVSTATE': return 'This document is <b>'+esc(k[1]||'closed')+'</b>.';
-    case 'RCSTATE': return 'This receipt is already <b>'+esc(k[1]||'closed')+'</b>.';
+    case 'RCSTATE': return 'This is already <b>'+esc(k[1]||'closed')+'</b> — it can\'t be changed. Record a new receipt instead.';
+    case 'RCALLOC': return 'Tk '+tk(k[1])+' of this receipt is applied to documents — the amount can\'t go below that. Use <b>Release</b> first to move that money, then correct the amount.';
+    case 'RCPARTY': return 'This receipt is applied to <b>'+esc(k[1]||'')+'</b>. Release it first, then change the customer.';
+    case 'NOFREE': return 'Only Tk '+tk(k[1])+' of this receipt is on account (not applied). Release the money from the document first, then refund.';
+    case 'BILLKIND': return 'A '+esc((k[1]||'').toLowerCase())+' invoice belongs to its job / stages and can\'t be moved to another job. Cancel it and bill again if the job is wrong.';
     case 'NOPDF': return 'No up-to-date PDF yet: Accounts must remake it.';
-    case 'INVCN': return 'Tk '+tk(k[1])+' is credited on this invoice by credit note(s). Cancel them first.';
-    case 'NOTEPAID': return 'Tk '+tk(k[1])+' is already received on this note, so it can\'t be cancelled. Cancel that receipt first.';
+    case 'INVCN': return 'Tk '+tk(k[1])+' is credited on this invoice by credit note(s). Cancel them first, or use <b>Correct credit note</b> to change the amount.';
+    case 'NOTEPAID': return 'Tk '+tk(k[1])+' is already received on this note, so it can\'t be cancelled. Use <b>Correct debit note</b> to change the amount (money stays as credit), or correct / cancel the receipt.';
     case 'NOTESTATE': return 'This note is <b>'+esc(k[1]||'closed')+'</b>.';
     case 'STALE': return 'It changed meanwhile. The screen has been refreshed — check and try again.';
     case 'NOTFOUND': return 'This no longer exists. The list has been refreshed.';
@@ -3222,12 +3227,13 @@ function corDlg(c){ /* c: {title,sub,form,yes,collect()->{err}|{lines,run()},not
   var step=1,cur=null,my=openDlg('<h3 id="dlgt">'+esc(c.title)+'</h3><p class="sub">'+c.sub+'</p><div id="derr"></div><div id="cf1">'+c.form+'<label class="fld"><span>Reason (kept in the log)</span><input class="inp" id="cwhy" maxlength="200" autocomplete="off" placeholder="e.g. cash agreed was 80,000"></label></div><div id="cf2" style="display:none"></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Review</button></div>');
   var yes=document.getElementById('dyes'),no=document.getElementById('dno'),F1=document.getElementById('cf1'),F2=document.getElementById('cf2');
+  if(c.open)c.open();
   no.onclick=function(){if(DLG.busy)return;if(step===2){step=1;F2.style.display='none';F1.style.display='';yes.textContent='Review';no.textContent='Cancel';dlgErr('');}else closeDlg();};
   yes.onclick=function(){if(DLG.busy)return;
     if(step===1){var why=document.getElementById('cwhy').value.trim();var r=c.collect(why);if(r.err){dlgErr(r.err);return;}if(!why||why.length<3){dlgErr('Please give a reason (a few words).');return;}
-      cur=r;step=2;dlgErr('');F1.style.display='none';F2.style.display='';F2.innerHTML='<p><b>'+esc(c.yes)+' — are you sure?</b></p>'+corRows(r.lines)+'<p class="sub">Reason: '+esc(why)+'</p><div class="note">'+ic('alert')+'<span>'+c.note+'</span></div>';yes.textContent='Yes, '+c.yes.toLowerCase();no.textContent='Back';return;}
+      cur=r;step=2;dlgErr('');F1.style.display='none';F2.style.display='';F2.innerHTML='<p><b>'+esc(c.yes)+' — are you sure?</b></p>'+corRows(r.lines)+'<p class="sub">Reason: '+esc(why)+'</p><div class="note">'+ic('alert')+'<span>'+c.note+'</span></div>';yes.textContent=c.yb||'Yes, '+c.yes.toLowerCase();no.textContent='Back';return;}
     DLG.busy=true;busyBtn(yes,true,'Saving…');dlgErr('');
-    cur.run().then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();c.ok(chObj(r));},function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);yes.textContent='Yes, '+c.yes.toLowerCase();
+    cur.run().then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();c.ok(chObj(r));},function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);yes.textContent=c.yb||'Yes, '+c.yes.toLowerCase();
       var k=code(m).split('|')[0];if(c.bad&&c.bad(k,m))return;if(k==='STALE'){closeDlg();arFresh(function(){c.again();});toast('It changed meanwhile — reloaded. Check and try again.');return;}dlgErr(arErr(m));});};
   setTimeout(function(){var f=document.querySelector('#cf1 input');if(my===DLG.seq&&f)f.focus();},30);
 }
@@ -3289,12 +3295,13 @@ function arInvView(no){
   arShell('Invoice '+i.no,'<div class="empty">Loading…</div>');
   call('officeInvGet',S.token,i.no).then(function(r){if(my!==AR.seq)return;r=chObj(r);var i2=arNorm({invs:[r.inv]}).invs[0];if(i2&&i2.no===i.no)i=i2; /* CR AC2 F12: the invoice as the server reads it now */
     var ls=cuArr(r.lines).map(function(l){l=chObj(l);return {desc:cuS(l.desc),unit:cuS(l.unit),qty:chN(l.qty),months:l.months===''?'':chN(l.months),rate:chN(l.rate),amt:chN(l.amt)};}),al=cuArr(r.al).map(function(a){a=chObj(a);return {pay:cuS(a.pay),amt:chN(a.amt),d:isDay(a.d)?a.d:'',st:cuS(a.st)};});
-    var cx=i.st==='Cancelled',h='<div class="qhead"><div><h2>'+esc(i.no)+'</h2><div class="sub">'+esc(c.name)+' · '+esc(i.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(AR_KIND[i.kind]||i.kind)+'</span>'+acPill(i.st)+'</div></div><div class="qacts">';
+    var cx=i.st==='Cancelled',h='<div class="qhead"><div><h2>'+esc(i.no)+'</h2><div class="sub">'+esc(c.name)+' · '+esc(i.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(AR_KIND[i.kind]||i.kind)+'</span>'+acPill(i.st)+(i.after&&!cx?' <span class="tag chg">corrected after sending — send again</span>':'')+(i.rev?' <span class="tag">revision '+i.rev+'</span>':'')+'</div></div><div class="qacts">';
     if(!cx&&(i.pdf||D.can.make))h+='<button type="button" class="btn btn-ghost btn-sm" id="aip">'+ic('doc')+'PDF</button>'+docBtns('ai',D.can.make)+esBtn('Invoice',i.no);
     if(!cx){var lv=gdLv('AC',2),hd=gdLv('AC',3); /* B27: greyed with why (as the row menu) */
       h+=gdB(gq(D.can.make,lv),'<button type="button" class="btn btn-ghost btn-sm" id="ais">'+ic('mail')+(i.st==='Draft'?'Mark sent':'Mushak-6.3 no.')+'</button>');
       h+=gdB(gq(i.bal>0.005,'NOTOWED',D.can.make,lv),'<button type="button" class="btn btn-primary btn-sm" id="air">'+ic('cash')+'Record receipt</button>');
       if(i.st!=='Draft')h+=gdB(gq(i.bal>0.005,'NOTOWED',D.can.make,lv),'<button type="button" class="btn btn-ghost btn-sm" id="aicn">'+ic('plus')+'Credit note</button>'); /* B12 */
+      h+=gdB(gq(D.can.head,hd),'<button type="button" class="btn btn-ghost btn-sm" id="aicor" title="Change lines, rates, dates, VAT, advance set off, customer or job. Receipts stay on it; the PDF is remade; the number stays. Needs a Director or Accounts level 3.">'+ic('edit')+'Correct invoice</button>');
       h+=gdB(gq(D.can.head,hd,!i.cn,'HASCN',i.paid<=0.005,['HASPAY','invoice','void its receipt, or correct it with a credit note']),'<button type="button" class="btn btn-danger btn-sm" id="aic">'+ic('ban')+'Cancel invoice</button>');}
     h+='</div></div><div class="qgrid"><div class="box"><h4>Invoice</h4>'+chKv([['Date',fmtDay(i.d)],['Due',cx?'—':fmtDay(i.due)],['Job',esc(i.job||'—')],['Quotation',esc(i.quote||'—')],['Period',arPer(i)],['Mushak-6.3 no.',esc(i.m63||'—')],['Made by',esc(i.by)]])+'</div>'+
       '<div class="box"><h4>Money</h4>'+chKv([[i.incl?'Price incl. VAT':'Subtotal','Tk '+tk(i.sub)],[i.incl?'of which VAT':'VAT',i.vatPct||i.incl?'Tk '+tk(i.vat):'none (no VAT)'],['Total','<b>Tk '+tk(i.tot)+'</b>'],i.adv?['Advance set off','(Tk '+tk(i.adv)+')']:['',''],['Amount due','Tk '+tk(i.amt)],['Received','Tk '+tk(i.paid)],i.cn?['Credited','(Tk '+tk(i.cn)+')']:['',''],['Still owed',cx?'—':'<b style="color:var(--orange)">Tk '+tk(i.bal)+'</b>']])+'</div></div>';
@@ -3303,13 +3310,16 @@ function arInvView(no){
     if(al.length)h+='<div class="box"><h4>Receipts on it</h4><div class="tblw"><table class="ltab"><tbody>'+al.map(function(a){return '<tr class="go" data-r="'+esc(a.pay)+'"><td><span class="qno">'+esc(a.pay)+'</span><small>'+fmtDay(a.d)+(a.st==='Pending'?' · cheque pending':'')+'</small></td><td class="r">'+tk(a.amt)+'</td></tr>';}).join('')+'</tbody></table></div></div>';
     var cns=D.nts.filter(function(n){return n.kind==='CN'&&n.inv===i.no;}); /* B12 */
     if(cns.length)h+='<div class="box"><h4>Credit notes on it</h4><div class="tblw"><table class="ltab"><tbody>'+cns.map(function(n){return '<tr class="go" data-n="'+esc(n.no)+'"><td><span class="qno">'+esc(n.no)+'</span><small>'+fmtDay(n.d)+' · '+esc(n.st)+' · '+esc(n.reason)+'</small></td><td class="r">'+tk(n.tot)+'</td></tr>';}).join('')+'</tbody></table></div></div>';
-    if(i.paid>0.005&&D.can.head&&!cx)h+='<div class="lockn">'+ic('lock')+'<span>Money is received on it: it can\'t be cancelled. Cancel the receipt first.</span></div>';
+    if(i.paid>0.005&&D.can.head&&!cx)h+='<div class="lockn">'+ic('lock')+'<span>Money is received on it: it can\'t be cancelled. Wrong figures → <b>Correct invoice</b>; wrong receipt → correct, release or cancel the receipt.</span></div>';
+    if(i.over>0.005&&!cx)h+='<div class="msg warn">'+ic('alert')+'<div>Tk '+tk(i.over)+' more is received than this invoice asks. It stays applied here as credit — open the receipt and <b>Release</b> it to another document or on account, then <b>Refund</b> it if it is to go back.</div></div>';
+    if(i.after&&!cx)h+='<div class="msg warn">'+ic('alert')+'<div>This invoice was changed after it was sent. Press <b>Email</b> to send the corrected PDF; the mark clears then.</div></div>';
     var v=document.getElementById('arv');if(!v)return;v.innerHTML=h;
     var e;if((e=document.getElementById('aip')))e.onclick=function(){arPdf('officeInvPdf',i.no,this);};if((e=document.getElementById('aipr')))e.onclick=function(){arPdf('officeInvPdf',i.no,this,true);};
     if((e=document.getElementById('aiem')))e.onclick=function(){docMailDlg('Invoice',i.no,function(){arFresh(function(){arInvView(i.no);});});};if((e=document.getElementById('ais')))e.onclick=function(){arSendDlg(i);};
     if((e=document.getElementById('air')))e.onclick=function(){arRc(i.cust,'INV|'+i.no);};if((e=document.getElementById('aicn')))e.onclick=function(){arCnNew(i.no);};
     [].forEach.call(v.querySelectorAll('tr[data-n]'),function(x){x.onclick=function(){arNtView(x.getAttribute('data-n'));};});if((e=document.getElementById('aic')))e.onclick=function(){arCancelDlg('i',i);};
     [].forEach.call(v.querySelectorAll('tr[data-r]'),function(x){x.onclick=function(){arRcView(x.getAttribute('data-r'));};});
+    if((e=document.getElementById('aicor')))e.onclick=function(){arInvCorDlg(i,typeof r.cev==='number'?r.cev:0,ls);};
   },function(m){if(my!==AR.seq)return;if(srvGate(m))return;var v=document.getElementById('arv');if(v)v.innerHTML='<div class="empty">Could not load: '+esc(arErr(m).replace(/<[^>]+>/g,''))+'</div>';});
 }
 function arRcView(id){
@@ -3320,10 +3330,16 @@ function arRcView(id){
   if(D.can.make&&!vd&&p.vds>0&&!p.m66)h+='<button type="button" class="btn btn-ghost btn-sm" id="ar6">'+ic('check')+'Mushak-6.6 received</button>';
   if(D.can.make&&p.st==='Pending')h+='<button type="button" class="btn btn-ghost btn-sm" id="arcl">'+ic('check')+'Cheque cleared</button>';
   if(D.can.head&&p.st==='Pending')h+='<button type="button" class="btn btn-danger btn-sm" id="ardh">'+ic('ban')+'Dishonoured</button>';
+  if(D.can.head&&!vd)h+='<button type="button" class="btn btn-ghost btn-sm" id="arcor" title="Change amount, date, method, reference, bank, VAT deducted or customer. The documents it paid keep their allocations; the PDF is remade; the number stays.">'+ic('edit')+'Correct receipt</button>';
+  if(D.can.head&&!vd&&p.al.length)h+='<button type="button" class="btn btn-ghost btn-sm" id="arrel" title="Move money this receipt put on a document back on account, or onto another document.">'+ic('rev')+'Release / re-allocate</button>';
+  if(D.can.head&&!vd&&p.free>0.005)h+='<button type="button" class="btn btn-ghost btn-sm" id="arref" title="Give money on account back to the customer; makes a refund record.">'+ic('cash')+'Refund Tk '+tk(p.free)+'</button>';
   if(D.can.head&&!vd)h+='<button type="button" class="btn btn-danger btn-sm" id="arx">'+ic('ban')+'Cancel receipt</button>';
   h+='</div></div><div class="qgrid"><div class="box"><h4>Money receipt</h4>'+chKv([['Date',fmtDay(p.d)],['Amount','<b>Tk '+tk(p.amt)+'</b>'],p.vds?['VAT deducted at source','Tk '+tk(p.vds)+(p.m66?' · Mushak-6.6 received':' · <span style="color:var(--orange)">waiting for Mushak-6.6</span>')]:['',''],['Method',esc(p.method)],['Ref / cheque no.',esc(p.ref||'—')],['Bank',esc(p.bank||'—')],['Note',esc(p.notes)],['Recorded by',esc(p.by)]])+'</div>'+
     '<div class="box"><h4>'+(!p.al.length&&p.was.length?'Documents it paid (reversed)':'Applied to')+'</h4>'+(!p.al.length&&p.was.length?arDocRows(p.was):p.al.length?arDocRows(p.al):'<p class="tag">Not applied to a document yet.</p>')+(p.free>0.005?'<p class="tag" style="color:var(--orange)">Tk '+tk(p.free)+' not applied yet (on account).</p>':'')+'</div></div>';
   if(vd)h+='<div class="msg warn">'+ic('alert')+'<div>'+esc(p.st)+(p.reason?' — '+esc(p.reason):'')+'. It counts as nothing; the documents it paid are owed again.</div></div>';
+  var rfl=(D.rfs||[]).filter(function(f){return f.pay===p.id;});
+  if(rfl.length)h+='<div class="box" style="margin-top:12px"><h4>Refunded to the customer</h4><div class="tblw"><table class="ltab"><tbody>'+rfl.map(function(f){return '<tr><td><span class="qno">'+esc(f.rf)+'</span><small>'+fmtDay(f.d)+' · '+esc(f.method)+(f.ref?' · '+esc(f.ref):'')+(f.st==='Cancelled'?' · cancelled':'')+'</small></td><td class="r">'+tk(f.amt)+'</td><td class="r">'+(f.st!=='Cancelled'&&D.can.head?'<button type="button" class="btn btn-ghost btn-sm rfx" data-rf="'+esc(f.rf)+'">Cancel refund</button>':'')+'</td></tr>';}).join('')+'</tbody></table></div></div>';
+  if(p.after&&!vd)h+='<div class="msg warn">'+ic('alert')+'<div>This receipt was changed after it was emailed. Press <b>Email</b> to send the corrected PDF; the mark clears then.</div></div>';
   arShell('Receipt '+p.id,h);
   var e,act=function(b,fn,args,ok){busyBtn(b,true,'Working…');call.apply(null,[fn,S.token].concat(args)).then(function(){arFresh(function(){arRcView(p.id);toast(ok);});},function(m){busyBtn(b,false);if(srvGate(m))return;var k=code(m).split('|')[0];if(k==='RCSTATE'||k==='NOTFOUND'||k==='NOTHING'){arFresh(function(){arRcView(p.id);toast(arErr(m).replace(/<[^>]+>/g,''));});return;}toast(arErr(m).replace(/<[^>]+>/g,''));});};
   if((e=document.getElementById('arp')))e.onclick=function(){arPdf('officeRcPdf',p.id,this);};if((e=document.getElementById('arppr')))e.onclick=function(){arPdf('officeRcPdf',p.id,this,true);};
@@ -3333,6 +3349,8 @@ function arRcView(id){
   if((e=document.getElementById('arcl')))e.onclick=function(){act(this,'officeRcCheque',[p.id,'Cleared'],'Cheque cleared.');};
   if((e=document.getElementById('ardh')))e.onclick=function(){arCancelDlg('d',p);};
   if((e=document.getElementById('arx')))e.onclick=function(){arCancelDlg('r',p);};
+  if((e=document.getElementById('arcor')))e.onclick=function(){arRcCorDlg(p);};if((e=document.getElementById('arrel')))e.onclick=function(){arRcRelDlg(p);};if((e=document.getElementById('arref')))e.onclick=function(){arRcRefDlg(p);};
+  [].forEach.call(document.querySelectorAll('.rfx'),function(b){b.onclick=function(){var f=rfl.filter(function(x){return x.rf===b.getAttribute('data-rf');})[0];if(f)arRfCancelDlg(f,p);};});
   [].forEach.call(document.querySelectorAll('tr[data-i]'),function(r){r.onclick=function(){arInvView(r.getAttribute('data-i'));};});
 }
 function arCusView(id){
@@ -3473,20 +3491,131 @@ function arNtDraw(L,S0,has){
 }
 function arNtView(no){
   var n=arNt(no);if(!n){viewAr('nt');toast(no+' no longer exists.');return;}var D=AR.d,c=arCus(n.cust),cx=n.st==='Cancelled',dn=n.kind==='DN';AR.cur=no;
-  var h='<div class="qhead"><div><h2>'+esc(n.no)+'</h2><div class="sub">'+esc(c.name)+' · '+esc(n.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+arNtKind(n)+'</span>'+acPill(n.st)+'</div></div><div class="qacts">';
+  var h='<div class="qhead"><div><h2>'+esc(n.no)+'</h2><div class="sub">'+esc(c.name)+' · '+esc(n.cust)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+arNtKind(n)+'</span>'+acPill(n.st)+(n.after&&!cx?' <span class="tag chg">corrected after sending — send again</span>':'')+(n.rev?' <span class="tag">revision '+n.rev+'</span>':'')+'</div></div><div class="qacts">';
   if(!cx&&(n.pdf||D.can.make))h+='<button type="button" class="btn btn-ghost btn-sm" id="anp">'+ic('doc')+'PDF</button>'+docBtns('an',D.can.make)+esBtn('Note',n.no);
   if(D.can.make&&!cx&&dn&&n.bal>0.005)h+='<button type="button" class="btn btn-primary btn-sm" id="anr">'+ic('cash')+'Record receipt</button>';
+  if(D.can.head&&!cx)h+='<button type="button" class="btn btn-ghost btn-sm" id="ancor" title="Change the amount, VAT, date, reason'+(dn?'':' or invoice')+'. The PDF is remade; the number stays.">'+ic('edit')+'Correct '+arNtKind(n).toLowerCase()+'</button>';
   if(D.can.head&&!cx&&n.paid<=0.005)h+='<button type="button" class="btn btn-danger btn-sm" id="anc">'+ic('ban')+'Cancel note</button>';
   h+='</div></div><div class="qgrid"><div class="box"><h4>'+arNtKind(n)+'</h4>'+chKv([['Date',fmtDay(n.d)],['Invoice',n.inv?'<a href="#" id="ani">'+esc(n.inv)+'</a>':'—'],['Job',esc(n.job||'—')],['Reason',esc(n.reason)],['Made by',esc(n.by)]])+'</div>'+
     '<div class="box"><h4>Money</h4>'+chKv([['Before VAT','Tk '+tk(n.ex)],['VAT',n.vat?'Tk '+tk(n.vat):'none'],[dn?'Total payable':'Total credited','<b>Tk '+tk(n.tot)+'</b>'],dn?['Received','Tk '+tk(n.paid)]:['',''],dn&&!cx?['Still owed','<b style="color:var(--orange)">Tk '+tk(n.bal)+'</b>']:['','']])+'</div></div>';
   if(cx)h+='<div class="msg warn">'+ic('alert')+'<div>Cancelled'+(n.why?' — '+esc(n.why):'')+'. '+(dn?'Its damage rows can be charged again.':'The invoice owes that amount again.')+'</div></div>';
   else if(!dn)h+='<div class="note">'+ic('alert')+'<span>The invoice owes Tk '+tk(n.tot)+' less (VAT adjusted by Mushak-6.7).</span></div>';
-  if(dn&&n.paid>0.005&&D.can.head&&!cx)h+='<div class="lockn">'+ic('lock')+'<span>Money is received on it: it can\'t be cancelled. Cancel the receipt first.</span></div>';
+  if(dn&&n.paid>0.005&&D.can.head&&!cx)h+='<div class="lockn">'+ic('lock')+'<span>Money is received on it: it can\'t be cancelled. Wrong amount → <b>Correct debit note</b>; wrong receipt → correct, release or cancel the receipt.</span></div>';
+  if(dn&&n.over>0.005&&!cx)h+='<div class="msg warn">'+ic('alert')+'<div>Tk '+tk(n.over)+' more is received than this debit note asks. It stays applied here as credit — open the receipt and <b>Release</b> it.</div></div>';
+  if(n.after&&!cx)h+='<div class="msg warn">'+ic('alert')+'<div>This note was changed after it was sent. Press <b>Email</b> to send the corrected PDF; the mark clears then.</div></div>';
   arShell(n.no,h);
   var e;if((e=document.getElementById('anp')))e.onclick=function(){arPdf('officeNotePdf',n.no,this);};if((e=document.getElementById('anpr')))e.onclick=function(){arPdf('officeNotePdf',n.no,this,true);};
   if((e=document.getElementById('anem')))e.onclick=function(){docMailDlg('Note',n.no,function(){arFresh(function(){arNtView(n.no);});});};
+  if((e=document.getElementById('ancor')))e.onclick=function(){arNoteCorDlg(n);};
   if((e=document.getElementById('anr')))e.onclick=function(){arRc(n.cust,'DN|'+n.no);};if((e=document.getElementById('anc')))e.onclick=function(){arNtCancelDlg(n);};
   if((e=document.getElementById('ani')))e.onclick=function(ev){ev.preventDefault();arInvView(n.inv);};
+}
+/* ======================= B32 (9 Dec): Correct invoice / receipt / credit-debit note, Release / re-allocate, Refund — the same two-step dialog (reason, asked twice, logged before -> after) ======================= */
+function b32M(v){return Math.round(v*100)/100;}
+function b32N(s,dp){s=String(s==null?'':s).replace(/,/g,'').trim();return (dp===3?/^\d+(\.\d{1,3})?$/:/^\d+(\.\d{1,2})?$/).test(s)?+s:null;}
+function b32T(ls,mode,pct,adv){var sub=0;ls.forEach(function(l){sub+=b32M(l.qty*(l.months===''?1:l.months)*l.rate);});sub=b32M(sub);var vat=mode==='none'?0:mode==='incl'?b32M(sub*pct/(1+pct)):b32M(sub*pct),tot=mode==='add'?b32M(sub+vat):sub;return {sub:sub,vat:vat,tot:tot,due:b32M(tot-adv)};}
+function b32Msg(r,what){return what+' corrected.'+(r.over>0.005?' Overpaid by Tk '+tk(r.over)+' (credit).':'')+(r.after?' Corrected after sending — send it again.':'')+piPdfMsg(r)+(r.warn==='LOG'?' (Log entry not written.)':'');}
+function b32Gone(k,view,tab,who){if(k==='INVSTATE'||k==='NOTESTATE'||k==='RCSTATE'||k==='NOTFOUND'){closeDlg();arFresh(function(){viewAr(tab,true);});toast(who+' is cancelled or closed now — nothing saved.');return true;}if(k==='NOTHING'){dlgErr('Nothing changed.');return true;}return false;}
+function b32Cust(sel){return '<label class="fld"><span>Customer</span><select class="inp" id="b32c">'+AR.d.custs.map(function(c){return '<option value="'+esc(c.id)+'"'+(c.id===sel?' selected':'')+'>'+esc(c.name)+' · '+esc(c.id)+'</option>';}).join('')+'</select></label>';}
+function b32Meth(sel,id){return '<label class="fld"><span>Method</span><select class="inp" id="'+id+'">'+AR.d.methods.map(function(m){return '<option'+(m===sel?' selected':'')+'>'+esc(m)+'</option>';}).join('')+'</select></label>';}
+function arInvCorDlg(i,cev,ls){
+  var mode0=i.incl?'incl':i.vatPct>0?'add':'none',pct0=i.vatPct>0?i.vatPct:15,
+  row=function(l){return '<td><input class="inp np lde" maxlength="200" value="'+esc(l.desc)+'" aria-label="Description"></td><td><input class="inp np ldu" maxlength="20" value="'+esc(l.unit)+'" style="width:54px" aria-label="Unit"></td><td><input class="inp np ldq" inputmode="decimal" value="'+esc(l.qty)+'" style="width:70px;text-align:right" aria-label="Quantity"></td><td><input class="inp np ldm" inputmode="decimal" value="'+esc(l.months)+'" style="width:54px;text-align:right" aria-label="Months"></td><td><input class="inp np ldr" inputmode="decimal" value="'+esc(l.rate)+'" style="width:86px;text-align:right" aria-label="Rate"></td><td><button type="button" class="btn btn-ghost btn-sm ldx" title="Remove this line" aria-label="Remove line">×</button></td>';};
+  corDlg({title:'Correct '+i.no,sub:esc(arCus(i.cust).name)+' · changes are logged and the PDF is remade. The number stays.',yes:'Correct invoice',again:function(){arInvView(i.no);},
+    form:'<div class="f2">'+cuFld('icd','Invoice date',i.d,{t:'date'})+cuFld('icu','Due date',i.due,{t:'date'})+'</div><div class="f2">'+cuFld('icm','Mushak-6.3 no.',i.m63,{m:30})+cuFld('ica','Advance set off (Tk)',i.adv,{im:'decimal',m:14})+'</div>'+
+      '<div class="f2"><label class="fld"><span>VAT</span><select class="inp" id="icv"><option value="add"'+(mode0==='add'?' selected':'')+'>added on top</option><option value="incl"'+(mode0==='incl'?' selected':'')+'>included in the prices</option><option value="none"'+(mode0==='none'?' selected':'')+'>none</option></select></label>'+cuFld('icp','VAT %',pct0,{im:'decimal',m:6})+'</div>'+
+      '<div class="f2">'+b32Cust(i.cust)+cuFld('icj','Job no.',i.job,{m:30})+'</div>'+
+      '<div class="tblw"><table class="ltab"><thead><tr><th>Description</th><th>Unit</th><th class="r">Qty</th><th class="r">Months</th><th class="r">Rate</th><th></th></tr></thead><tbody id="icl">'+ls.map(function(l){return '<tr>'+row(l)+'</tr>';}).join('')+'</tbody></table></div><p><button type="button" class="btn btn-ghost btn-sm" id="icadd">'+ic('plus')+'Add line</button></p>'+
+      (i.paid>0.005?'<div class="note">'+ic('alert')+'<span>Tk '+tk(i.paid)+' is received on this invoice. If the new total is lower, the money stays on it as an <b>overpaid</b> credit — release it to another document or refund it afterwards. Nothing is cancelled.</span></div>':''),
+    note:'This changes a posted invoice. Receipts stay and follow it; the PDF is replaced'+(i.st!=='Draft'?'; it was sent, so it will be marked <b>corrected after sending</b> — send it again':'')+'.',
+    open:function(){var T=document.getElementById('icl');T.onclick=function(e){var b=e.target;if(b&&b.classList&&b.classList.contains('ldx')){if(T.rows.length>1)T.removeChild(b.closest('tr'));else dlgErr('An invoice needs at least one line.');}};
+      document.getElementById('icadd').onclick=function(){var tr=document.createElement('tr');tr.innerHTML=row({desc:'',unit:'',qty:'',months:'',rate:''});T.appendChild(tr);var f=tr.querySelector('input');if(f)f.focus();};},
+    collect:function(){var v=function(x){return document.getElementById(x).value.trim();},d={},l=[];
+      if(v('icd')&&!isDay(v('icd')))return {err:'Please check the invoice date.'};if(v('icu')&&!isDay(v('icu')))return {err:'Please check the due date.'};
+      var ls2=[],rs=document.querySelectorAll('#icl tr');
+      for(var k=0;k<rs.length;k++){var r=rs[k],t='Line '+(k+1)+': ',ds=r.querySelector('.lde').value.trim();if(!ds)return {err:t+'write a description.'};var q=b32N(r.querySelector('.ldq').value,3);if(q===null||!(q>0))return {err:t+'quantity above 0 (up to 3 decimals).'};
+        var mt=r.querySelector('.ldm').value.trim(),m=mt===''?'':b32N(mt,3);if(m!==''&&(m===null||!(m>0)))return {err:t+'months above 0, or leave empty.'};var rt=b32N(r.querySelector('.ldr').value,2);if(rt===null)return {err:t+'rate: a number, up to 2 decimals.'};
+        ls2.push({desc:ds,unit:r.querySelector('.ldu').value.trim(),qty:q,months:m,rate:rt});}
+      var mode=v('icv'),pct=mode==='none'?0:b32N(v('icp'),2);if(mode!=='none'&&(pct===null||!(pct>0&&pct<=100)))return {err:'VAT %: above 0, up to 100.'};var adv=b32N(v('ica')||'0',2);if(adv===null)return {err:'Advance set off: a number, up to 2 decimals.'};
+      var t2=b32T(ls2,mode,pct/100,adv);if(adv>t2.tot+0.005)return {err:'Advance set off can\'t be more than the total (Tk '+tk(t2.tot)+').'};
+      var sg=function(a){return JSON.stringify(a.map(function(x){return [x.desc,x.unit,+x.qty,x.months===''?'':+x.months,+x.rate];}));};
+      if(sg(ls2)!==sg(ls)){d.lines=ls2;l.push(['Lines','Tk '+tk(i.sub)+' ('+ls.length+' line'+(ls.length===1?'':'s')+')','Tk '+tk(t2.sub)+' ('+ls2.length+' line'+(ls2.length===1?'':'s')+')']);}
+      if(v('icd')&&v('icd')!==i.d){d.date=v('icd');l.push(['Invoice date',fmtDay(i.d),fmtDay(v('icd'))]);}if(v('icu')!==i.due){d.due=v('icu');l.push(['Due date',i.due?fmtDay(i.due):'—',v('icu')?fmtDay(v('icu')):'—']);}
+      if(v('icm')!==i.m63){d.m63=v('icm');l.push(['Mushak-6.3 no.',i.m63||'—',v('icm')||'—']);}
+      if(mode!==mode0||(mode!=='none'&&Math.abs(pct-pct0)>0.004&&i.vatPct>0)||(mode!=='none'&&i.vatPct<=0&&mode0==='none')){d.vat=mode;if(mode!=='none')d.vatPct=pct;l.push(['VAT',mode0==='none'?'none':(mode0==='incl'?'included ':'added ')+i.vatPct+' %',mode==='none'?'none':(mode==='incl'?'included ':'added ')+pct+' %']);}
+      if(Math.abs(adv-i.adv)>0.004){d.adv=adv;l.push(['Advance set off','Tk '+tk(i.adv),'Tk '+tk(adv)]);}
+      var cu=v('b32c');if(cu!==i.cust){d.cust=cu;l.push(['Customer',arCus(i.cust).name,arCus(cu).name]);}if(v('icj')!==i.job){d.job=v('icj');l.push(['Job',i.job||'—',v('icj')||'—']);}
+      if(!l.length)return {err:'Nothing changed.'};
+      if(Math.abs(t2.tot-i.tot)>0.004)l.push(['Total','Tk '+tk(i.tot),'Tk '+tk(t2.tot)]);var over=b32M(i.paid+i.cn+adv-t2.tot);if(over>0.005)l.push(['Overpaid','—','Tk '+tk(over)+' stays on it as credit']);else if(Math.abs(t2.due-i.amt)>0.004)l.push(['Amount due','Tk '+tk(i.amt),'Tk '+tk(t2.due)]);
+      return {lines:l,run:function(){return call('officeInvCorrect',S.token,i.no,cev,d,document.getElementById('cwhy').value.trim());}};},
+    ok:function(r){arFresh(function(){arInvView(i.no);toast(b32Msg(r,i.no));});},
+    bad:function(k){return b32Gone(k,'i','inv',i.no);}});
+}
+function arRcCorDlg(p){
+  corDlg({title:'Correct '+p.id,sub:esc(arCus(p.cust).name)+' · changes are logged and the PDF is remade. The number stays.',yes:'Correct receipt',again:function(){arRcView(p.id);},
+    form:'<div class="f2">'+cuFld('rca','Amount (Tk)',p.amt,{im:'decimal',m:14})+cuFld('rcd','Date',p.d,{t:'date'})+'</div><div class="f2">'+b32Meth(p.method,'rcm')+cuFld('rcr','Ref / cheque no.',p.ref,{m:40})+'</div>'+
+      '<div class="f2">'+cuFld('rcb','Bank',p.bank,{m:60})+cuFld('rcv','VAT deducted at source (Tk)',p.vds||'',{im:'decimal',m:14})+'</div>'+
+      '<div class="f2"><label class="fld"><span>Mushak-6.6 received</span><select class="inp" id="rc6"><option value="n"'+(p.m66?'':' selected')+'>not yet</option><option value="y"'+(p.m66?' selected':'')+'>received</option></select></label>'+b32Cust(p.cust)+'</div>'+
+      (p.al.length?'<div class="note">'+ic('alert')+'<span>Applied to '+p.al.map(function(a){return esc(a.no);}).join(', ')+'. The amount can\'t go below what is applied, and the customer can\'t change while it is applied — <b>Release</b> first.</span></div>':''),
+    note:'This changes a receipt. The documents it paid keep their allocations'+(p.after||false?'':'')+'; the PDF is replaced; if it was emailed it is marked <b>corrected after sending</b>.',
+    collect:function(){var v=function(x){return document.getElementById(x).value.trim();},d={},l=[],a=b32N(v('rca'),2);
+      if(a===null||!(a>0))return {err:'Amount: more than 0, up to 2 decimals.'};if(v('rcd')&&!isDay(v('rcd')))return {err:'Please check the date.'};var vd=v('rcv')===''?0:b32N(v('rcv'),2);if(vd===null)return {err:'VAT deducted: a number, up to 2 decimals.'};
+      var chq=v('rcm')==='Cheque'||v('rcm')==='Pay order';if(chq&&!v('rcr'))return {err:'A cheque / pay order needs its number.'};
+      if(Math.abs(a-p.amt)>0.004){d.amt=a;l.push(['Amount','Tk '+tk(p.amt),'Tk '+tk(a)]);}if(v('rcd')&&v('rcd')!==p.d){d.date=v('rcd');l.push(['Date',fmtDay(p.d),fmtDay(v('rcd'))]);}
+      if(v('rcm')!==p.method){d.method=v('rcm');l.push(['Method',p.method,v('rcm')]);}if(v('rcr')!==p.ref){d.ref=v('rcr');l.push(['Ref',p.ref||'—',v('rcr')||'—']);}if(v('rcb')!==p.bank){d.bank=v('rcb');l.push(['Bank',p.bank||'—',v('rcb')||'—']);}
+      if(Math.abs(vd-p.vds)>0.004){d.vds=vd;l.push(['VAT deducted','Tk '+tk(p.vds),'Tk '+tk(vd)]);}if((v('rc6')==='y')!==p.m66&&vd>0){d.m66=v('rc6')==='y';l.push(['Mushak-6.6',p.m66?'received':'not yet',d.m66?'received':'not yet']);}
+      var cu=v('b32c');if(cu!==p.cust){d.cust=cu;l.push(['Customer',arCus(p.cust).name,arCus(cu).name]);}
+      if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officeRcCorrect',S.token,p.id,p.ev,d,document.getElementById('cwhy').value.trim());}};},
+    ok:function(r){arFresh(function(){arRcView(p.id);toast(p.id+' corrected.'+(r.after?' Corrected after sending — send it again.':'')+piPdfMsg(r)+(r.warn==='LOG'?' (Log entry not written.)':''));});},
+    bad:function(k){return b32Gone(k,'r','rc',p.id);}});
+}
+function arDocOver(t,no){var D=AR.d,x=t==='INV'?arInv(no):t==='PI'?D.pis.filter(function(y){return y.no===no;})[0]:D.nts.filter(function(y){return y.no===no;})[0];return x&&x.over>0.005?x.over:0;}
+function arRcRelDlg(p){
+  var op=arOpen(p.cust).filter(function(o){return true;}),sel=function(k){return '<select class="inp np rlt" data-k="'+k+'" aria-label="Move to"><option value="">On account (not applied)</option>'+op.filter(function(o){return o.type+'|'+o.no!==k;}).map(function(o){return '<option value="'+esc(o.type+'|'+o.no)+'">'+esc(o.no)+' · open '+tk(o.bal)+'</option>';}).join('')+'</select>';};
+  corDlg({title:'Release / re-allocate '+p.id,sub:esc(arCus(p.cust).name)+' · move money this receipt put on a document — back on account, or onto another document. Nothing is deleted; every move is a pair of rows.',yes:'Release',yb:'Yes, move the money',again:function(){arRcView(p.id);},
+    form:'<div class="tblw"><table class="ltab"><thead><tr><th>Document</th><th class="r">On it</th><th class="r">Move (Tk)</th><th>To</th></tr></thead><tbody>'+p.al.map(function(a){var k=a.type+'|'+a.no,o=arDocOver(a.type,a.no);return '<tr><td><span class="qno">'+esc(a.no)+'</span><small>'+esc(AR_DT[a.type]||a.type)+(o?' · overpaid '+tk(o):'')+'</small></td><td class="r">'+tk(a.amt)+'</td><td class="r"><input class="inp np rla" data-k="'+esc(k)+'" data-b="'+a.amt+'" inputmode="decimal" style="width:100px;text-align:right" value="'+(o?num2(Math.min(o,a.amt)):'')+'" aria-label="Amount to move from '+esc(a.no)+'"></td><td>'+sel(k)+'</td></tr>';}).join('')+'</tbody></table></div>',
+    note:'The money moves as shown; each document\'s status and balance follow. Receipts and documents stay — only where the money sits changes.',
+    collect:function(){var mv=[],l=[],rs=document.querySelectorAll('.rla');
+      for(var k=0;k<rs.length;k++){var el=rs[k],raw=el.value.trim();if(raw==='')continue;var a=b32N(raw,2),key=el.getAttribute('data-k'),b=+el.getAttribute('data-b');if(a===null||!(a>0))return {err:'Move: a number above 0, up to 2 decimals.'};if(a>b+0.005)return {err:key.split('|')[1]+': at most Tk '+tk(b)+' can move.'};
+        var t=document.querySelector('.rlt[data-k="'+key+'"]').value,m={type:key.split('|')[0],no:key.slice(key.indexOf('|')+1),amt:a,to:'acct'};if(t){m.to={type:t.split('|')[0],no:t.slice(t.indexOf('|')+1)};}mv.push(m);l.push([m.no,'Tk '+tk(a)+' on it',m.to==='acct'?'Tk '+tk(a)+' → on account':'Tk '+tk(a)+' → '+m.to.no]);}
+      if(!mv.length)return {err:'Type an amount to move on at least one line.'};return {lines:l,run:function(){return call('officeRcRelease',S.token,p.id,p.ev,mv,document.getElementById('cwhy').value.trim());}};},
+    ok:function(r){arFresh(function(){arRcView(p.id);toast('Moved Tk '+tk(r.moved)+'. Not applied now: Tk '+tk(r.free)+'.'+(r.warn==='LOG'?' (Log entry not written.)':''));});},
+    bad:function(k,m){if(k==='OVERPAY'){dlgErr('The other document owes less than that (Tk '+tk(code(m).split('|')[1])+').');return true;}return b32Gone(k,'r','rc',p.id);}});
+}
+function num2(v){return String(Math.round(v*100)/100);}
+function arRcRefDlg(p){
+  corDlg({title:'Refund from '+p.id,sub:esc(arCus(p.cust).name)+' · money on account (not applied to a document) goes back to the customer. Record the payment you made.',yes:'Refund',yb:'Yes, record the refund',again:function(){arRcView(p.id);},
+    form:'<div class="f2">'+cuFld('rfa','Refund amount (Tk)',num2(p.free),{im:'decimal',m:14})+cuFld('rfd','Date',AR.d.today,{t:'date'})+'</div><div class="f2">'+b32Meth(AR.d.methods[0],'rfm')+cuFld('rfr','Ref / cheque no.','',{m:40})+'</div>'+cuFld('rfb','Bank','',{m:60})+
+      '<div class="note">'+ic('alert')+'<span>Only money <b>not applied</b> can be refunded (Tk '+tk(p.free)+' here). If the money sits on an overpaid document, <b>Release</b> it first.</span></div>',
+    note:'A refund record (RF number) is made; the money on account falls by that amount. Cancel it later if it was recorded by mistake.',
+    collect:function(){var v=function(x){return document.getElementById(x).value.trim();},a=b32N(v('rfa'),2);if(a===null||!(a>0))return {err:'Amount: more than 0, up to 2 decimals.'};if(a>p.free+0.005)return {err:'At most Tk '+tk(p.free)+' is on account.'};if(!isDay(v('rfd')))return {err:'Please check the date.'};
+      var chq=v('rfm')==='Cheque'||v('rfm')==='Pay order';if(chq&&!v('rfr'))return {err:'A cheque / pay order needs its number.'};var nonce=acNonce();
+      return {lines:[['Refund','—','Tk '+tk(a)+' to '+arCus(p.cust).name],['Paid by',p.method,v('rfm')+(v('rfr')?' · '+v('rfr'):'')],['On account','Tk '+tk(p.free),'Tk '+tk(b32M(p.free-a))]],run:function(){return call('officeRcRefund',S.token,{nonce:nonce,id:p.id,date:v('rfd'),amt:a,method:v('rfm'),ref:v('rfr'),bank:v('rfb'),reason:document.getElementById('cwhy').value.trim()});}};},
+    ok:function(r){arFresh(function(){arRcView(p.id);toast('Refund '+cuS(r.rf)+' recorded.'+(r.warn==='LOG'?' (Log entry not written.)':''));});},
+    bad:function(k,m){if(k==='NOFREE'){dlgErr(arErr(m));return true;}return b32Gone(k,'r','rc',p.id);}});
+}
+function arRfCancelDlg(f,p){
+  var my=openDlg('<h3 id="dlgt">Cancel refund '+esc(f.rf)+'?</h3><p class="sub">Tk '+tk(f.amt)+' on '+fmtDay(f.d)+'. Use this only if the refund was recorded by mistake — the money is on account again (not applied to a document).</p><div id="derr"></div>'+
+    '<label class="fld"><span>Reason</span><textarea class="inp np" id="rfwhy" placeholder="e.g. recorded twice" style="height:70px"></textarea></label>'+
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Back</button><button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel refund</button></div>');
+  var yes=document.getElementById('dyes');document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+  yes.onclick=function(){if(DLG.busy)return;var r=document.getElementById('rfwhy').value.replace(/\s+/g,' ').trim();dlgErr('');if(!r)return dlgErr('Give a reason.');DLG.busy=true;busyBtn(yes,true,'Working…');
+    call('officeRfCancel',S.token,f.rf,r).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();arFresh(function(){arRcView(p.id);toast(f.rf+' cancelled.');});},
+      function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var c=code(m).split('|')[0];if(c==='NOTFOUND'||c==='RCSTATE'){closeDlg();arFresh(function(){arRcView(p.id);toast(arErr(m).replace(/<[^>]+>/g,''));});return;}dlgErr(arErr(m));});};
+}
+function arNoteCorDlg(n){
+  var cn=n.kind==='CN',D=AR.d,vp=n.ex>0?b32M(n.vat*100/n.ex):15,invs=D.invs.filter(function(i){return i.cust===n.cust&&i.st!=='Cancelled'&&i.st!=='Draft';});
+  corDlg({title:'Correct '+n.no,sub:esc(arCus(n.cust).name)+' · '+arNtKind(n)+' · changes are logged and the PDF is remade. The number stays.',yes:'Correct '+arNtKind(n).toLowerCase(),again:function(){arNtView(n.no);},
+    form:'<div class="f2">'+cuFld('nct','Total incl. VAT (Tk)',n.tot,{im:'decimal',m:14})+cuFld('ncp','VAT %',vp,{im:'decimal',m:6})+'</div><div class="f2">'+cuFld('ncd','Date',n.d,{t:'date'})+(cn?'<label class="fld"><span>Invoice</span><select class="inp" id="nci">'+invs.map(function(i){return '<option'+(i.no===n.inv?' selected':'')+'>'+esc(i.no)+'</option>';}).join('')+(invs.some(function(i){return i.no===n.inv;})?'':'<option selected>'+esc(n.inv)+'</option>')+'</select></label>':'<span></span>')+'</div>'+cuFld('ncr','Reason',n.reason,{m:200})+
+      (cn?'<div class="note">'+ic('alert')+'<span>The invoice owes the credited amount less. A credit above what is owed leaves the invoice <b>overpaid</b> (credit) — not blocked.</span></div>':n.paid>0.005?'<div class="note">'+ic('alert')+'<span>Tk '+tk(n.paid)+' is received on this debit note. If the new total is lower, the money stays on it as an <b>overpaid</b> credit.</span></div>':''),
+    note:'This changes a posted note. The PDF is replaced'+(n.st!=='Draft'?'; it was sent, so it is marked <b>corrected after sending</b> — send it again':'')+'.',
+    collect:function(){var v=function(x){return document.getElementById(x).value.trim();},d={},l=[],t=b32N(v('nct'),2),pc=b32N(v('ncp'),2);if(t===null||!(t>0))return {err:'Total: more than 0, up to 2 decimals.'};if(pc===null||pc>100)return {err:'VAT %: 0 to 100.'};if(v('ncd')&&!isDay(v('ncd')))return {err:'Please check the date.'};if(!v('ncr'))return {err:'Reason: please write a few words.'};
+      if(Math.abs(t-n.tot)>0.004||Math.abs(pc-vp)>0.004){d.tot=t;d.vatPct=pc;l.push(['Total','Tk '+tk(n.tot)+(vp?' (VAT '+vp+' %)':''),'Tk '+tk(t)+(pc?' (VAT '+pc+' %)':' (no VAT)')]);}
+      if(v('ncd')&&v('ncd')!==n.d){d.date=v('ncd');l.push(['Date',fmtDay(n.d),fmtDay(v('ncd'))]);}if(v('ncr')!==n.reason){d.reason=v('ncr');l.push(['Reason',n.reason||'—',v('ncr')]);}
+      if(cn&&v('nci')!==n.inv){d.inv=v('nci');l.push(['Invoice',n.inv||'—',v('nci')]);}if(!l.length)return {err:'Nothing changed.'};
+      return {lines:l,run:function(){return call('officeNoteCorrect',S.token,n.no,n.ev,d,document.getElementById('cwhy').value.trim());}};},
+    ok:function(r){arFresh(function(){arNtView(n.no);toast(b32Msg(r,n.no));});},
+    bad:function(k){return b32Gone(k,'n','nt',n.no);}});
 }
 function arNtCancelDlg(n){
   var dn=n.kind==='DN',my=openDlg('<h3 id="dlgt">Cancel '+arNtKind(n).toLowerCase()+' '+esc(n.no)+'?</h3><p class="sub">'+(dn?'Not owed any more; its damage / loss rows open again (they can go on a new debit note).':'The invoice owes the amount again.')+' The number is kept, not reused.</p><div id="derr"></div>'+
