@@ -32,6 +32,6 @@
 | B31 PI + contract correction (Correct PI, Revise PI, Correct order) | B31.md | built, **PR #63 open**, TEST = V158 (r77), live run done + cleaned; server 1814 / 0, pg_b31 19; not on MAIN |
 | B32 invoice + receipts / payments / notes correction (Correct invoice, receipt, Release / re-allocate, Refund, Correct credit / debit note) | B32.md | built, **PR #64 open** (stacked on #63, `dc19812`), TEST = V159 (r78), live run done + cleaned; server 1849 / 0, pg_b32 23; not on MAIN |
 | B33 quote / PO / bills / expenses / stock-in + sweep (Correct quote, PO, bill, supplier payment, expense, stock-in; challan check = Reopen) | B33.md | built, harness green (server 1892 / 0, pg_b33 14), branch `b33-correct-procurement` stacked on #64; TEST = V160 (r79, `95460bc`), live run done 9 Dec (bug found + fixed: `GRN-Correct` dropdown value); not on MAIN |
-| B34 cross-checks + final regression (then CodeRabbit once) | B34.md | built 9 Dec (harness run, CodeRabbit, go-live paste pending) |
+| B34 cross-checks + final regression (then CodeRabbit once) | B34.md | built + tested 9 Dec, PR #66; CodeRabbit findings reported, not fixed |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
