@@ -29,4 +29,9 @@
 | B29 bug fixes (debit-note PDF rate, depreciation month, expenses PDF width) | B29.md | **LIVE** V144 (`17270c5`) |
 | B30 generic item names + shared Size list (mm) | B30.md | **LIVE** V152 (`10756a8`) |
 
+| B31 PI + contract correction (Correct PI, Revise PI, Correct order) | B31.md | built, harness green (1804 / 0, pg_b31 19); push + TEST pending |
+| B32 invoice + receipts / payments / notes correction | B32.md | planned |
+| B33 quote / PO / bills / expenses / stock-in + sweep | B33.md | planned |
+| B34 cross-checks + final regression (then CodeRabbit once) | B34.md | planned |
+
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
