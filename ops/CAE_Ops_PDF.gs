@@ -529,9 +529,11 @@ function makePdf(db, what, no, o) {
   var pdf = root.createFile(copy.getAs(MimeType.PDF).setName(spec.file + '.pdf'));
   if (!keep) copy.setTrashed(true);
   var row = find(db.rows(spec.kind), spec.key, no);
-  if (row && db.headers(spec.kind).indexOf('PDF') >= 0 && !o.noLink) db.update(spec.kind, row, { PDF: pdf.getUrl() });
+  var sentUp = false; // B35: a saved PDF link turns a Draft Sent (same write)
+  if (row && db.headers(spec.kind).indexOf('PDF') >= 0 && !o.noLink) { if (typeof oSentPut_ === 'function') sentUp = oSentPut_(db, spec.kind, row, pdf.getUrl()); else db.update(spec.kind, row, { PDF: pdf.getUrl() }); }
   var left = (JSON.stringify(spec.blocks).match(/\[[^\]"]*\]/g) || []).filter(function (x) { return !/^\[(to fill in Settings|verify with accountant)\]$/.test(x); }).length;
   if (!o.noLog) log_(db, 'PDF', no, spec.file + '.pdf' + (left ? ' · ' + left + ' placeholders' : ''));
+  if (sentUp) oSentAfter_(db, spec.kind, no, true);
   return { url: pdf.getUrl(), doc: keep ? copy.getUrl() : '', file: spec.file + '.pdf', placeholders: left };
 }
 

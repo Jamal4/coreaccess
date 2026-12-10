@@ -563,6 +563,8 @@ function officeMenu_() {
     .addItem('PDF folders: plan the move (nothing changes)', 'menuOfficePdfDry')
     .addItem('PDF folders: move the older PDFs now', 'menuOfficePdfApply')
     .addItem('Web app link', 'menuOfficeLink')
+    .addItem('Sent = PDF exists: preview (nothing changes)', 'menuSentPreview')
+    .addItem('Sent = PDF exists: mark old Drafts that have a PDF as Sent', 'menuSentApply')
     .addItem('Speed cache: clear (after editing the DB by hand)', 'menuB24Reset')
     .addToUi();
 }
@@ -1417,15 +1419,15 @@ function oQtSig_(a) { return a.map(function (o) { return JSON.stringify(['Clause
 function oQPdfRec_(env, no, v, f) { var p0 = env.get('OQP:' + no), k = p0 && p0.ni ? (+p0.k || 0) + 1 : 0; return OSG_FELL_ ? { v: v, f: f, ni: 1, at: env.now(), k: k } : { v: v, f: f }; } // CR4: made without the images
 function oQPnUp_(env, no, cur) { var pn = env.get('OQPN:' + no); if (pn && pn.f && pn.f === oQFid_(cur)) env.put('OQP:' + no, pn); } // CR run 14: the cell's file keeps its record before the next pending one
 function oQPdfLinkIf_(env, d, no, r0, v, bin, hold) { // hold.keep: the quote got locked (its PDF stays)
-  var ok = false, pub = false, wr = false, lk = false, url = String(r0 && r0.url || ''), ids = oPdfIds_(r0); // CR run 10: pub = the link went in (only then the old copies go)
+  var ok = false, pub = false, wr = false, lk = false, fl = false, url = String(r0 && r0.url || ''), ids = oPdfIds_(r0); // CR run 10: pub = the link went in (only then the old copies go)
   var drop = function () { ids.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* an unlinked copy may stay */ } }); };
   try {
     oScrLock_(function () {
       var d1 = env.db() || d, r = find(d1.rows('Quotes'), 'QuoteNo', no); ok = !!url && oQPdfVer_(d1, no).v === v; // CR run 16: the lock rule first (also when the print changed)
-      if (r && oQLocked_(d1, r)) { ok = false; if (blank(r.PDF)) lk = true; else if (hold) hold.keep = String(r.PDF); } else if (ok && r && d1.headers('Quotes').indexOf('PDF') >= 0) { if (oPdfNewer_(r.PDF, url)) ok = false; else { oQPnUp_(env, no, r.PDF); env.put('OQPN:' + no, oQPdfRec_(env, no, v, oQFid_(url))); wr = true; d1.update('Quotes', r, { PDF: url }); pub = true; if (hold) hold.pub = JSON.stringify(env.get('OQP:' + no) || null); } } // CR run 13: pending fingerprint first (a write that threw yet went in)
+      if (r && oQLocked_(d1, r)) { ok = false; if (blank(r.PDF)) lk = true; else if (hold) hold.keep = String(r.PDF); } else if (ok && r && d1.headers('Quotes').indexOf('PDF') >= 0) { if (oPdfNewer_(r.PDF, url)) ok = false; else { oQPnUp_(env, no, r.PDF); env.put('OQPN:' + no, oQPdfRec_(env, no, v, oQFid_(url))); wr = true; fl = oSentPut_(d1, 'Quotes', r, url); pub = true; if (hold) hold.pub = JSON.stringify(env.get('OQP:' + no) || null); } } // CR run 13: pending fingerprint first (a write that threw yet went in)
     });
   } catch (e) { if (!wr) drop(); throw e; } // CR run 12: lock refused (BUSY) / the fresh read failed: nothing linked -> the new files go; the write or the flush threw (the link may be in) -> both kept
-  if (pub) { oBinNow_(bin, ids); return; }
+  if (pub) { oBinNow_(bin, ids); oSentAfter_(env.db() || d, 'Quotes', no, fl); return; }
   if (ok) return; // no PDF column / no row: nothing to link, the old same-named copies kept
   drop();
   oFail_(lk ? 'PDFLOCK' : 'BUSY'); // CR run 15: locked during the render, no PDF to keep
@@ -3329,7 +3331,45 @@ function oPdfNewer_(cur, url) {
   try { var B = DriveApp.getFileById(b); if (B.isTrashed() === true) return true; return !!a && a !== b && DriveApp.getFileById(a).getDateCreated().getTime() > B.getDateCreated().getTime(); } catch (e) { return false; }
 }
 function oPdfLinkSet_(db, t, k, no, url) {
-  oScrLock_(function () { var r = find(db.rows(t), k, no); if (r && db.headers(t).indexOf('PDF') >= 0) db.update(t, r, { PDF: url }); });
+  oScrLock_(function () { var r = find(db.rows(t), k, no); if (r && db.headers(t).indexOf('PDF') >= 0) { var up = oSentPut_(db, t, r, url); oSentAfter_(db, t, no, up); } });
+}
+// B35 (user 10 Dec 2026): "Sent" = the document has a PDF. Every place that saves a PDF link writes the link and Draft -> Sent in ONE update
+// (the caller holds the script lock): quote (oQPdfLinkIf_), PI / invoice / receipt / PO / RFQ / note (oArPdf_), the sheet panel (oPePub_), makePdf
+// with a link. Only Draft or blank turns Sent; Cancelled / Accepted / Paid / Part paid / ... never change; a challan keeps Draft -> Posted (posting
+// decides; its PDF is separate). A PDF that fails writes no link, so the status stays Draft. SentAt (Quotes) = when the PDF was saved.
+var B35_TAB_ = { Quotes: 1, Proformas: 1, Invoices: 1, POs: 1, RFQs: 1, Notes: 1 };
+function oSentOk_(d, t, row) { return B35_TAB_[t] === 1 && d.headers(t).indexOf('Status') >= 0 && (blank(row.Status) || String(row.Status) === 'Draft'); }
+function oSentPut_(d, t, row, url) { // -> true when this write turned Draft (or blank) into Sent
+  var p = { PDF: url }, up = oSentOk_(d, t, row);
+  if (up) { p.Status = 'Sent'; if (t === 'Quotes' && d.headers(t).indexOf('SentAt') >= 0) p.SentAt = new Date(); }
+  d.update(t, row, p); return up;
+}
+function oSentAfter_(d, t, no, up) { // after the write, outside the lock: the invoice's derived fields + one Log line; a failure here changes nothing (the audit line is best effort)
+  if (!up) return;
+  try { if (t === 'Invoices') refreshDoc(d, 'INV', String(no)); } catch (e) { /* the next save recalculates it */ }
+  oCtLog_(d, 'Sent (PDF made)', String(no), 'its PDF is saved');
+}
+// B35 one-off upgrade (Director, from the sheet menu): every Draft document that already has a PDF link -> Sent. The four live records are never touched.
+var B35_KEEP_ = ['CAE/J/2026/001', 'CAE/PI/2026/001', 'CAE/INV/2026/001', 'CAE/PO/2026/001'], B35_UP_ = [['Quotes', 'QuoteNo'], ['Proformas', 'PINo'], ['Invoices', 'InvNo'], ['POs', 'PONo'], ['RFQs', 'RFQNo'], ['Notes', 'NoteNo']];
+function oSentUpgrade_(db, apply) { // -> [{t, no}]
+  var out = [];
+  B35_UP_.forEach(function (x) {
+    if (!db.hasTab(x[0]) || db.headers(x[0]).indexOf('PDF') < 0) return;
+    db.rows(x[0]).forEach(function (r) {
+      var no = String(r[x[1]] == null ? '' : r[x[1]]);
+      if (!no || B35_KEEP_.indexOf(no) >= 0 || !oSentOk_(db, x[0], r) || blank(r.PDF)) return;
+      out.push({ t: x[0], no: no });
+      if (apply) { db.update(x[0], r, { Status: 'Sent' }); oSentAfter_(db, x[0], no, true); }
+    });
+  });
+  return out;
+}
+function menuSentPreview() { var env = oEnv_(), n = oSentUpgrade_(env.db(), false); var m = n.length + ' Draft document(s) with a PDF would become Sent' + (n.length ? ': ' + n.map(function (x) { return x.no; }).join(', ') : '') + '.'; try { SpreadsheetApp.getUi().alert('Sent = PDF exists (preview, nothing changed)', m, SpreadsheetApp.getUi().ButtonSet.OK); } catch (e) { Logger.log(m); } return n; }
+function menuSentApply() {
+  var ui = null; try { ui = SpreadsheetApp.getUi(); } catch (e) { ui = null; }
+  if (ui && ui.alert('Mark them Sent?', 'Every Draft document that already has a PDF becomes Sent (run the preview first).', ui.ButtonSet.YES_NO) !== ui.Button.YES) return [];
+  var env = oEnv_(), n = []; oScrLock_(function () { n = oSentUpgrade_(env.db(), true); }); b24Bump_(['*']);
+  var m = n.length + ' document(s) are now Sent.'; if (ui) ui.alert('Sent = PDF exists', m, ui.ButtonSet.OK); else Logger.log(m); return n;
 }
 // CR run 9: the panel PDF run's links, written once its document lock is let go, holding the script lock (as the office app's writes; the
 // panel never holds both locks), in the rows as they are now: only for a document with no office change since the run's count. Changed,
@@ -3350,7 +3390,7 @@ function oPeCheck_(R) {
   } catch (e) { var em = String(e && e.message || e); if (em !== 'BUSY') throw new Error('The PDF was made, but its link may not have been saved (' + em + '). Make the PDF again.'); } // busy: nothing written; CR run 10: another failure (the flush) -> both copies kept, said plainly
   m.forEach(function (x) {
     var ids = oPdfIds_(x.r);
-    if (x.st === 'in') { oBinNow_(x.bin, ids); oPeAfter_(x); return; }
+    if (x.st === 'in') { oBinNow_(x.bin, ids); oPeAfter_(x); oSentAfter_(env.db() || x.db, OPE_DOC_[x.what][0], x.no, x.sent === true); return; }
     oPeKeep_(R, x); // CR run 12: not linked -> the previous PDF qf5Pdf_ asked to bin stays (the cell still opens it)
     if (x.st === 'none') return; // no PDF column / no row: nothing to link (as makePdf)
     if (x.st === 'newer') { R.newer.push(x.no); ids.forEach(function (id) { try { DriveApp.getFileById(id).setTrashed(true); } catch (e) { /* an unlinked copy may stay */ } }); return; } // CR run 10: a newer PDF is linked
@@ -3375,7 +3415,7 @@ function oPePub_(env, x) { // the link written (true); false = no row / no PDF c
   if (!d.hasTab(t[0]) || d.headers(t[0]).indexOf('PDF') < 0) return false;
   var row = find(d.rows(t[0]), t[1], x.no); if (!row) return false;
   if (oPdfNewer_(row.PDF, x.r.url)) return 'newer'; // CR run 10
-  d.update(t[0], row, { PDF: String(x.r.url) });
+  x.sent = oSentPut_(d, t[0], row, String(x.r.url)); // B35: Draft -> Sent with the link
   return true;
 }
 if (typeof makePdf === 'function' && !makePdf.officePe_) {
@@ -4920,7 +4960,7 @@ function oArPdf_(token, what, no) {
   if (!blank(row.PDF) && was && was.f === fp && was.p === oPdfIdOf_(row.PDF)) return { url: String(row.PDF), doc: typeof was.d === 'string' ? was.d : '' }; // the linked PDF prints the record as it is now
   if (!can(a)) { if (!blank(row.PDF) && !(was && was.p === oPdfIdOf_(row.PDF) && was.f !== fp)) return { url: String(row.PDF), doc: '' }; oFail_('NOPDF'); } // CR AC2 F5: a linked PDF known to print old data is not given out
   if ((what === 'Invoice' || what === 'PI' || what === 'Note') && String(row.Status) === 'Cancelled') oFail_('INVSTATE|Cancelled');
-  var bin = [], k0 = OPDF_BIN_, st = QF5_STUB_ || {}, prev = OQ_ACT_, r, ok = false;
+  var bin = [], k0 = OPDF_BIN_, st = QF5_STUB_ || {}, prev = OQ_ACT_, r, ok = false, fl = false;
   OPDF_BIN_ = bin; OQ_ACT_ = 'office:' + L.email;
   try { r = (st.make || makePdf)(db, what, key, { noLink: true }); } finally { OPDF_BIN_ = k0; OQ_ACT_ = prev; }
   var url = String(r && r.url || ''), ids = oPdfIds_(r), wr = false, kept = null;
@@ -4932,11 +4972,12 @@ function oArPdf_(token, what, no) {
       if (!url || !r1 || d1.headers(M[0]).indexOf('PDF') < 0 || oArFp_(d1, what, key) !== fp) return;
       var nf = null; try { nf = DriveApp.getFileById(oPdfIdOf_(url)); } catch (e) { nf = null; }
       if ((nf && !oAlive_(nf)) || oPdfNewer_(r1.PDF, url)) { var p1 = env.get(pk); if (!blank(r1.PDF) && p1 && p1.f === fp && p1.p === oPdfIdOf_(r1.PDF)) kept = { url: String(r1.PDF), doc: typeof p1.d === 'string' ? p1.d : '' }; return; } // CR AC2 F11: a render made at the same time published first (or this file is binned)
-      wr = true; env.put(pk, { f: fp, p: oPdfIdOf_(url), d: String(r.doc || '') }); d1.update(M[0], r1, { PDF: url }); ok = true; // CR AC2 F10: from here the link may be in
+      wr = true; env.put(pk, { f: fp, p: oPdfIdOf_(url), d: String(r.doc || '') }); fl = oSentPut_(d1, M[0], r1, url); ok = true; // CR AC2 F10: from here the link may be in (B35: + Draft -> Sent in the same write)
     });
   } catch (e) { if (!wr) drop(); throw e; }
   if (!ok) { drop(); if (kept) return kept; oFail_('STALE'); }
   oBinNow_(bin, ids); // makePdf logs the PDF line itself (live r37b: a second line was written as the script owner)
+  oSentAfter_(env.db() || db, M[0], key, fl);
   return { url: url, doc: String(r.doc || '') };
 }
 function officeInvPdf(token, no) { officeGate_(token, null); return oArPdf_(token, 'Invoice', no); }
@@ -4964,6 +5005,7 @@ function officeDocEmail(token, what, no, o) {
   if (typeof note !== 'string' || note.length > 2000) oFail_('BADINPUT|message');
   note = note.replace(/\r\n?/g, '\n').replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, '').trim();
   var own = oB21Body_(o), r0 = what === 'Challan' ? oChRow_(db0, no) : OAR_PDF_[what][2](db0, no); // NOTFOUND first
+  var wasD = ['PO', 'Invoice', 'Note'].indexOf(what) >= 0 && (blank(r0.Status) || String(r0.Status) === 'Draft'); // B35: read before the PDF is made (its PDF turns a Draft Sent, so the Draft -> Sent test below no longer sees Draft)
   if (what === 'Receipt') oArRcLive_(r0); else if (what !== 'Challan' && String(r0.Status) === 'Cancelled') oFail_('INVSTATE|Cancelled');
   if (!to.length) { to = qf3List_(oUncell_(oDeCust_(db0, what, no).Email)).map(function (e) { return e.toLowerCase(); }).filter(function (e) { return QF3_RE_.test(e); }).slice(0, 10); if (!to.length) oFail_('NOEMAIL'); }
   var pdf = what === 'PO' ? officePoPdf(token, no) : what === 'Challan' ? officeChallanPdf(token, no) : what === 'PI' ? officePiPdf(token, no) : oArPdf_(token, what, no), url = String(pdf && pdf.url || ''); if (!url) oFail_('NOPDF');
@@ -4986,6 +5028,7 @@ function officeDocEmail(token, what, no, o) {
       if (what === 'Invoice') { var ie = find(db.rows('Invoices'), 'InvNo', no); if (ie && String(ie.AfterSent) === 'Yes') db.update('Invoices', ie, { AfterSent: '' }); } // B32: resent = no longer 'corrected after sending'
       if (what === 'Receipt') { var re = find(db.rows('Payments'), 'PayID', no); if (re && String(re.AfterSent) === 'Yes') db.update('Payments', re, { AfterSent: '' }); }
       if (what === 'Note') { var ne = find(db.rows('Notes'), 'NoteNo', no); if (ne && String(ne.AfterSent) === 'Yes') db.update('Notes', ne, { AfterSent: '' }); }
+      if (!o2.st && wasD) { var tt = { PO: ['POs', 'PONo'], Invoice: ['Invoices', 'InvNo'], Note: ['Notes', 'NoteNo'] }[what], rr = find(db.rows(tt[0]), tt[1], no); if (rr && String(rr.Status) === 'Sent') o2.st = 'Sent'; }
       w = oCtLog_(db, lb + ' emailed', no, ('To ' + to.join(', ') + (cc.length ? ' · Cc ' + cc.join(', ') : '')).slice(0, 480)); } catch (e) { w = 'LOG'; }
     if (w) o2.warn = w; return o2;
   });
