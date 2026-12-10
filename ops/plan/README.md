@@ -33,5 +33,6 @@
 | B32 invoice + receipts / payments / notes correction (Correct invoice, receipt, Release / re-allocate, Refund, Correct credit / debit note) | B32.md | **LIVE** V161 (`bb61de1`) |
 | B33 quote / PO / bills / expenses / stock-in + sweep (Correct quote, PO, bill, supplier payment, expense, stock-in; challan check = Reopen) | B33.md | **LIVE** V161 (`bb61de1`) |
 | B34 cross-checks + final regression (then CodeRabbit once) | B34.md | **LIVE** V161 (`bb61de1`); CodeRabbit round fixed (38 of 44), server 1936 / 0 |
+| B35 "Sent" = a PDF exists (quote, PI, invoice, PO …; challan already Draft → Posted) + banner removal | B35.md | planned; banner part built in repo (`/office/` page + frame setting), not deployed |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.

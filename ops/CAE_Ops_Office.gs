@@ -240,7 +240,8 @@ function doGet(e) {
   return HtmlService.createHtmlOutputFromFile('Office')
     .setTitle('Core Access · Office')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1, viewport-fit=cover')
-    .addMetaTag('mobile-web-app-capable', 'yes');
+    .addMetaTag('mobile-web-app-capable', 'yes')
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL); // the page may sit in the company site's /office/ frame: Google shows its "created by a Google Apps Script user" bar only when the app is opened on its own
 }
 
 // ----------------------------------------------------------------- sign in / session

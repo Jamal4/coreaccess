@@ -482,6 +482,12 @@ label.fld:has(select:not(:disabled)),td:has(>select:not(:disabled)){cursor:point
 </style>
 </head>
 <body>
+<script>/* B35 banner: the app may sit in a frame only on https://www.coreaccesseng.com/office/. Any other site that frames it gets a locked page (clickjacking); a browser without ancestorOrigins (Firefox) cannot verify, so it is sent to the direct address. */
+(function(){var bad=false;try{if(window.top!==window.parent){var ao=window.location.ancestorOrigins,a=ao?[].slice.call(ao):null;bad=!a||a.length!==2||a[0]!=='https://script.google.com'||a[1]!=='https://www.coreaccesseng.com';}}catch(e){bad=true;}
+  window.CAE_FRAME_BAD=bad;if(!bad)return;
+  document.body.inert=true;var d=document.createElement('div');d.id='caeFrameBad';d.style.cssText='position:fixed;top:0;right:0;bottom:0;left:0;z-index:2147483647;background:#0b0f12;color:#fff;font:16px/1.5 system-ui,sans-serif;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:24px';
+  d.appendChild(document.createTextNode('This page cannot open inside another site. Use https://www.coreaccesseng.com/office/ or the direct address: '));
+  var l=document.createElement('a');l.href='https://script.google.com/macros/s/AKfycbzuf7yk0kLHC7sN_QISNnn58ioXMHIZzss_BPAoOM5VahN0E0UG645NLcGsAlkUvBfrag/exec';l.target='_top';l.rel='noopener';l.style.color='#8fd';l.textContent='open Core Access Office';d.appendChild(l);document.documentElement.appendChild(d);})();</script>
 <div id="app"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
