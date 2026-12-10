@@ -30,3 +30,6 @@ DB rows: Sheets connector `update_spreadsheet` + `deleteDimension` per tab (read
 
 ## Runner (10 Dec)
 `tools9/run_ac_tests.sh` keeps the injected `m3t.*` dir and its full output (`<dir>.out`) when the summary shows failures; a clean run deletes both. Failure list: `grep -a "^FAIL" <dir>.out`.
+
+## Push route and Apps Script tips (10 Dec)
+Device VM cannot push (no ssh to GitHub): stage a git bundle from the device, `add_repo` (push) in the cloud container, clone/fetch the bundle there, push and use `gh api` REST for PRs / merge (GraphQL unavailable). Apps Script: Manage deployments rows can swap order — check the name before editing; description field: click, ctrl+a, type, verify by zoom. Clickjacking guard / any framing change: test the real frame structure on the TEST deployment first, never on MAIN.

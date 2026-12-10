@@ -7,6 +7,7 @@
 ## LOCKED (short — details in the archive)
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
 - Live: main deployment `AKfycbzuf7yk…` = **V162** (B31–B34 go-live V161 `bb61de1` + dialog button "Next" `3c87e0e`, 10 Dec 2026; rollback V157 = the version before B31–B34). Repo main = PR #63–#66 merged in order. Speed cache cleared after install.
+- **Banner go-live LIVE 10 Dec 2026**: main deployment = **V166** (banner-only `ae5bdda`; `/office/` page on the site via PR #68/#69). Rollback V162. Staff link = https://www.coreaccesseng.com/office/ (no Google bar). Incident: V163 guard locked everyone out (rolled back at once, fixed, tested on TEST first, then V166).
 - Do not touch (user, live records): CAE/J/2026/001, CAE/PI/2026/001, CAE/INV/2026/001 (and CAE/PO/2026/001 Robi). Any record made for a check = "TEST …", deleted in the same chat.
 - B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
 - B25 searchable dropdowns LIVE 2 Dec 2026 (V134, `51f0de5`; no server change). pg_b25 17.
