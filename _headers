@@ -9,6 +9,10 @@
   Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
   Cross-Origin-Opener-Policy: same-origin
 
+/office/*
+  ! Cross-Origin-Opener-Policy
+  Cache-Control: no-cache
+
 /img/*
   Cache-Control: public, max-age=604800
 
