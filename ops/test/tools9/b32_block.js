@@ -46,9 +46,10 @@
             var c4b = COR(tH, A1, { lines: LN(8, 900) }); EQ('B32-4b raised again: Part paid, owes the rest, no overpaid', [INV(A1).Status, II(A1).bal, c4b.over].join('|'), 'Part paid|' + R2(tot1 - 5000) + '|0');
             COR(tH, A1, { lines: LN(4, 900) }, 'again half');
             // B32-5 advance set off + VAT mode
+            var pB = quoteToPI(db, QB, { amount: 1000, date: new Date(2026, 10, 10) }), alB = nextIds(db, 'AL', 1)[0]; db.insert('Allocations', { AllocID: alB, PayID: 'MR-B32-ADV', DocType: 'PI', DocNo: pB, Amount: 1000 }); // the job holds an advance of 1000 (CodeRabbit: a set-off is limited to it)
             var e5a = E(function () { COR(tH, B1, { adv: 99999999 }); }); COR(tH, B1, { adv: 1000 }, 'advance of 1000 was paid');
             EQ('B32-5 advance set off: above the total refused, 1000 set off -> due falls by 1000, balance follows, Log', [e5a, INV(B1).AdvanceAdjusted, II(B1).amt, II(B1).bal, /AdvanceAdjusted: 0 → 1000/.test(logL('Correct invoice', B1)[0] || '')].join('|'), 'BADINPUT|advance set off above the total|1000|' + R2(II(B1).tot - 1000) + '|' + R2(II(B1).tot - 1000) + '|true');
-            COR(tH, B1, { adv: 0 }); var v1 = COR(tH, B1, { vat: 'none' }, 'VAT exempt customer'), tn = II(B1);
+            COR(tH, B1, { adv: 0 }); db.update('Allocations', db.rows('Allocations').filter(function (a) { return a.AllocID === alB; })[0], { Amount: 0 }); var v1 = COR(tH, B1, { vat: 'none' }, 'VAT exempt customer'), tn = II(B1);
             EQ('B32-5b VAT mode none: total = subtotal, VAT 0', [tn.sub, tn.tot, tn.vat, INV(B1).VATPct].join('|'), [S0, S0, 0, 0].join('|'));
             COR(tH, B1, { vat: 'incl', vatPct: 10 }); EQ('B32-5c VAT included at 10 %: total = subtotal, VAT = part of it', [II(B1).tot, II(B1).vat, II(B1).incl].join('|'), [S0, R2(S0 * 0.1 / 1.1), true].join('|'));
             COR(tH, B1, { vat: 'add', vatPct: 15 }); EQ('B32-5d added again at 15 %', [II(B1).tot, II(B1).incl].join('|'), R2(S0 * 1.15) + '|false');
@@ -90,7 +91,7 @@
           });
           // B32-9 refund of money on account (never applied): only what is free; one refund per nonce; cancel puts it back; the receipt's amount cannot fall below applied + refunded
           T(function () {
-            var free0 = R2(payAvailable(db, PAY(r8))), nonce = nn(), RF = function (x) { rc(); return officeRcRefund(tH, Object.assign({ nonce: nonce, id: r8, date: '2026-11-19', amt: 400, method: 'Bank transfer', ref: 'RF-TT-1', bank: 'BRAC', reason: 'customer overpaid, refunded' }, x)); };
+            var free0 = R2(payAvailable(db, PAY(r8))), nonce = nn(), RF = function (x) { rc(); return officeRcRefund(tH, Object.assign({ nonce: nonce, id: r8, ev: oB32RcEv_(db, PAY(r8)), date: '2026-11-19', amt: 400, method: 'Bank transfer', ref: 'RF-TT-1', bank: 'BRAC', reason: 'customer overpaid, refunded' }, x)); };
             EQ('B32-9 refusals: AC staff, more than free, no reason, cheque without ref, future date, bad nonce', [E(function () { rc(); officeRcRefund(tA, { nonce: nn(), id: r8 }); }), E(function () { RF({ amt: free0 + 1 }); }), E(function () { RF({ reason: '' }); }), E(function () { RF({ method: 'Cheque', ref: '' }); }), E(function () { RF({ date: '2999-01-01' }); }), E(function () { RF({ nonce: 'x' }); })].join('|'), 'NOACCESS|NOFREE|' + free0 + '|BADINPUT|reason|BADINPUT|reference no.|BADINPUT|date|BADINPUT|nonce');
             LAST = '9-f1'; var f1 = RF({}), f1b = RF({});
             EQ('B32-9b refund 400: RF number, money on account falls by 400, a retry with the same nonce = the same refund, one row; Log', [/^CAE\/RF\/2026\/\d{3}$/.test(f1.rf), f1.free === R2(free0 - 400), f1b.again === true && f1b.rf === f1.rf, db.rows('Refunds').filter(function (r) { return r.Nonce === nonce; }).length, R2(payAvailable(db, PAY(r8))), logL('Refund made', f1.rf).length].join('|'), 'true|true|true|1|' + R2(free0 - 400) + '|1');

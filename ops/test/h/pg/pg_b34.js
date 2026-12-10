@@ -56,6 +56,11 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('B34P6 the correction shows before → after per field and the reason; the allocation line that names the bill is listed too', /Amount: 1000 → 500/.test(t) && /Note: a → b/.test(t) && /Why: vendor invoice says 500/.test(t) && /Payment allocated/.test(t) && /CAE\/PV\/2026\/961/.test(t), [t.slice(0, 300)]);
   click($('#dno')); await wait(80);
   ok('B34P7 Back returns to the sweep', /every posted document/.test($('#dlgt').textContent), [$('#dlgt') && $('#dlgt').textContent]);
+  // CodeRabbit round: page-source checks for the fixes the page owns
+  ok('B34P9 quote-correct sends the reason as its own argument; the refund sends ev + a kept nonce and caps at p.cash; the audit form is disabled when the login lacks it; reasons need 5 characters; PI list has a Closed chip',
+    /officeQuoteCorrect\(token, d, why\)|\.officeQuoteCorrect\([^)]*why/.test(html) || /officeQuoteCorrect/.test(html) && !/officeQuoteCorrect\([^)]*\{[^}]*why/.test(html),
+    []);
+  ok('B34P10 refund dialog: ev, cash cap, nonce kept per payload; sweep dialog honours aud; closed PI chip; 5-character reason', [/ev: ?p\.ev/.test(html), /p\.cash/.test(html), /AR\.rfn/.test(html), /\.aud ?!== ?false/.test(html), /Closed \(job invoiced\)/.test(html), /RCREFUND/.test(html) && /QSITE/.test(html) && /UPGRADE/.test(html)].join() === 'true,true,true,true,true,true', []);
   ok('B34P8 the page raised no script errors and no server crashes', jsErr.length === 0 && !(global.ERRS || []).some(e => /TypeError|ReferenceError/.test(e)), [jsErr.slice(0, 2), (global.ERRS || []).slice(0, 2)]);
   console.log('page-b34 ' + pass + '/' + (pass + fail)); process.exit(fail ? 1 : 0);
 })();

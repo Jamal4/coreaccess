@@ -278,6 +278,8 @@ function quoteToPI(db, quoteNo, o) {
     Amount: amt, DueTerms: q.QuoteType === 'Sale' ? 'Before delivery' : 'Before mobilisation', Status: 'Draft',
   };
   if (o.description) pi.Description = String(o.description); // M2: contract advance text in the same row write
+  if (o.replaces) pi.Replaces = String(o.replaces); // B31 (CodeRabbit): a revision names the PI it replaces in the insert itself, so a retry finds it
+  if (o.terms) pi.DueTerms = o.terms;
   db.insert('Proformas', pi);
   try { log_(db, 'Quote → PI', pi.PINo, quoteNo + ', Tk ' + amt); } catch (e) { } // audit only: PI row already written
   return pi.PINo;
@@ -539,9 +541,10 @@ function unadjustedAdvance(db, job, noAdvInv) { // noAdvInv: an advance invoice 
   var advInv = noAdvInv ? 0 : sum(db.rows('Invoices').filter(function (i) { return i.JobNo === job.JobNo && i.Status !== 'Cancelled' && i.Kind === 'Advance'; }), function (i) { return invTotal(db, i.InvNo); }); // the PI turned into an invoice is advance already billed, whether or not it is paid
   return Math.max(0, r2(paid + advInv - used));
 }
-function piInvoiced_(db, piNo) { // the live invoice made from this proforma (or '')
-  var tag = 'Advance as per Proforma ' + piNo, hit = '';
-  db.rows('Invoices').forEach(function (i) { if (!hit && i.Kind === 'Advance' && i.Status !== 'Cancelled' && db.rows('InvoiceLines').some(function (l) { return l.InvNo === i.InvNo && String(l.Description) === tag; })) hit = String(i.InvNo); });
+function piInvoiced_(db, piNo) { // the live invoice made from this proforma — or from a proforma it replaces (a revised PI carries the advance invoice of the one it replaced) (or '')
+  var tags = ['Advance as per Proforma ' + piNo], seen = {}, cur = String(piNo), hit = ''; seen[cur] = 1;
+  if (db.headers('Proformas').indexOf('Replaces') >= 0) for (var g = 0; g < 25; g++) { var p0 = find(db.rows('Proformas'), 'PINo', cur), rp = p0 && !blank(p0.Replaces) ? String(p0.Replaces) : ''; if (!rp || seen[rp]) break; seen[rp] = 1; tags.push('Advance as per Proforma ' + rp); cur = rp; }
+  db.rows('Invoices').forEach(function (i) { if (!hit && i.Kind === 'Advance' && i.Status !== 'Cancelled' && db.rows('InvoiceLines').some(function (l) { return l.InvNo === i.InvNo && tags.indexOf(String(l.Description)) >= 0; })) hit = String(i.InvNo); });
   return hit;
 }
 function invoiceFromPI(db, jobNo, piNo, o) { // the proforma's amount as an advance invoice (no delivery needed); the balance is invoiced later and sets it off

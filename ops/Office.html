@@ -3078,6 +3078,9 @@ function arErr(m){var k=code(m).split('|');
     case 'INVSTATE': return 'This document is <b>'+esc(k[1]||'closed')+'</b>.';
     case 'RCSTATE': return 'This is already <b>'+esc(k[1]||'closed')+'</b> — it can\'t be changed. Record a new receipt instead.';
     case 'RCALLOC': return 'Tk '+tk(k[1])+' of this receipt is applied to documents — the amount can\'t go below that. Use <b>Release</b> first to move that money, then correct the amount.';
+    case 'RCREFUND': return 'A refund of Tk '+tk(k[1])+' was paid on this receipt to its customer. Cancel that refund first, then change the customer.';
+    case 'QSITE': return 'Challans of <b>'+esc(k[1]||'')+'</b> are posted from the old site. Reopen / cancel them before the site of its quote is changed.';
+    case 'UPGRADE': return 'The stock-move list could not be prepared. Nothing was changed — try again; if it repeats, tell the admin.';
     case 'RCPARTY': return 'This receipt is applied to <b>'+esc(k[1]||'')+'</b>. Release it first, then change the customer.';
     case 'NOFREE': return 'Only Tk '+tk(k[1])+' of this receipt is on account (not applied). Release the money from the document first, then refund.';
     case 'BILLKIND': return 'A '+esc((k[1]||'').toLowerCase())+' invoice belongs to its job / stages and can\'t be moved to another job. Cancel it and bill again if the job is wrong.';
@@ -3169,9 +3172,9 @@ function arDraw(){
         ['Apply Tk '+tk(p.free),'#ara','check',gq(!vd,['VOID','receipt'],p.free>0.005,null,C.make,gdLv('AC',2))],['Cheque cleared','#arcl','check',gq(p.st==='Pending',null,C.make,gdLv('AC',2))],['Dishonoured','#ardh','ban',gq(p.st==='Pending',null,C.head,gdLv('AC',3))],['Cancel receipt','#arx','ban',gq(!vd,['VOID','receipt'],C.head,gdLv('AC',3))]]);},
       empty:'No receipts match.'});
   }else if(AR.tab==='pi'){ /* B31: advance proformas, incl. replaced ones */
-    var pz=D.pis.filter(function(x){return has([x.no,x.cust,arCus(x.cust).name,x.job,x.quote,x.rep,x.repl].join(' '));}),pg=function(x){return x.rep?'rep':x.st==='Cancelled'?'Cancelled':x.over>0.005?'over':x.bal>0.005?'open':'Paid';};
-    cnt={all:pz.length,open:0,Paid:0,over:0,rep:0,Cancelled:0};pz.forEach(function(x){cnt[pg(x)]++;});
-    arChips(S0,[['all','All'],['open','Open'],['Paid','Paid'],['over','Overpaid'],['rep','Replaced'],['Cancelled','Cancelled']],cnt);
+    var pz=D.pis.filter(function(x){return has([x.no,x.cust,arCus(x.cust).name,x.job,x.quote,x.rep,x.repl].join(' '));}),pg=function(x){return x.rep?'rep':x.st==='Cancelled'?'Cancelled':x.over>0.005?'over':x.bal>0.005?'open':x.paid>=x.amt-0.005?'Paid':'closed';};
+    cnt={all:pz.length,open:0,Paid:0,over:0,rep:0,Cancelled:0,closed:0};pz.forEach(function(x){cnt[pg(x)]++;});
+    arChips(S0,[['all','All'],['open','Open'],['Paid','Paid'],['over','Overpaid'],['closed','Closed (job invoiced)'],['rep','Replaced'],['Cancelled','Cancelled']],cnt);
     sh=pz.filter(function(x){return AR.st==='all'||pg(x)===AR.st;}).sort(arNew);
     document.getElementById('arc').textContent=sh.length+' proforma'+(sh.length===1?'':'s')+' shown · newest first';
     tbDraw(L,{id:'arpi',title:'Proformas',rows:sh,key:tbF('no'),count:function(t){return t+' proforma'+(t===1?'':'s');},rowCls:function(x){return x.st==='Cancelled'?'ch-cx':'';},
@@ -3243,11 +3246,11 @@ function corDlg(c){ /* c: {title,sub,form,yes,collect()->{err}|{lines,run()},not
   if(c.open)c.open();
   no.onclick=function(){if(DLG.busy)return;if(step===2){step=1;F2.style.display='none';F1.style.display='';yes.textContent='Review';no.textContent='Cancel';dlgErr('');}else closeDlg();};
   yes.onclick=function(){if(DLG.busy)return;
-    if(step===1){var why=document.getElementById('cwhy').value.trim();var r=c.collect(why);if(r.err){dlgErr(r.err);return;}if(!why||why.length<3){dlgErr('Please give a reason (a few words).');return;}
+    if(step===1){var why=document.getElementById('cwhy').value.trim();var r=c.collect(why);if(r.err){dlgErr(r.err);return;}if(!why||why.length<5){dlgErr('Please give a reason (a few words, at least 5 characters).');return;}
       cur=r;step=2;dlgErr('');F1.style.display='none';F2.style.display='';F2.innerHTML='<p><b>'+esc(c.yes)+' — are you sure?</b></p>'+corRows(r.lines)+'<p class="sub">Reason: '+esc(why)+'</p><div class="note">'+ic('alert')+'<span>'+c.note+'</span></div>';yes.textContent=c.yb||'Yes, '+c.yes.toLowerCase();no.textContent='Back';return;}
     DLG.busy=true;busyBtn(yes,true,'Saving…');dlgErr('');
     cur.run().then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();c.ok(chObj(r));},function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);yes.textContent=c.yb||'Yes, '+c.yes.toLowerCase();
-      var k=code(m).split('|')[0];if(c.bad&&c.bad(k,m))return;if(k==='STALE'){closeDlg();arFresh(function(){c.again();});toast('It changed meanwhile — reloaded. Check and try again.');return;}dlgErr(arErr(m));});};
+      var k=code(m).split('|')[0];if(c.bad&&c.bad(k,m))return;if(k==='STALE'){closeDlg();(c.stale||arFresh)(function(){c.again();});toast('It changed meanwhile — reloaded. Check and try again.');return;}dlgErr(arErr(m));});};
   setTimeout(function(){var f=document.querySelector('#cf1 input');if(my===DLG.seq&&f)f.focus();},30);
 }
 /* ======================= B33: Correct accepted quote / PO / vendor bill / payment / expense / stock-in; sweep ======================= */
@@ -3259,7 +3262,7 @@ function b33Done(t,r){return t+' corrected.'+(r&&r.over>0.005?' Overpaid by Tk '
 function b33Bad(close,again){return function(k,m){if(k==='NOTHING'){dlgErr('Nothing changed.');return true;}if(k==='BILLSTATE'||k==='POSTATE'||k==='EXPSTATE'||k==='PAYSTATE'||k==='QLOCKED'||k==='QNOTLOCKED'||k==='QSTATE'||k==='NOTFOUND'||k==='STATE'){closeDlg();if(close)close();toast(arErr(m).replace(/<[^>]+>/g,''));return true;}return false;};}
 /* ---- vendor bill ---- */
 function acBillCorDlg(b){
-  var D=AC.d;corDlg({title:'Correct '+b.id,sub:esc(acSup(b.sup).name)+' · changes are logged. The number stays.',yes:'Correct bill',again:function(){acBillView(b.id);},
+  var D=AC.d;corDlg({title:'Correct '+b.id,sub:esc(acSup(b.sup).name)+' · changes are logged. The number stays.',yes:'Correct bill',stale:acFresh,again:function(){acBillView(b.id);},
     form:'<div class="f2">'+cuFld('bci','Vendor invoice no.',b.inv,{m:60})+cuFld('bcn','Vendor DO no.',b.dono,{m:60})+'</div><div class="f2">'+cuFld('bcd','Bill date',b.d,{t:'date'})+cuFld('bcu','Due date',b.due,{t:'date'})+'</div><div class="f2">'+cuFld('bca','Amount before VAT (Tk)',b.amt,{im:'decimal',m:14})+cuFld('bcv','VAT (Tk)',b.vat,{im:'decimal',m:14})+'</div>'+cuFld('bcm','Note',b.notes,{m:200})+
       (b.paid>0.005?'<div class="note">'+ic('alert')+'<span>Tk '+tk(b.paid)+' is paid on this bill. If the new total is lower, the extra stays as <b>overpaid</b> — nothing is cancelled or blocked.</span></div>':''),
     note:'This changes a posted bill. Payments stay and follow it.',
@@ -3275,7 +3278,7 @@ function acBillCorDlg(b){
 }
 /* ---- supplier payment ---- */
 function acPvCorDlg(p){
-  var D=AC.d,direct=!!p.dbill;corDlg({title:'Correct '+p.id,sub:esc(acSup(p.sup).name)+' · changes are logged. The number stays.',yes:'Correct payment',again:function(){acPayView(p.id);},
+  var D=AC.d,direct=!!p.dbill;corDlg({title:'Correct '+p.id,sub:esc(acSup(p.sup).name)+' · changes are logged. The number stays.',yes:'Correct payment',stale:acFresh,again:function(){acPayView(p.id);},
     form:'<div class="f2">'+cuFld('pcd','Date',p.d,{t:'date'})+'<label class="fld"><span>Method</span><select class="inp" id="pcm">'+D.methods.map(function(m){return '<option'+(m===p.method?' selected':'')+'>'+esc(m)+'</option>';}).join('')+'</select></label></div><div class="f2">'+cuFld('pcr','Ref / cheque no.',p.ref,{m:60})+cuFld('pcb','Bank',p.bank,{m:60})+'</div>'+cuFld('pca','Amount (Tk)',p.amt,{im:'decimal',m:14})+cuFld('pcn','Note',p.notes,{m:200})+
       (direct?'<div class="note">'+ic('alert')+'<span>This is a direct payment with its own bill — to change the amount cancel it and record it again.</span></div>':'<div class="note">'+ic('alert')+'<span>The amount can\'t go below the Tk '+tk(p.amt-p.free)+' set against bills.</span></div>'),
     note:'This changes a posted payment. The bills it paid stay as they are.',
@@ -3320,8 +3323,9 @@ function poCorDlg(p){
 }
 /* ---- stock-in (GRN): the stock moves are re-posted for the difference ---- */
 function wsGrnCorDlg(r){
-  var D=WS.d,it=wsIt(r.code);corDlg({title:'Correct '+r.no,sub:esc(wsLab(r.code))+' · the stock moves are re-posted for the difference. The number stays.',yes:'Correct stock-in',again:function(){wsReload();},
-    form:'<div class="f2">'+cuFld('gcq','Quantity ('+esc(r.bu||it.unit)+')',r.bq||r.q,{im:'decimal',m:14})+cuFld('gcd','Date in',r.d,{t:'date'})+'</div><div class="f2">'+cuFld('gcc','Unit cost (Tk)',r.uc==null?'':r.uc,{im:'decimal',m:14})+cuFld('gcr','Ref',r.ref,{m:60})+'</div>'+
+  var D=WS.d,it=wsIt(r.code),cu0=r.amt==null||!((r.bq||0)>0)?'':String(Math.round(r.amt/r.bq*10000)/10000); /* the cost the server applies: per purchased unit (x the purchased quantity) */
+  corDlg({title:'Correct '+r.no,sub:esc(wsLab(r.code))+' · the stock moves are re-posted for the difference. The number stays.',yes:'Correct stock-in',again:function(){wsReload();},
+    form:'<div class="f2">'+cuFld('gcq','Quantity ('+esc(r.bu||it.unit)+')',r.bq||r.q,{im:'decimal',m:14})+cuFld('gcd','Date in',r.d,{t:'date'})+'</div><div class="f2">'+cuFld('gcc','Cost per '+esc(r.bu||it.unit)+' bought (Tk)',cu0,{im:'decimal',m:14})+cuFld('gcr','Ref',r.ref,{m:60})+'</div>'+
       '<label class="fld"><span>Item</span><select class="inp" id="gci">'+D.items.filter(function(i){return i.rm||i.code===r.code;}).map(function(i){return '<option value="'+esc(i.code)+'"'+(i.code===r.code?' selected':'')+'>'+esc(wsLab(i.code))+'</option>';}).join('')+'</select></label>'+
       '<label class="fld"><span>Into</span><select class="inp" id="gcl">'+D.locs.map(function(l){return '<option value="'+esc(l.code)+'"'+(l.code===r.loc?' selected':'')+'>'+esc(l.name||l.code)+'</option>';}).join('')+'</select></label>'+
       '<div class="note">'+ic('alert')+'<span>If part of this stock was already used or moved on, the quantity can\'t go below what is still there.</span></div>',
@@ -3330,7 +3334,7 @@ function wsGrnCorDlg(r){
       if(Math.abs(q-oq)>0.0004){d.qty=q;l.push(['Quantity',stKg(oq),stKg(q)]);}
       var i=b33Val('gci');if(i!==r.code){d.item=i;l.push(['Item',wsLab(r.code),wsLab(i)]);}var lo=b33Val('gcl');if(lo!==r.loc){d.loc=lo;l.push(['Into',r.loc,lo]);}
       if(b33Val('gcd')&&b33Val('gcd')!==r.d){if(!isDay(b33Val('gcd')))return {err:'Please check the date.'};d.date=b33Val('gcd');l.push(['Date',fmtDay(r.d),fmtDay(d.date)]);}
-      var c=b33Val('gcc')===''?null:b33Num('gcc');if(c!==null&&isNaN(c))return {err:'Unit cost: a number.'};if(c!==null&&c!==r.uc){d.cost=c;l.push(['Unit cost',r.uc==null?'—':tk(r.uc),tk(c)]);}
+      var cr=b33Val('gcc').replace(/,/g,''),c=cr===''?null:/^\d+(\.\d{1,4})?$/.test(cr)?+cr:NaN;if(c!==null&&isNaN(c))return {err:'Cost: a number, up to 4 decimals.'};if(c!==null&&c!==(cu0===''?null:+cu0)){d.cost=c;l.push(['Cost per '+(r.bu||it.unit),cu0===''?'—':tk(+cu0),tk(c)]);}
       if(b33Val('gcr')!==r.ref){d.ref=b33Val('gcr');l.push(['Ref',r.ref||'—',d.ref||'—']);}
       if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officeStockInCorrect',S.token,r.no,r.ev,d,b33Val('cwhy'));}};},
     ok:function(x){wsReload();toast(r.no+' corrected; stock moved by the difference.');},bad:b33Bad(function(){wsReload();})});
@@ -3345,15 +3349,15 @@ function quoCorDlg(q){
         x.lines.forEach(function(ln,i){var q=ln.basis==='lump'?1:b33Num('kcq'+i),rt=b33Num('kcr'+i);if(!(q>0)||isNaN(rt))bad='Line '+(i+1)+': check quantity and rate.';
           if(q!==(ln.basis==='lump'?1:+ln.qty))l.push([ln.desc+' qty',ln.qty,q]);if(rt!==+ln.rate)l.push([ln.desc+' rate',tk(+ln.rate),tk(rt)]);d.lines.push({code:ln.code,desc:ln.desc,qty:q,unit:ln.unit,opt:ln.opt===true,chosen:ln.chosen===true,basis:ln.basis,dim:ln.dim||null,rate:rt});});
         if(bad)return {err:bad};var a=b33Val('kca')===''?x.adv:b33Num('kca');if(isNaN(a)||a<0||a>100)return {err:'Advance %: 0 to 100.'};if(a!==x.adv){d.adv=a;l.push(['Advance %',x.adv,a]);}
-        var v=b33Val('kcv');if(v!==x.vat){d.vat=v;l.push(['VAT',x.vat,v]);}if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officeQuoteCorrect',S.token,x.no,d,b33Val('cwhy'));}};},
+        var v=b33Val('kcv');if(v!==x.vat){d.vat=v;l.push(['VAT',x.vat,v]);}if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officeQuoteCorrect',S.token,d,b33Val('cwhy')); /* (token, d, why): the number travels in d.no */}};},
       ok:function(rs){toast(b33Done(x.no,rs.cor?{after:rs.cor.af,pdfErr:rs.pdfErr}:rs)+(rs.cor&&rs.cor.follow&&rs.cor.follow.length?' '+rs.cor.follow.map(b33Follow).join(' '):''));viewQuote(x.no);},bad:b33Bad(function(){viewQuote(x.no);})});},
     function(m){if(srvGate(m))return;toast(arErr(m).replace(/<[^>]+>/g,''));});
 }
 function b33Follow(f){var k=String(f).split('|');switch(k[0]){case 'CVAL':return 'Contract value '+tk(+k[1])+' → '+tk(+k[2])+'.';case 'PIREV':return 'Check PI '+k[1]+' (should be Tk '+tk(+k[3])+').';case 'INVCHK':return 'Check '+k[1]+' invoice(s).';case 'CVFIX':return 'Fix the manual contract value ('+tk(+k[1])+' → '+tk(+k[2])+').';default:return '';}}
 /* ---- sweep: every posted document type and its Correct action ---- */
 function b33Sweep(){
-  call('officeSweep',S.token).then(function(rows){rows=cuArr(rows);
-    openDlg('<h3 id="dlgt">Correct — every posted document</h3><p class="sub">Each posted document type, and how it is corrected. Gaps are named, with the way round.</p><div class="tblw"><table class="ltab"><thead><tr><th>Document</th><th>Correct</th><th>Who</th></tr></thead><tbody>'+rows.map(function(x){x=chObj(x);return '<tr><td>'+esc(cuS(x.t))+'</td><td>'+(x.gap?'<span class="pill ch-s-Draft">no Correct</span> ':'')+esc(cuS(x.how))+'</td><td>'+esc(cuS(x.who))+'</td></tr>';}).join('')+'</tbody></table></div><label class="fld"><span>Audit trail — what was corrected on one document</span><input class="inp" id="aud" maxlength="40" placeholder="e.g. CAE/INV/2026/002 or BILL-00001" autocomplete="off"></label><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button><button type="button" class="btn btn-primary" id="audgo">Show audit trail</button></div>');
+  call('officeSweep',S.token).then(function(rows){rows=cuArr(rows);var aud=!rows.length||chObj(rows[0]).aud!==false; /* the audit trail needs a money login, level 2+: shown disabled with the reason, not refused after typing */
+    openDlg('<h3 id="dlgt">Correct — every posted document</h3><p class="sub">Each posted document type, and how it is corrected. Gaps are named, with the way round.</p><div class="tblw"><table class="ltab"><thead><tr><th>Document</th><th>Correct</th><th>Who</th></tr></thead><tbody>'+rows.map(function(x){x=chObj(x);return '<tr><td>'+esc(cuS(x.t))+'</td><td>'+(x.gap?'<span class="pill ch-s-Draft">no Correct</span> ':'')+esc(cuS(x.how))+'</td><td>'+esc(cuS(x.who))+'</td></tr>';}).join('')+'</tbody></table></div><label class="fld"><span>Audit trail — what was corrected on one document</span><input class="inp" id="aud" maxlength="40" placeholder="e.g. CAE/INV/2026/002 or BILL-00001" autocomplete="off"'+(aud?'':' disabled')+'></label>'+(aud?'':'<div class="note">'+ic('alert')+'<span>The audit trail needs a money login (Accounts level 2 or a Director).</span></div>')+'<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button><button type="button" class="btn btn-primary" id="audgo"'+(aud?'':' disabled aria-disabled="true"')+'>Show audit trail</button></div>');
     document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};var ag=function(){b34Audit(document.getElementById('aud').value);};document.getElementById('audgo').onclick=ag;document.getElementById('aud').onkeydown=function(e){if(e.key==='Enter')ag();};},function(m){if(srvGate(m))return;toast(code(m));});
 }
 /* ---- B34 audit trail: the Log lines of one document, before → after + reason ---- */
@@ -3660,7 +3664,9 @@ function arInvCorDlg(i,cev,ls){
     collect:function(){var v=function(x){return document.getElementById(x).value.trim();},d={},l=[];
       if(v('icd')&&!isDay(v('icd')))return {err:'Please check the invoice date.'};if(v('icu')&&!isDay(v('icu')))return {err:'Please check the due date.'};
       var ls2=[],rs=document.querySelectorAll('#icl tr');
-      for(var k=0;k<rs.length;k++){var r=rs[k],t='Line '+(k+1)+': ',ds=r.querySelector('.lde').value.trim();if(!ds)return {err:t+'write a description.'};var q=b32N(r.querySelector('.ldq').value,3);if(q===null||!(q>0))return {err:t+'quantity above 0 (up to 3 decimals).'};
+      for(var k=0;k<rs.length;k++){var r=rs[k],t='Line '+(k+1)+': ',ds=r.querySelector('.lde').value.trim(),ro=ls[k];
+        if(ro&&ds===String(ro.desc)&&r.querySelector('.ldu').value.trim()===String(ro.unit)&&r.querySelector('.ldq').value.trim()===String(ro.qty)&&r.querySelector('.ldm').value.trim()===String(ro.months==null?'':ro.months)&&r.querySelector('.ldr').value.trim()===String(ro.rate)){ls2.push({desc:ro.desc,unit:ro.unit,qty:+ro.qty,months:ro.months===''||ro.months==null?'':+ro.months,rate:+ro.rate});continue;} /* unchanged: kept as stored, never checked again as new input */
+        if(!ds)return {err:t+'write a description.'};var q=b32N(r.querySelector('.ldq').value,3);if(q===null||!(q>0))return {err:t+'quantity above 0 (up to 3 decimals).'};
         var mt=r.querySelector('.ldm').value.trim(),m=mt===''?'':b32N(mt,3);if(m!==''&&(m===null||!(m>0)))return {err:t+'months above 0, or leave empty.'};var rt=b32N(r.querySelector('.ldr').value,2);if(rt===null)return {err:t+'rate: a number, up to 2 decimals.'};
         ls2.push({desc:ds,unit:r.querySelector('.ldu').value.trim(),qty:q,months:m,rate:rt});}
       var mode=v('icv'),pct=mode==='none'?0:b32N(v('icp'),2);if(mode!=='none'&&(pct===null||!(pct>0&&pct<=100)))return {err:'VAT %: above 0, up to 100.'};var adv=b32N(v('ica')||'0',2);if(adv===null)return {err:'Advance set off: a number, up to 2 decimals.'};
@@ -3711,14 +3717,15 @@ function arRcRelDlg(p){
 }
 function num2(v){return String(Math.round(v*100)/100);}
 function arRcRefDlg(p){
+  var cap=p.cash==null?p.free:p.cash;
   corDlg({title:'Refund from '+p.id,sub:esc(arCus(p.cust).name)+' · money on account (not applied to a document) goes back to the customer. Record the payment you made.',yes:'Refund',yb:'Yes, record the refund',again:function(){arRcView(p.id);},
-    form:'<div class="f2">'+cuFld('rfa','Refund amount (Tk)',num2(p.free),{im:'decimal',m:14})+cuFld('rfd','Date',AR.d.today,{t:'date'})+'</div><div class="f2">'+b32Meth(AR.d.methods[0],'rfm')+cuFld('rfr','Ref / cheque no.','',{m:40})+'</div>'+cuFld('rfb','Bank','',{m:60})+
-      '<div class="note">'+ic('alert')+'<span>Only money <b>not applied</b> can be refunded (Tk '+tk(p.free)+' here). If the money sits on an overpaid document, <b>Release</b> it first.</span></div>',
+    form:'<div class="f2">'+cuFld('rfa','Refund amount (Tk)',num2(cap),{im:'decimal',m:14})+cuFld('rfd','Date',AR.d.today,{t:'date'})+'</div><div class="f2">'+b32Meth(AR.d.methods[0],'rfm')+cuFld('rfr','Ref / cheque no.','',{m:40})+'</div>'+cuFld('rfb','Bank','',{m:60})+
+      '<div class="note">'+ic('alert')+'<span>Only money <b>not applied</b> can be refunded (Tk '+tk(cap)+' here'+(cap<p.free-0.005?'; the certified VAT withheld at source stays as a credit for invoices':'')+'). If the money sits on an overpaid document, <b>Release</b> it first.</span></div>',
     note:'A refund record (RF number) is made; the money on account falls by that amount. Cancel it later if it was recorded by mistake.',
-    collect:function(){var v=function(x){return document.getElementById(x).value.trim();},a=b32N(v('rfa'),2);if(a===null||!(a>0))return {err:'Amount: more than 0, up to 2 decimals.'};if(a>p.free+0.005)return {err:'At most Tk '+tk(p.free)+' is on account.'};if(!isDay(v('rfd')))return {err:'Please check the date.'};
-      var chq=v('rfm')==='Cheque'||v('rfm')==='Pay order';if(chq&&!v('rfr'))return {err:'A cheque / pay order needs its number.'};var nonce=acNonce();
-      return {lines:[['Refund','—','Tk '+tk(a)+' to '+arCus(p.cust).name],['Paid by',p.method,v('rfm')+(v('rfr')?' · '+v('rfr'):'')],['On account','Tk '+tk(p.free),'Tk '+tk(b32M(p.free-a))]],run:function(){return call('officeRcRefund',S.token,{nonce:nonce,id:p.id,date:v('rfd'),amt:a,method:v('rfm'),ref:v('rfr'),bank:v('rfb'),reason:document.getElementById('cwhy').value.trim()});}};},
-    ok:function(r){arFresh(function(){arRcView(p.id);toast('Refund '+cuS(r.rf)+' recorded.'+(r.warn==='LOG'?' (Log entry not written.)':''));});},
+    collect:function(){var v=function(x){return document.getElementById(x).value.trim();},a=b32N(v('rfa'),2);if(a===null||!(a>0))return {err:'Amount: more than 0, up to 2 decimals.'};if(a>cap+0.005)return {err:'At most Tk '+tk(cap)+' can be refunded.'};if(!isDay(v('rfd')))return {err:'Please check the date.'};
+      var chq=v('rfm')==='Cheque'||v('rfm')==='Pay order';if(chq&&!v('rfr'))return {err:'A cheque / pay order needs its number.'};var key=[p.id,p.ev,a,v('rfd'),v('rfm'),v('rfr'),v('rfb'),document.getElementById('cwhy').value.trim()].join('|');if(!AR.rfn||AR.rfn.k!==key)AR.rfn={k:key,n:acNonce()};var nonce=AR.rfn.n; /* the same refund reviewed again keeps its nonce: a saved one whose answer was lost is never recorded twice */
+      return {lines:[['Refund','—','Tk '+tk(a)+' to '+arCus(p.cust).name],['Paid by',p.method,v('rfm')+(v('rfr')?' · '+v('rfr'):'')],['On account','Tk '+tk(p.free),'Tk '+tk(b32M(p.free-a))]],run:function(){return call('officeRcRefund',S.token,{nonce:nonce,id:p.id,ev:p.ev,date:v('rfd'),amt:a,method:v('rfm'),ref:v('rfr'),bank:v('rfb'),reason:document.getElementById('cwhy').value.trim()});}};},
+    ok:function(r){AR.rfn=null;arFresh(function(){arRcView(p.id);toast('Refund '+cuS(r.rf)+' recorded.'+(r.warn==='LOG'?' (Log entry not written.)':''));});},
     bad:function(k,m){if(k==='NOFREE'){dlgErr(arErr(m));return true;}return b32Gone(k,'r','rc',p.id);}});
 }
 function arRfCancelDlg(f,p){
