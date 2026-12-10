@@ -11,6 +11,7 @@
 
 /office/*
   ! Cross-Origin-Opener-Policy
+  X-Robots-Tag: noindex, nofollow
   Cache-Control: no-cache
 
 /img/*
