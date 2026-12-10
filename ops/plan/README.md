@@ -6,7 +6,8 @@
 
 ## LOCKED (short — details in the archive)
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
-- Live: main deployment `AKfycbzuf7yk…` = **V152** (B30, code `10756a8`; rollback V148). Repo main = PR #57 merge.
+- Live: main deployment `AKfycbzuf7yk…` = **V152** (B30, code `10756a8`; rollback V148). Repo main = PR #57 merge. **B31 / B32 are NOT live** — TEST only (V158 / V159, PRs #63 / #64 open); main stays V152 until the user orders go-live.
+- Do not touch (user, live records): CAE/J/2026/001, CAE/PI/2026/001, CAE/INV/2026/001 (and CAE/PO/2026/001 Robi). Any record made for a check = "TEST …", deleted in the same chat.
 - B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
 - B25 searchable dropdowns LIVE 2 Dec 2026 (V134, `51f0de5`; no server change). pg_b25 17.
 - B26a tables (Sales / Projects / Yard / Workshop + paging, server search, list PDF / export) LIVE 3 Dec 2026 (V136, `3c4223c`). Server 1773 / 0, pg_b26a 19.
@@ -28,9 +29,8 @@
 | B28 manual retake + screenshots to come + CodeRabbit | B28.md | in progress — retake M0–M19 done; TEST chain shot + cleaned (chat 5, 43 shots in ops/plan/b28_shots); **paused** — user: no more screenshots for now; next instruction after B29 |
 | B29 bug fixes (debit-note PDF rate, depreciation month, expenses PDF width) | B29.md | **LIVE** V144 (`17270c5`) |
 | B30 generic item names + shared Size list (mm) | B30.md | **LIVE** V152 (`10756a8`) |
-
-| B31 PI + contract correction (Correct PI, Revise PI, Correct order) | B31.md | built, harness green (1804 / 0, pg_b31 19); push + TEST pending |
-| B32 invoice + receipts / payments / notes correction | B32.md | planned |
+| B31 PI + contract correction (Correct PI, Revise PI, Correct order) | B31.md | built, **PR #63 open**, TEST = V158 (r77), live run done + cleaned; server 1814 / 0, pg_b31 19; not on MAIN |
+| B32 invoice + receipts / payments / notes correction (Correct invoice, receipt, Release / re-allocate, Refund, Correct credit / debit note) | B32.md | built, **PR #64 open** (stacked on #63, `dc19812`), TEST = V159 (r78), live run done + cleaned; server 1849 / 0, pg_b32 23; not on MAIN |
 | B33 quote / PO / bills / expenses / stock-in + sweep | B33.md | planned |
 | B34 cross-checks + final regression (then CodeRabbit once) | B34.md | planned |
 
