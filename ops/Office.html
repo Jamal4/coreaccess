@@ -1478,8 +1478,8 @@ function exView(id){
     ['Receipt',x.pic?'<a href="https://drive.google.com/file/d/'+esc(x.pic)+'/view" target="_blank" rel="noopener">open the photo</a>':x.photo?'photo in the field app':''],['By',esc(x.by)],['Cancelled',x.st==='Cancelled'?esc(x.reason):'']];
   var can=x.st==='Confirmed'&&D.can.head;
   var my=openDlg('<h3 id="dlgt">'+esc(x.id)+'</h3>'+cuKv(kv)+'<div id="derr"></div>'+(can?'<label class="fld"><span>Reason (to cancel)</span><input class="inp np" id="exrsn" placeholder="e.g. entered twice"></label>':'')+
-    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(can?'<button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel expense</button>':'')+'</div>');
-  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(can?'<button type="button" class="btn btn-ghost" id="excr">'+ic('edit')+'Correct</button><button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel expense</button>':'')+'</div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};var ec=document.getElementById('excr');if(ec)ec.onclick=function(){if(!DLG.busy)exCorDlg(x);};
   var yes=document.getElementById('dyes');if(yes)yes.onclick=function(){if(DLG.busy)return;var r=document.getElementById('exrsn').value.replace(/\s+/g,' ').trim();dlgErr('');if(!r)return dlgErr('Give a reason.');
     DLG.busy=true;busyBtn(yes,true,'Working…');call('officeExpCancel',S.token,x.id,x.ev,r).then(function(){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();exLoad();toast(x.id+' cancelled — no longer counted.');},
       function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);var k=code(m).split('|')[0];if(k==='STALE'||k==='EXPSTATE'||k==='NOTFOUND'){closeDlg();exLoad();toast(exErr(m).replace(/<[^>]+>/g,''));return;}dlgErr(exErr(m));});};
@@ -2622,7 +2622,7 @@ var AC={d:null,seq:0,vs:0,tab:'bills',q:'',st:'open',sup:''};
 function acNorm(r){r=chObj(r);var o={},c=chObj(r.can);o.can={bill:c.bill===true,pay:c.pay===true,head:c.head===true};o.today=isDay(r.today)?r.today:'';
   o.bills=cuArr(r.bills).map(function(b){b=chObj(b);return {id:cuS(b.id),sup:cuS(b.sup),inv:cuS(b.inv),dono:cuS(b.dono),d:isDay(b.d)?b.d:'',due:isDay(b.due)?b.due:'',po:cuS(b.po),job:cuS(b.job),quote:cuS(b.quote),
     amt:chN(b.amt),vat:chN(b.vat),tot:chN(b.tot),paid:chN(b.paid),bal:chN(b.bal),st:cuS(b.st)||'Unpaid',notes:cuS(b.notes),pv:cuS(b.pv),by:cuS(b.by),reason:cuS(b.reason),ev:typeof b.ev==='number'?b.ev:null};}).filter(function(b){return b.id;});
-  o.pays=cuArr(r.pays).map(function(p){p=chObj(p);return {id:cuS(p.id),d:isDay(p.d)?p.d:'',sup:cuS(p.sup),method:cuS(p.method),ref:cuS(p.ref),bank:cuS(p.bank),amt:chN(p.amt),st:cuS(p.st),notes:cuS(p.notes),by:cuS(p.by),reason:cuS(p.reason),free:chN(p.free),
+  o.pays=cuArr(r.pays).map(function(p){p=chObj(p);return {id:cuS(p.id),d:isDay(p.d)?p.d:'',sup:cuS(p.sup),method:cuS(p.method),ref:cuS(p.ref),bank:cuS(p.bank),amt:chN(p.amt),st:cuS(p.st),notes:cuS(p.notes),by:cuS(p.by),reason:cuS(p.reason),free:chN(p.free),ev:typeof p.ev==='number'?p.ev:0,
     al:cuArr(p.al).map(function(a){a=chObj(a);return {no:cuS(a.no),amt:chN(a.amt)};}).filter(function(a){return a.no;}),dbill:cuS(p.dbill),
     was:cuArr(p.was).map(function(a){a=chObj(a);return {no:cuS(a.no),amt:chN(a.amt)};}).filter(function(a){return a.no;})};}).filter(function(p){return p.id;});
   o.sups=cuArr(r.sups).map(function(s){s=chObj(s);return {id:cuS(s.id),name:cuS(s.name)||cuS(s.id),phone:cuS(s.phone),owed:chN(s.owed),off:s.off===true,email:cuS(s.email),addr:cuS(s.addr),bin:cuS(s.bin),contact:cuS(s.contact),terms:cuS(s.terms),ev:typeof s.ev==='number'?s.ev:0};}).filter(function(s){return s.id;});
@@ -2739,7 +2739,8 @@ function acBillView(id){
   if(b.st!=='Cancelled'){var bL=gq(D.can.bill,gdLv('AC',2),!b.pv,['HASPAY','bill','cancel its payment '+(b.pv||'')],b.paid<=0.005,['HASPAY','bill','cancel its payment']); /* B27 */
     h+=gdB(bL,'<button type="button" class="btn btn-ghost btn-sm" id="abe">'+ic('edit')+'Edit</button>');
     h+=gdB(gq(b.bal>0.005,'NOTOWED',D.can.pay,gdLv('AC',2)),'<button type="button" class="btn btn-primary btn-sm" id="abp">'+ic('cash')+'Pay this bill</button>');
-    h+=gdB(bL,'<button type="button" class="btn btn-danger btn-sm" id="abc">'+ic('ban')+'Cancel bill</button>');}
+    h+=gdB(bL,'<button type="button" class="btn btn-danger btn-sm" id="abc">'+ic('ban')+'Cancel bill</button>');
+    h+=gdB(gq(D.can.head,gdLv('AC',3)),'<button type="button" class="btn btn-ghost btn-sm" id="abco">'+ic('edit')+'Correct bill</button>');}
   h+='</div></div><div class="qgrid"><div class="box"><h4>Vendor bill</h4>'+chKv([['Vendor invoice no.',esc(b.inv||'—')],['Vendor DO no.',esc(b.dono||'—')],['Bill date',fmtDay(b.d)],['Due',b.due?fmtDay(b.due):'—'],['Job / quote',acLink(b)],['Our PO',esc(b.po||'—')],['Note',esc(b.notes)],['Recorded by',esc(b.by)]])+'</div>'+
     '<div class="box"><h4>Money</h4>'+chKv([['Amount','Tk '+tk(b.amt)],['VAT','Tk '+tk(b.vat)],['Total','<b>Tk '+tk(b.tot)+'</b>'],['Paid','Tk '+tk(b.paid)],['Still owed',b.st==='Cancelled'?'—':'<b style="color:var(--orange)">Tk '+tk(b.bal)+'</b>']])+'</div></div>';
   if(b.st==='Cancelled')h+='<div class="msg warn">'+ic('alert')+'<div>Cancelled'+(b.reason?' — '+esc(b.reason):'')+'. Not owed; the number is kept.</div></div>';
@@ -2748,19 +2749,19 @@ function acBillView(id){
   if(lock&&b.st!=='Cancelled'&&D.can.bill)h+='<div class="lockn">'+ic('lock')+'<span>'+(b.pv?'Made by a direct payment: cancel that payment to undo it.':'Money is paid on it: it can\'t be edited or cancelled. Cancel the payment first (Accounts head).')+'</span></div>';
   acShell('Bill '+b.id,h);
   var e;if((e=document.getElementById('abe')))e.onclick=function(){acBillEdit(b,'');};if((e=document.getElementById('abp')))e.onclick=function(){acPay(b.sup,b.id);};
-  if((e=document.getElementById('abc')))e.onclick=function(){acCancelDlg('b',b);};
+  if((e=document.getElementById('abc')))e.onclick=function(){acCancelDlg('b',b);};if((e=document.getElementById('abco')))e.onclick=function(){acBillCorDlg(b);};
   [].forEach.call(document.querySelectorAll('tr[data-p]'),function(r){r.onclick=function(){acPayView(r.getAttribute('data-p'));};});
 }
 function acPayView(id){
   var p=acPayOf(id);if(!p){viewAc('pays');toast(id+' no longer exists.');return;}var D=AC.d,s=acSup(p.sup);
   var h='<div class="qhead"><div><h2>'+esc(p.id)+'</h2><div class="sub">Paid to '+esc(s.name)+' · '+esc(p.sup)+'</div><div class="qrow" style="margin-top:8px"><span class="pill ty">'+esc(p.method)+'</span>'+(acVoid(p)?acPill(p.st):p.st==='Pending'?'<span class="pill ch-s-Draft">'+(p.method==='Pay order'?'pay order':'cheque')+' pending</span>':p.st==='Cleared'?'<span class="pill ac-s-Paid">cleared</span>':'')+'</div></div><div class="qacts">';
   if(p.st==='Pending')h+=gdB(gq(D.can.pay,gdLv('AC',2)),'<button type="button" class="btn btn-primary btn-sm" id="apcl">'+ic('check')+(p.method==='Pay order'?'Pay order cleared':'Cheque cleared')+'</button>');
-  if(!acVoid(p))h+=gdB(gq(D.can.head,gdLv('AC',3)),'<button type="button" class="btn btn-danger btn-sm" id="apc">'+ic('ban')+'Cancel payment</button>');
+  if(!acVoid(p))h+=gdB(gq(D.can.head,gdLv('AC',3)),'<button type="button" class="btn btn-ghost btn-sm" id="apco">'+ic('edit')+'Correct payment</button>')+gdB(gq(D.can.head,gdLv('AC',3)),'<button type="button" class="btn btn-danger btn-sm" id="apc">'+ic('ban')+'Cancel payment</button>');
   h+='</div></div><div class="qgrid"><div class="box"><h4>Payment voucher</h4>'+chKv([['Date',fmtDay(p.d)],['Amount','<b>Tk '+tk(p.amt)+'</b>'],['Method',esc(p.method)],['Ref / cheque no.',esc(p.ref||'—')],['Bank',p.method==='Cash'?'':esc(p.bank||'—')],['Note',esc(p.notes)],['Recorded by',esc(p.by)]])+'</div>'+
     '<div class="box"><h4>'+(!p.al.length&&p.was.length?'Bills it paid (reversed)':'Bills paid')+'</h4>'+(!p.al.length&&p.was.length?acPayRows(p.was):p.al.length?'<div class="tblw"><table class="ltab"><tbody>'+p.al.map(function(a){var b=acBill(a.no);return '<tr class="go" data-b="'+esc(a.no)+'"><td><span class="qno">'+esc(a.no)+'</span>'+(b?'<small>'+esc([b.inv?'Inv '+b.inv:'',b.job||b.quote,b.notes].filter(Boolean).join(' · '))+'</small>':'')+'</td><td class="r">'+tk(a.amt)+'</td></tr>';}).join('')+'</tbody></table></div>':'<p class="tag">No bill on it'+(p.free>0.005?' · Tk '+tk(p.free)+' not set against a bill':'')+'.</p>')+'</div></div>';
   if(acVoid(p))h+='<div class="msg warn">'+ic('alert')+'<div>'+esc(p.st)+(p.reason?' — '+esc(p.reason):'')+'. It counts as nothing; '+(p.dbill?'its own bill '+esc(p.dbill)+' was cancelled with it':'the bills it paid are owed again')+'.</div></div>';
   acShell('Payment '+p.id,h);
-  var e;if((e=document.getElementById('apc')))e.onclick=function(){acCancelDlg('p',p);};
+  var e;if((e=document.getElementById('apc')))e.onclick=function(){acCancelDlg('p',p);};if((e=document.getElementById('apco')))e.onclick=function(){acPvCorDlg(p);};
   if((e=document.getElementById('apcl')))e.onclick=function(){var b=this;if(b.disabled)return;busyBtn(b,true,'Saving…');
     call('officePayCleared',S.token,p.id).then(function(){acFresh(function(){acPayView(p.id);toast(p.id+': '+(p.method==='Pay order'?'pay order':'cheque')+' cleared.');});},
       function(m){busyBtn(b,false);if(srvGate(m))return;var c=code(m).split('|')[0];if(c==='PAYSTATE'||c==='NOTFOUND'){acFresh(function(){if(acPayOf(p.id))acPayView(p.id);else viewAc('pays');toast(acErr(m).replace(/<[^>]+>/g,''));});return;}toast(acErr(m).replace(/<[^>]+>/g,''));});};
@@ -3086,6 +3087,18 @@ function arErr(m){var k=code(m).split('|');
     case 'NOTESTATE': return 'This note is <b>'+esc(k[1]||'closed')+'</b>.';
     case 'STALE': return 'It changed meanwhile. The screen has been refreshed — check and try again.';
     case 'NOTFOUND': return 'This no longer exists. The list has been refreshed.';
+    case 'QPARTY': return 'The contract\'s documents are still on the old customer ('+esc(k.slice(1).join('|'))+'). Correct those first, then the customer here.';
+    case 'QNOTLOCKED': return 'This quote can still be edited normally — use <b>Edit quote</b>.';
+    case 'QLOCKED': return 'This quote is locked — use <b>Correct quote</b> (admin / director).';
+    case 'QSTATE': return 'This quote is <b>'+esc(k[1]||'closed')+'</b> — it can\'t be corrected.';
+    case 'POSTATE': return 'This PO is <b>'+esc(k[1]||'closed')+'</b>'+(k[1]==='Draft'?' — edit it instead.':' — it can\'t be corrected.');
+    case 'POGOT': return 'Goods already came in on <b>'+esc(k[1]||'this line')+'</b>: the quantity can\'t go below what was received, and the deliver-to place can\'t change.';
+    case 'POBILLSUP': return 'A supplier bill ('+esc(k[1]||'')+') is on this PO — the supplier can\'t change. Cancel the bill first.';
+    case 'BILLSUP': return 'Money is paid on this bill — the supplier can\'t change. Cancel the payment first.';
+    case 'EXPSTATE': return 'This expense is <b>'+esc(k[1]||'closed')+'</b> — it can\'t be corrected.';
+    case 'PVALLOC': return 'Tk '+tk(k[1])+' of this payment is set against bills — the amount can\'t go below that.';
+    case 'PVDIRECT': return 'This is a direct payment with its own bill ('+esc(k[1]||'')+'): to change the amount, cancel it and record it again.';
+    case 'USED': return 'Some of that stock is already used or moved on ('+esc(k[1]||'')+') — the quantity can\'t go below what is still there.';
     default: return errText(m);
   }}
 function viewAr(tab,keep){
@@ -3236,6 +3249,112 @@ function corDlg(c){ /* c: {title,sub,form,yes,collect()->{err}|{lines,run()},not
     cur.run().then(function(r){if(my!==DLG.seq)return;DLG.busy=false;closeDlg();c.ok(chObj(r));},function(m){if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(yes,false);yes.textContent=c.yb||'Yes, '+c.yes.toLowerCase();
       var k=code(m).split('|')[0];if(c.bad&&c.bad(k,m))return;if(k==='STALE'){closeDlg();arFresh(function(){c.again();});toast('It changed meanwhile — reloaded. Check and try again.');return;}dlgErr(arErr(m));});};
   setTimeout(function(){var f=document.querySelector('#cf1 input');if(my===DLG.seq&&f)f.focus();},30);
+}
+/* ======================= B33: Correct accepted quote / PO / vendor bill / payment / expense / stock-in; sweep ======================= */
+function b33Fresh(fn){if(typeof acFresh==='function'&&AC&&AC.d!==undefined&&document.getElementById('acv')){acFresh(fn);}else fn();}
+function b33Val(i){var e=document.getElementById(i);return e?e.value.trim():'';}
+function b33Num(i){var v=b33Val(i).replace(/,/g,'');return /^\d+(\.\d{1,3})?$/.test(v)?+v:NaN;}
+function b33Pdf(r){return r&&r.pdfErr?' The PDF could not be remade — press PDF.':'';}
+function b33Done(t,r){return t+' corrected.'+(r&&r.over>0.005?' Overpaid by Tk '+tk(r.over)+' (credit).':'')+(r&&r.after?' Corrected after sending — send it again.':'')+b33Pdf(r)+(r&&r.warn==='LOG'?' (Log entry not written.)':'');}
+function b33Bad(close,again){return function(k,m){if(k==='NOTHING'){dlgErr('Nothing changed.');return true;}if(k==='BILLSTATE'||k==='POSTATE'||k==='EXPSTATE'||k==='PAYSTATE'||k==='QLOCKED'||k==='QNOTLOCKED'||k==='QSTATE'||k==='NOTFOUND'||k==='STATE'){closeDlg();if(close)close();toast(arErr(m).replace(/<[^>]+>/g,''));return true;}return false;};}
+/* ---- vendor bill ---- */
+function acBillCorDlg(b){
+  var D=AC.d;corDlg({title:'Correct '+b.id,sub:esc(acSup(b.sup).name)+' · changes are logged. The number stays.',yes:'Correct bill',again:function(){acBillView(b.id);},
+    form:'<div class="f2">'+cuFld('bci','Vendor invoice no.',b.inv,{m:60})+cuFld('bcn','Vendor DO no.',b.dono,{m:60})+'</div><div class="f2">'+cuFld('bcd','Bill date',b.d,{t:'date'})+cuFld('bcu','Due date',b.due,{t:'date'})+'</div><div class="f2">'+cuFld('bca','Amount before VAT (Tk)',b.amt,{im:'decimal',m:14})+cuFld('bcv','VAT (Tk)',b.vat,{im:'decimal',m:14})+'</div>'+cuFld('bcm','Note',b.notes,{m:200})+
+      (b.paid>0.005?'<div class="note">'+ic('alert')+'<span>Tk '+tk(b.paid)+' is paid on this bill. If the new total is lower, the extra stays as <b>overpaid</b> — nothing is cancelled or blocked.</span></div>':''),
+    note:'This changes a posted bill. Payments stay and follow it.',
+    collect:function(){var d={},l=[],a=b33Num('bca'),v=b33Val('bcv')===''?0:b33Num('bcv');if(!(a>0))return {err:'Amount: more than 0.'};if(isNaN(v))return {err:'VAT: a number.'};
+      var ch=function(k,lab,i,old,fmt){var n=b33Val(i);if(n!==old){d[k]=n;l.push([lab,fmt?fmt(old):old||'—',fmt?fmt(n):n||'—']);}};
+      ch('inv','Vendor invoice no.','bci',b.inv);ch('dono','Vendor DO no.','bcn',b.dono);ch('notes','Note','bcm',b.notes);
+      if(b33Val('bcd')&&b33Val('bcd')!==b.d){if(!isDay(b33Val('bcd')))return {err:'Please check the bill date.'};d.date=b33Val('bcd');l.push(['Bill date',fmtDay(b.d),fmtDay(d.date)]);}
+      if(b33Val('bcu')!==b.due){if(b33Val('bcu')&&!isDay(b33Val('bcu')))return {err:'Please check the due date.'};d.due=b33Val('bcu');l.push(['Due',b.due?fmtDay(b.due):'—',d.due?fmtDay(d.due):'—']);}
+      if(Math.abs(a-b.amt)>0.004){d.amt=a;l.push(['Amount','Tk '+tk(b.amt),'Tk '+tk(a)]);}if(Math.abs(v-b.vat)>0.004){d.vat=v;l.push(['VAT','Tk '+tk(b.vat),'Tk '+tk(v)]);}
+      if(!l.length)return {err:'Nothing changed.'};if(b.paid>0.005&&a+v<b.paid-0.005)l.push(['Overpaid','—','Tk '+tk(b.paid-a-v)+' stays as credit']);
+      return {lines:l,run:function(){return call('officeBillCorrect',S.token,b.id,b.ev,d,b33Val('cwhy'));}};},
+    ok:function(r){acFresh(function(){acBillView(b.id);toast(b33Done(b.id,r));});},bad:b33Bad(function(){acFresh(function(){viewAc('bills');});})});
+}
+/* ---- supplier payment ---- */
+function acPvCorDlg(p){
+  var D=AC.d,direct=!!p.dbill;corDlg({title:'Correct '+p.id,sub:esc(acSup(p.sup).name)+' · changes are logged. The number stays.',yes:'Correct payment',again:function(){acPayView(p.id);},
+    form:'<div class="f2">'+cuFld('pcd','Date',p.d,{t:'date'})+'<label class="fld"><span>Method</span><select class="inp" id="pcm">'+D.methods.map(function(m){return '<option'+(m===p.method?' selected':'')+'>'+esc(m)+'</option>';}).join('')+'</select></label></div><div class="f2">'+cuFld('pcr','Ref / cheque no.',p.ref,{m:60})+cuFld('pcb','Bank',p.bank,{m:60})+'</div>'+cuFld('pca','Amount (Tk)',p.amt,{im:'decimal',m:14})+cuFld('pcn','Note',p.notes,{m:200})+
+      (direct?'<div class="note">'+ic('alert')+'<span>This is a direct payment with its own bill — to change the amount cancel it and record it again.</span></div>':'<div class="note">'+ic('alert')+'<span>The amount can\'t go below the Tk '+tk(p.amt-p.free)+' set against bills.</span></div>'),
+    note:'This changes a posted payment. The bills it paid stay as they are.',
+    collect:function(){var d={},l=[],a=b33Num('pca');if(!(a>0))return {err:'Amount: more than 0.'};
+      if(b33Val('pcd')&&b33Val('pcd')!==p.d){if(!isDay(b33Val('pcd')))return {err:'Please check the date.'};d.date=b33Val('pcd');l.push(['Date',fmtDay(p.d),fmtDay(d.date)]);}
+      var me=b33Val('pcm');if(me!==p.method){d.method=me;l.push(['Method',p.method,me]);}
+      [['ref','Ref','pcr',p.ref],['bank','Bank','pcb',p.bank],['notes','Note','pcn',p.notes]].forEach(function(x){var n=b33Val(x[2]);if(n!==x[3]){d[x[0]]=n;l.push([x[1],x[3]||'—',n||'—']);}});
+      if(Math.abs(a-p.amt)>0.004){d.amt=a;l.push(['Amount','Tk '+tk(p.amt),'Tk '+tk(a)]);}
+      if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officePvCorrect',S.token,p.id,p.ev,d,b33Val('cwhy'));}};},
+    ok:function(r){acFresh(function(){acPayView(p.id);toast(b33Done(p.id,r));});},bad:b33Bad(function(){acFresh(function(){viewAc('pays');});})});
+}
+/* ---- expense ---- */
+function exCorDlg(x){
+  var D=EX.d;corDlg({title:'Correct '+x.id,sub:esc(x.payee)+' · changes are logged. The number stays.',yes:'Correct expense',again:function(){exLoad();},
+    form:'<div class="f2">'+cuFld('xcd','Date',x.d,{t:'date'})+cuFld('xcc','Category',x.cat,{m:60})+'</div>'+cuFld('xcp','Payee',x.payee,{m:100})+'<div class="f2">'+cuFld('xca','Total paid (Tk, with VAT)',x.tot,{im:'decimal',m:14})+cuFld('xcv','of which VAT (Tk)',x.vat,{im:'decimal',m:14})+'</div><div class="f2"><label class="fld"><span>Method</span><select class="inp" id="xcm">'+D.methods.map(function(m){return '<option'+(m===x.method?' selected':'')+'>'+esc(m)+'</option>';}).join('')+'</select></label>'+cuFld('xcr','Ref / cheque no.',x.ref,{m:60})+'</div>'+cuFld('xcn','What for',x.notes,{m:200}),
+    note:'This changes a confirmed expense. The number stays.',
+    collect:function(){var d={},l=[],a=b33Num('xca'),v=b33Val('xcv')===''?0:b33Num('xcv');if(!(a>0))return {err:'Total: more than 0.'};if(isNaN(v)||v>a)return {err:'VAT: a number, not above the total.'};
+      if(b33Val('xcd')&&b33Val('xcd')!==x.d){if(!isDay(b33Val('xcd')))return {err:'Please check the date.'};d.date=b33Val('xcd');l.push(['Date',fmtDay(x.d),fmtDay(d.date)]);}
+      [['cat','Category','xcc',x.cat],['payee','Payee','xcp',x.payee],['ref','Ref','xcr',x.ref],['notes','What for','xcn',x.notes]].forEach(function(z){var n=b33Val(z[2]);if(n!==z[3]){d[z[0]]=n;l.push([z[1],z[3]||'—',n||'—']);}});
+      var me=b33Val('xcm');if(me!==x.method){d.method=me;l.push(['Method',x.method,me]);}
+      if(Math.abs(a-x.tot)>0.004||Math.abs(v-x.vat)>0.004){d.amt=a;d.vat=v;l.push(['Total','Tk '+tk(x.tot)+' (VAT '+tk(x.vat)+')','Tk '+tk(a)+' (VAT '+tk(v)+')']);}
+      if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officeExpCorrect',S.token,x.id,x.ev,d,b33Val('cwhy'));}};},
+    ok:function(r){exLoad();toast(b33Done(x.id,r));},bad:b33Bad(function(){exLoad();})});
+}
+/* ---- purchase order ---- */
+function poCorDlg(p){
+  var D=PO.d,M=D.money,got=p.st!=='Sent';corDlg({title:'Correct '+p.no,sub:esc(poSup(p.sup))+' · changes are logged and the PDF is remade. The number stays.',yes:'Correct PO',again:function(){poReload();},
+    form:'<div class="f2"><label class="fld"><span>Supplier</span><select class="inp" id="ocs">'+D.sups.map(function(s){return '<option value="'+esc(s.id)+'"'+(s.id===p.sup?' selected':'')+'>'+esc(s.name)+' · '+esc(s.id)+'</option>';}).join('')+'</select></label>'+cuFld('ocd','PO date',p.d,{t:'date'})+'</div>'+
+      '<div class="tblw"><table class="ltab"><thead><tr><th>Item</th><th class="r">Qty'+(got?' (got)':'')+'</th>'+(M?'<th class="r">Rate</th>':'')+'</tr></thead><tbody>'+p.lines.map(function(l,i){return '<tr><td>'+esc(l.item?l.item+' · ':'')+esc(l.desc)+'</td><td class="r"><input class="inp np" id="ocq'+i+'" inputmode="decimal" value="'+esc(l.q)+'" style="width:84px">'+(got&&l.stock?' <small>'+stKg(l.got)+'</small>':'')+'</td>'+(M?'<td class="r"><input class="inp np" id="ocr'+i+'" inputmode="decimal" value="'+esc(l.rate==null?'':l.rate)+'" style="width:96px"></td>':'')+'</tr>';}).join('')+'</tbody></table></div>'+
+      '<div class="f2">'+(M?cuFld('ocv','VAT %',p.vat==null?'':p.vat,{im:'decimal',m:6}):'<span></span>')+cuFld('ocn','Note',p.notes,{m:200})+'</div>'+(got?'<div class="note">'+ic('alert')+'<span>Goods are already received on this PO: a quantity can\'t go below what came in, and the deliver-to place can\'t change.</span></div>':''),
+    note:'This changes a PO that was sent. The PDF is replaced and it is marked <b>corrected after sending</b> — send it again.',
+    collect:function(){var d={},l=[],ls=[],bad='';
+      p.lines.forEach(function(x,i){var q=b33Num('ocq'+i),r=M?(b33Val('ocr'+i)===''?null:b33Num('ocr'+i)):x.rate;if(!(q>0)||(M&&r!=null&&isNaN(r)))bad='Line '+(i+1)+': check quantity and rate.';
+        ls.push({id:x.id,item:x.item,desc:x.desc,unit:x.unit,qty:q,rate:r});if(q!==x.q)l.push([(x.item||x.desc)+' qty',stKg(x.q),stKg(q)]);if(M&&r!==x.rate)l.push([(x.item||x.desc)+' rate',x.rate==null?'—':tk(x.rate),r==null?'—':tk(r)]);});
+      if(bad)return {err:bad};if(l.length)d.lines=ls;
+      var s=b33Val('ocs');if(s!==p.sup){d.sup=s;l.push(['Supplier',poSup(p.sup),poSup(s)]);}
+      if(b33Val('ocd')&&b33Val('ocd')!==p.d){if(!isDay(b33Val('ocd')))return {err:'Please check the date.'};d.date=b33Val('ocd');l.push(['Date',fmtDay(p.d),fmtDay(d.date)]);}
+      if(M){var v=b33Val('ocv')===''?null:b33Num('ocv');if(v!==null&&(isNaN(v)||v>100))return {err:'VAT %: 0 to 100.'};if(v!==null&&v!==p.vat){d.vat=v;l.push(['VAT %',p.vat==null?'—':p.vat,v]);}}
+      if(b33Val('ocn')!==p.notes){d.notes=b33Val('ocn');l.push(['Note',p.notes||'—',d.notes||'—']);}
+      if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officePoCorrect',S.token,p.no,p.ev,d,b33Val('cwhy'));}};},
+    ok:function(r){poReload(function(){poView(p.no);toast(b33Done(p.no,r));});},bad:b33Bad(function(){poReload();})});
+}
+/* ---- stock-in (GRN): the stock moves are re-posted for the difference ---- */
+function wsGrnCorDlg(r){
+  var D=WS.d,it=wsIt(r.code);corDlg({title:'Correct '+r.no,sub:esc(wsLab(r.code))+' · the stock moves are re-posted for the difference. The number stays.',yes:'Correct stock-in',again:function(){wsReload();},
+    form:'<div class="f2">'+cuFld('gcq','Quantity ('+esc(r.bu||it.unit)+')',r.bq||r.q,{im:'decimal',m:14})+cuFld('gcd','Date in',r.d,{t:'date'})+'</div><div class="f2">'+cuFld('gcc','Unit cost (Tk)',r.uc==null?'':r.uc,{im:'decimal',m:14})+cuFld('gcr','Ref',r.ref,{m:60})+'</div>'+
+      '<label class="fld"><span>Item</span><select class="inp" id="gci">'+D.items.filter(function(i){return i.rm||i.code===r.code;}).map(function(i){return '<option value="'+esc(i.code)+'"'+(i.code===r.code?' selected':'')+'>'+esc(wsLab(i.code))+'</option>';}).join('')+'</select></label>'+
+      '<label class="fld"><span>Into</span><select class="inp" id="gcl">'+D.locs.map(function(l){return '<option value="'+esc(l.code)+'"'+(l.code===r.loc?' selected':'')+'>'+esc(l.name||l.code)+'</option>';}).join('')+'</select></label>'+
+      '<div class="note">'+ic('alert')+'<span>If part of this stock was already used or moved on, the quantity can\'t go below what is still there.</span></div>',
+    note:'Only the difference is moved. Cancelling later takes out what it holds then.',
+    collect:function(){var d={},l=[],q=b33Num('gcq');if(!(q>0))return {err:'Quantity: more than 0.'};var oq=r.bq||r.q;
+      if(Math.abs(q-oq)>0.0004){d.qty=q;l.push(['Quantity',stKg(oq),stKg(q)]);}
+      var i=b33Val('gci');if(i!==r.code){d.item=i;l.push(['Item',wsLab(r.code),wsLab(i)]);}var lo=b33Val('gcl');if(lo!==r.loc){d.loc=lo;l.push(['Into',r.loc,lo]);}
+      if(b33Val('gcd')&&b33Val('gcd')!==r.d){if(!isDay(b33Val('gcd')))return {err:'Please check the date.'};d.date=b33Val('gcd');l.push(['Date',fmtDay(r.d),fmtDay(d.date)]);}
+      var c=b33Val('gcc')===''?null:b33Num('gcc');if(c!==null&&isNaN(c))return {err:'Unit cost: a number.'};if(c!==null&&c!==r.uc){d.cost=c;l.push(['Unit cost',r.uc==null?'—':tk(r.uc),tk(c)]);}
+      if(b33Val('gcr')!==r.ref){d.ref=b33Val('gcr');l.push(['Ref',r.ref||'—',d.ref||'—']);}
+      if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officeStockInCorrect',S.token,r.no,r.ev,d,b33Val('cwhy'));}};},
+    ok:function(x){wsReload();toast(r.no+' corrected; stock moved by the difference.');},bad:b33Bad(function(){wsReload();})});
+}
+/* ---- accepted quote (has a contract): same form as the quote editor, lines + terms ---- */
+function quoCorDlg(q){
+  call('officeQuoteForm',S.token,q.no,true).then(function(r){var D=qeForm(r),x=D.quote;if(!x){toast(q.no+' could not be opened.');return;}
+    corDlg({title:'Correct '+x.no,sub:'Accepted quote · changes are logged and the PDF is remade. The number and the contract stay.',yes:'Correct quote',again:function(){viewQuote(x.no);},
+      form:'<div class="tblw"><table class="ltab"><thead><tr><th>Item</th><th class="r">Qty</th><th class="r">Rate</th></tr></thead><tbody>'+x.lines.map(function(l,i){return '<tr><td>'+esc(l.desc)+'</td><td class="r">'+(l.basis==='lump'?'1':'<input class="inp np" id="kcq'+i+'" inputmode="decimal" value="'+esc(l.qty)+'" style="width:84px">')+'</td><td class="r"><input class="inp np" id="kcr'+i+'" inputmode="decimal" value="'+esc(l.rate)+'" style="width:96px"></td></tr>';}).join('')+'</tbody></table></div><div class="f2">'+cuFld('kca','Advance %',x.adv,{im:'decimal',m:6})+'<label class="fld"><span>VAT</span><select class="inp" id="kcv">'+[['add','VAT added'],['incl','VAT included'],['none','No VAT']].map(function(o){return '<option value="'+o[0]+'"'+(o[0]===x.vat?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label></div><div class="note">'+ic('alert')+'<span>The contract value follows the lines. After saving you are told which PI / invoices to check.</span></div>',
+      note:'This changes an accepted quote. The PDF is replaced and it is marked <b>corrected after sending</b>.',
+      collect:function(){var d={no:x.no,ev:x.ev,type:x.type,cust:x.cust,site:x.site,attention:x.attention,subject:x.subject,date:x.date,valid:x.valid,prep:x.prep,adv:x.adv,vat:x.vat,cash:x.cash,lines:[]},l=[],bad='';
+        x.lines.forEach(function(ln,i){var q=ln.basis==='lump'?1:b33Num('kcq'+i),rt=b33Num('kcr'+i);if(!(q>0)||isNaN(rt))bad='Line '+(i+1)+': check quantity and rate.';
+          if(q!==(ln.basis==='lump'?1:+ln.qty))l.push([ln.desc+' qty',ln.qty,q]);if(rt!==+ln.rate)l.push([ln.desc+' rate',tk(+ln.rate),tk(rt)]);d.lines.push({code:ln.code,desc:ln.desc,qty:q,unit:ln.unit,opt:ln.opt===true,chosen:ln.chosen===true,basis:ln.basis,dim:ln.dim||null,rate:rt});});
+        if(bad)return {err:bad};var a=b33Val('kca')===''?x.adv:b33Num('kca');if(isNaN(a)||a<0||a>100)return {err:'Advance %: 0 to 100.'};if(a!==x.adv){d.adv=a;l.push(['Advance %',x.adv,a]);}
+        var v=b33Val('kcv');if(v!==x.vat){d.vat=v;l.push(['VAT',x.vat,v]);}if(!l.length)return {err:'Nothing changed.'};return {lines:l,run:function(){return call('officeQuoteCorrect',S.token,x.no,d,b33Val('cwhy'));}};},
+      ok:function(rs){toast(b33Done(x.no,rs.cor?{after:rs.cor.af,pdfErr:rs.pdfErr}:rs)+(rs.cor&&rs.cor.follow&&rs.cor.follow.length?' '+rs.cor.follow.map(b33Follow).join(' '):''));viewQuote(x.no);},bad:b33Bad(function(){viewQuote(x.no);})});},
+    function(m){if(srvGate(m))return;toast(arErr(m).replace(/<[^>]+>/g,''));});
+}
+function b33Follow(f){var k=String(f).split('|');switch(k[0]){case 'CVAL':return 'Contract value '+tk(+k[1])+' → '+tk(+k[2])+'.';case 'PIREV':return 'Check PI '+k[1]+' (should be Tk '+tk(+k[3])+').';case 'INVCHK':return 'Check '+k[1]+' invoice(s).';case 'CVFIX':return 'Fix the manual contract value ('+tk(+k[1])+' → '+tk(+k[2])+').';default:return '';}}
+/* ---- sweep: every posted document type and its Correct action ---- */
+function b33Sweep(){
+  call('officeSweep',S.token).then(function(rows){rows=cuArr(rows);
+    openDlg('<h3 id="dlgt">Correct — every posted document</h3><p class="sub">Each posted document type, and how it is corrected. Gaps are named, with the way round.</p><div class="tblw"><table class="ltab"><thead><tr><th>Document</th><th>Correct</th><th>Who</th></tr></thead><tbody>'+rows.map(function(x){x=chObj(x);return '<tr><td>'+esc(cuS(x.t))+'</td><td>'+(x.gap?'<span class="pill ch-s-Draft">no Correct</span> ':'')+esc(cuS(x.how))+'</td><td>'+esc(cuS(x.who))+'</td></tr>';}).join('')+'</tbody></table></div><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
+    document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};},function(m){if(srvGate(m))return;toast(code(m));});
 }
 function arOpenPi(no){arLoad(function(){AR.tab='pi';arPiView(no);},function(m){toast(arErr(m).replace(/<[^>]+>/g,''));});}
 function piPdfMsg(r){return r&&r.pdfErr?' The PDF could not be remade — press PDF.':'';}
@@ -3822,12 +3941,12 @@ function poView(no){
   var bl=p.bills.length?'<span class="lbl">Supplier bills</span><div class="tblw"><table class="ltab"><tbody>'+p.bills.map(function(b){return '<tr><td><span class="qno">'+esc(b.id)+'</span>'+(b.inv?' <small>'+esc(b.inv)+'</small>':'')+'</td><td>'+fmtDay(b.d)+'</td><td>'+esc(b.st)+'</td>'+(M&&b.amt!=null?'<td class="r">'+tk(b.amt+(b.vat||0))+'</td>':'')+'</tr>';}).join('')+'</tbody></table></div>':'';
   var can=D.can,btn=function(id,icn,t,cls){return '<button type="button" class="btn '+(cls||'btn-ghost')+' btn-sm" id="'+id+'">'+ic(icn)+t+'</button>';};
   var b=(M&&p.st!=='Cancelled'?btn('pvp','doc','PDF')+docBtns('pv',can.make)+esBtn('PO',p.no):'')+(p.st==='Draft'?gdB(gq(can.make,gdLv('PR',2)),btn('pve','edit','Edit'))+gdB(gq(can.make,gdLv('PR',2)),btn('pvs','check','Mark sent')):'')+(open?gdB(gq(can.recv,gdLv('YW',2)),btn('pvr','box','Receive goods','btn-primary')):'')+ /* B27: greyed with why */
-    (p.st!=='Cancelled'?gdB(gq(p.st!=='Draft',['NEEDSENT'],M,'MONEY',can.bill,gdLv('AC',2)),btn('pvb','cash','Record supplier bill')):'')+(open?gdB(gq(can.head,gdLv('PR',3)),btn('pvx','ban',stl.some(function(l){return l.got>0;})?'Close PO':'Cancel PO','btn-danger')):'');
+    (p.st!=='Cancelled'?gdB(gq(p.st!=='Draft',['NEEDSENT'],M,'MONEY',can.bill,gdLv('AC',2)),btn('pvb','cash','Record supplier bill')):'')+(p.st==='Sent'||p.st==='Part received'||p.st==='Received'?gdB(gq(can.head,gdLv('PR',3)),btn('pvco','edit','Correct PO')):'')+(open?gdB(gq(can.head,gdLv('PR',3)),btn('pvx','ban',stl.some(function(l){return l.got>0;})?'Close PO':'Cancel PO','btn-danger')):'');
   openDlg('<h3 id="dlgt">'+esc(p.no)+'</h3><div id="derr"></div>'+cuKv(kv)+lt+bl+'<div class="bar" style="flex-wrap:wrap;gap:6px;margin-top:10px">'+b+'</div><div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button></div>');
   document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};
   var e;if((e=document.getElementById('pvp')))e.onclick=function(){arPdf('officePoPdf',p.no,this);};if((e=document.getElementById('pvpr')))e.onclick=function(){arPdf('officePoPdf',p.no,this,true);};
   if((e=document.getElementById('pvem')))e.onclick=function(){docMailDlg('PO',p.no,function(){poReload();});};
-  if((e=document.getElementById('pve')))e.onclick=function(){poEdit(p);};
+  if((e=document.getElementById('pve')))e.onclick=function(){poEdit(p);};if((e=document.getElementById('pvco')))e.onclick=function(){poCorDlg(p);};
   if((e=document.getElementById('pvs')))e.onclick=function(){var y=this;poSend(function(){return call('officePoSend',S.token,p.no,p.ev);},y,function(){poReload(function(){poView(p.no);toast(p.no+' marked sent.');});},'Working…');};
   if((e=document.getElementById('pvr')))e.onclick=function(){poRecv(p);};
   if((e=document.getElementById('pvb')))e.onclick=function(){poBill(p);};
@@ -3944,7 +4063,7 @@ function wsNorm(r){
     items:cuArr(r.items).map(it).filter(function(x){return x.code;}),locs:cuArr(r.locs).map(function(l){l=wsO(l);return {code:cuS(l.code),name:cuS(l.name),type:cuS(l.type)};}).filter(function(l){return l.code;}),
     sups:cuArr(r.sups).map(function(x){x=wsO(x);return {id:cuS(x.id),name:cuS(x.name)};}).filter(function(x){return x.id;}),bills:cuArr(r.bills).map(function(x){x=wsO(x);return {id:cuS(x.id),sup:cuS(x.sup),ref:cuS(x.ref),job:cuS(x.job)};}).filter(function(x){return x.id;}),
     dmg:cuArr(r.dmg).map(function(x){x=wsO(x);return {id:cuS(x.id),code:cuS(x.code),qty:stN(x.qty),job:cuS(x.job)};}).filter(function(x){return x.id;}),
-    rec:{grn:arr('grn',function(x){return fo(x,{code:cuS(x.code),q:stN(x.q),bq:stN(x.bq),bu:cuS(x.bu),loc:cuS(x.loc),sup:cuS(x.sup),bill:cuS(x.bill),ref:cuS(x.ref),amt:ctNum(x.amt),uc:ctNum(x.uc)});}),
+    rec:{grn:arr('grn',function(x){return fo(x,{ev:typeof x.ev==='number'?x.ev:0,code:cuS(x.code),q:stN(x.q),bq:stN(x.bq),bu:cuS(x.bu),loc:cuS(x.loc),sup:cuS(x.sup),bill:cuS(x.bill),ref:cuS(x.ref),amt:ctNum(x.amt),uc:ctNum(x.uc)});}),
       prod:arr('prod',function(x){return fo(x,{loc:cuS(x.loc),notes:cuS(x.notes),cost:ctNum(x.cost),asset:cuS(x.asset),lines:cuArr(x.lines).map(ln)});}),
       conv:arr('conv',function(x){return {code:cuS(x.code),q:stN(x.q),dmg:cuS(x.dmg),wo:ctNum(x.wo),lines:cuArr(x.lines).map(ln)};}),
       ss:arr('ss',function(x){return {code:cuS(x.code),q:stN(x.q),buyer:cuS(x.buyer),method:cuS(x.method),ref:cuS(x.ref),rate:ctNum(x.rate),amt:ctNum(x.amt)};})}};
@@ -4099,8 +4218,8 @@ function wsView(k,no){
     ls='<table class="ltab"><thead><tr><th></th><th>Item</th><th class="r">Qty</th>'+(D.money&&k==='prod'?'<th class="r">Unit cost</th>':'')+'</tr></thead><tbody>'+r.lines.map(function(l){var d=k==='conv'?(l.kind==='Output'?'Made':'Scrap'):l.dir==='In'?'Used':l.dir==='Out'?'Made':'Scrap';return '<tr><td>'+d+'</td><td>'+esc(wsLab(l.code))+'</td><td class="r">'+stKg(l.q)+' '+esc(wsIt(l.code).unit)+'</td>'+(D.money&&k==='prod'?'<td class="r">'+(l.uc!=null?stTk(l.uc):'')+'</td>':'')+'</tr>';}).join('')+'</tbody></table>';}
   var canX=r.st==='Posted'&&(k==='ss'?D.sx:D.head),fn={grn:'officeStockInCancel',prod:'officeProdCancel',conv:'officeRepairCancel',ss:'officeScrapSaleCancel'}[k];
   var my=openDlg('<h3 id="dlgt">'+esc(r.no)+'</h3><div id="derr"></div>'+cuKv(kv)+ls+(canX?'<div class="f2">'+cuFld('wxr','Cancel reason','',{m:200})+'<div></div></div>':'')+
-    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(k==='prod'&&r.st==='Posted'?'<button type="button" class="btn btn-ghost" id="wstr">'+ic('chart')+'Trace + cost</button>':'')+(canX?'<button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel it</button>':r.st==='Posted'?gdB(gq(false,k==='ss'?gdLv('AC',3):gdLv('YW',3)),'<button type="button" class="btn btn-danger">'+ic('ban')+'Cancel it</button>'):'')+'</div>');
-  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};var tb=document.getElementById('wstr');if(tb)tb.onclick=function(){if(!DLG.busy)ptProd(r.no);};
+    '<div class="dfoot"><button type="button" class="btn btn-ghost" id="dno">Close</button>'+(k==='prod'&&r.st==='Posted'?'<button type="button" class="btn btn-ghost" id="wstr">'+ic('chart')+'Trace + cost</button>':'')+(k==='grn'&&canX?'<button type="button" class="btn btn-ghost" id="wsgc">'+ic('edit')+'Correct</button>':'')+(canX?'<button type="button" class="btn btn-danger" id="dyes">'+ic('ban')+'Cancel it</button>':r.st==='Posted'?gdB(gq(false,k==='ss'?gdLv('AC',3):gdLv('YW',3)),'<button type="button" class="btn btn-danger">'+ic('ban')+'Cancel it</button>'):'')+'</div>');
+  document.getElementById('dno').onclick=function(){if(!DLG.busy)closeDlg();};var tb=document.getElementById('wstr');if(tb)tb.onclick=function(){if(!DLG.busy)ptProd(r.no);};var gc=document.getElementById('wsgc');if(gc)gc.onclick=function(){if(!DLG.busy)wsGrnCorDlg(r);};
   if(canX){var yes=document.getElementById('dyes');yes.onclick=function(){if(DLG.busy)return;var why=wsV('wxr');if(!why){dlgErr('The reason is needed.');return;}
     DLG.busy=true;busyBtn(yes,true,'Cancelling…');var m0=DLG.seq;call(fn,S.token,r.no,why).then(function(){if(m0!==DLG.seq)return;closeDlg();toast(r.no+' cancelled; stock moved back.');wsReload();},function(m){if(m0!==DLG.seq)return;DLG.busy=false;busyBtn(yes,false);if(srvGate(m))return;dlgErr(wsErr(m));});};}
 }
@@ -5269,7 +5388,7 @@ function quoteDraw(){
   var kv=function(rows){return '<div class="meta">'+rows.filter(function(x){return x[1];}).map(function(x){return '<span>'+x[0]+'</span><b>'+x[1]+'</b>';}).join('')+'</div>';};
   var h='<div class="qhead"><div><h2>'+esc(q.no)+(q.rev?' · Rev '+q.rev:'')+'</h2><div class="sub">'+esc(q.subject||q.project)+'</div>'+
       '<div class="qrow" style="margin-top:8px">'+(q.type?'<span class="pill ty">'+esc(q.type)+'</span>':'')+scPill(q.sc)+'<span class="pill qs-'+q.status+'">'+q.status+'</span></div></div>'+
-    '<div class="qacts">'+gdB(gq(q.status!=='Cancelled',['CANCELLED','quote'],!q.locked,'QLOCKED',q.can,gdLv('SC',2)),'<button type="button" class="btn btn-ghost btn-sm" id="qedit">'+ic('edit')+'Edit quote</button>')+'<button type="button" class="btn btn-ghost btn-sm" id="qpdf">'+ic('doc')+'PDF</button><button type="button" class="btn btn-ghost btn-sm" id="qprt">'+ic('doc')+'Print</button>'+(q.st!=='Cancelled'?esBtn('Quote',q.no):'')+
+    '<div class="qacts">'+gdB(gq(q.status!=='Cancelled',['CANCELLED','quote'],!q.locked,'QLOCKED',q.can,gdLv('SC',2)),'<button type="button" class="btn btn-ghost btn-sm" id="qedit">'+ic('edit')+'Edit quote</button>')+(q.locked&&q.status!=='Cancelled'&&q.status!=='Lost'&&q.status!=='Expired'&&q.can?gdB(true,'<button type="button" class="btn btn-ghost btn-sm" id="qcor">'+ic('edit')+'Correct quote</button>'):'')+'<button type="button" class="btn btn-ghost btn-sm" id="qpdf">'+ic('doc')+'PDF</button><button type="button" class="btn btn-ghost btn-sm" id="qprt">'+ic('doc')+'Print</button>'+(q.st!=='Cancelled'?esBtn('Quote',q.no):'')+
       gdB(gq(['Lost','Expired','Cancelled'].indexOf(q.status)<0,['QDONE',q.status],q.can,gdLv('SC',2)),'<button type="button" class="btn btn-primary btn-sm" id="qmail">'+ic('mail')+'Email to client</button>')+
       gdB(gq(!q.job,['QJOB',q.job],q.status!=='Accepted','QACC',['Lost','Expired','Cancelled'].indexOf(q.status)<0,['QDONE',q.status],q.can,gdLv('SC',2)),'<button type="button" class="btn btn-danger btn-sm" id="qcx">'+ic('ban')+'Cancel quote</button>')+
       (q.job&&q.ct?'<button type="button" class="btn btn-ghost btn-sm" id="qjob">'+ic('contract')+'Contract '+esc(q.job)+'</button>':gdB(gq(q.status!=='Cancelled',['CANCELLED','quote'],q.can,gdLv('SC',2)),'<button type="button" class="btn btn-ghost btn-sm" id="qct">'+ic('contract')+'Make contract</button>'))+'</div></div>'+
@@ -5321,7 +5440,7 @@ function quoteDraw(){
   el.innerHTML=h;qthFill();
   document.getElementById('qpdf').onclick=function(){quotePdf(false);};document.getElementById('qprt').onclick=function(){quotePdf(true);};qPdfMark();
   var qx=document.getElementById('qcx');if(qx)qx.onclick=quoteCancelDlg; /* W4d: a PDF still being made */
-  var eb=document.getElementById('qedit');if(eb)eb.onclick=function(){viewQuoteEdit(q.no);};
+  var eb=document.getElementById('qedit');if(eb)eb.onclick=function(){viewQuoteEdit(q.no);};var qc=document.getElementById('qcor');if(qc)qc.onclick=function(){quoCorDlg(q);};
   var jb=document.getElementById('qjob');if(jb)jb.onclick=function(){viewContract(q.job);};
   var cb=document.getElementById('qct');if(cb)cb.onclick=function(){ctNew(q.no);};
   var mb=document.getElementById('qmail');if(mb)mb.onclick=quoteEmailDlg;

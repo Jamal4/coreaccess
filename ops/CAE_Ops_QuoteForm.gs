@@ -168,8 +168,8 @@ function qfQuoteCheck_(db, a) {
   uiQuoteLines_(db, a.lines, type); uiDate_(h.QuoteDate); uiStaff_(db, h.PreparedBy);
   if (!a.quoteNo) return;
   var no = a.quoteNo, q = must(db, 'Quotes', 'QuoteNo', no), job = find(db.rows('Jobs'), 'QuoteNo', no);
-  if (job) throw new Error(no + ' already has job ' + job.JobNo + ' — change it by a variation on the job');
-  if (['Draft', 'Sent'].indexOf(q.Status) < 0) throw new Error(no + ' is ' + q.Status + ' — use Revise to reopen it');
+  if (job && !OB33_COR_) throw new Error(no + ' already has job ' + job.JobNo + ' — change it by a variation on the job');
+  if (!OB33_COR_ && ['Draft', 'Sent'].indexOf(q.Status) < 0) throw new Error(no + ' is ' + q.Status + ' — use Revise to reopen it');
   if (milestoneRows(db, no).some(function (m) { return m.Status !== 'Pending'; })) throw new Error(no + ': a milestone is already reached');
 }
 // a = { quoteNo, header, lines, customer: { mode, id, fields }, site: { mode, id, src, fields } }

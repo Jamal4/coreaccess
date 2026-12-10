@@ -333,8 +333,8 @@ function uiSaveQuote_(db, a) {
   };
   if (no) {
     var q = must(db, 'Quotes', 'QuoteNo', no), job = find(db.rows('Jobs'), 'QuoteNo', no);
-    if (job) throw new Error(no + ' already has job ' + job.JobNo + ' — change it by a variation on the job');
-    if (['Draft', 'Sent'].indexOf(q.Status) < 0) throw new Error(no + ' is ' + q.Status + ' — use Revise to reopen it');
+    if (job && !OB33_COR_) throw new Error(no + ' already has job ' + job.JobNo + ' — change it by a variation on the job');
+    if (!OB33_COR_ && ['Draft', 'Sent'].indexOf(q.Status) < 0) throw new Error(no + ' is ' + q.Status + ' — use Revise to reopen it');
     if (milestoneRows(db, no).some(function (m) { return m.Status !== 'Pending'; })) throw new Error(no + ': a milestone is already reached');
     uiPutRow_(db, 'Quotes', q, hdr);
   } else {

@@ -1139,7 +1139,7 @@ function oQHash_(s) { var h = 2166136261; for (var i = 0; i < s.length; i++) { h
 function oQType_(q) { return String(q.QuoteType || 'Rental'); }
 function oQOv_(db, no) { return qtRows_(db, no).slice().sort(function (a, b) { return num(a.SortOrder) - num(b.SortOrder); }); }
 function oQJob_(db, no) { return find(db.rows('Jobs'), 'QuoteNo', no); }
-function oQLocked_(db, q) { return oQJob_(db, q.QuoteNo) ? 'JOB' : ['Draft', 'Sent'].indexOf(String(q.Status)) < 0 ? 'STATUS' : ''; }
+function oQLocked_(db, q) { if (OB33_QOPEN_) return ''; return oQJob_(db, q.QuoteNo) ? 'JOB' : ['Draft', 'Sent'].indexOf(String(q.Status)) < 0 ? 'STATUS' : ''; }
 function oQLines_(db, no) { return db.rows('QuoteLines').filter(function (l) { return String(l.QuoteNo) === String(no); }).sort(function (a, b) { return num(a.LineNo) - num(b.LineNo); }); }
 function oQTv_(db, q) { // everything the terms view + email depend on (not the PDF link)
   var no = q.QuoteNo, cu = find(db.rows('Customers'), 'CustID', q.CustID) || {}, type = oQType_(q), j = oQJob_(db, no);
@@ -1582,12 +1582,12 @@ function oQeSet_(db, q) { // company rates (a new quote) or the quote's own (an 
   var p = function (k, d) { return r2(num(q && !blank(q[k]) ? q[k] : S(db, k, d)) * 100); };
   return { vat: p('VATPct', 0.15), vatStd: r2(num(S(db, 'VATPct', 0.15)) * 100), at: p('ATPct', 0), ait: p('AITPct', 0), adv: r2(num(S(db, 'AdvancePct', 0.5)) * 100), validDays: num(S(db, 'QuoteValidityDays', 30)) };
 }
-function officeQuoteForm(token, no) {
+function officeQuoteForm(token, no, cor) {
   var L = officeGate_(token, OQ_NEED_), a = oAcc_(L);
   if (!oQCan_(a)) oFail_('NOACCESS');
   var env = oEnv_(), db = env.db(); if (!db) oFail_('BUSY');
   var M = oCanSeeMoney_(a), q = null, items = {};
-  if (no != null && no !== '') { q = oQRow_(db, no); if (oQLocked_(db, q)) oFail_('QLOCKED'); oQeOld_(db, q.QuoteNo); }
+  if (no != null && no !== '') { q = oQRow_(db, no); if (oQLocked_(db, q)) { if (!(cor === true && oArHead_(a)) || ['Cancelled', 'Lost', 'Expired'].indexOf(String(q.Status)) >= 0) oFail_('QLOCKED'); } oQeOld_(db, q.QuoteNo); } // B33: cor = Correct quote (a head, a locked quote)
   db.rows('Items').forEach(function (i) { items[String(i.ItemCode)] = i; });
   var list = db.rows('Items').filter(function (i) { return !blank(i.ItemCode) && oQeActive_(i); }).map(function (i) {
     var o = { code: String(i.ItemCode), name: oUncell_(i.Name || i.ItemCode), cat: String(i.Category == null ? '' : i.Category).trim() || 'Other', size: blank(i.Size) ? '' : String(i.Size),
@@ -2674,7 +2674,7 @@ function oB8Moves_(db, ref, kind, date, mv) { // [item, qty, from, to] -> StockM
 }
 function oB8Mine_(db, ref, kind) { return db.rows('StockMoves').filter(function (v) { return String(v.RefNo) === ref && String(v.RefType) === kind; }); }
 function oB8Back_(db, ref, kind, date, why) { // reverse a record's moves; refused when the stock it put somewhere is gone
-  var mv = oB8Mine_(db, ref, kind), q = oStQty_(db), errs = [];
+  var mv = kind === 'GRN' && oB8Mine_(db, ref, 'GRN-Correct').length ? oB33Net_(db, ref) : oB8Mine_(db, ref, kind), q = oStQty_(db), errs = [];
   mv.forEach(function (v) { var x = q[String(v.ItemCode)] || {}, t = String(v.ToLoc); if (t === OB8_PROD_ || t === LOC.SOLD) return; if ((x[t] || 0) < num(v.Qty) - 1e-9) errs.push(v.ItemCode + ' at ' + t); x[t] = (x[t] || 0) - num(v.Qty); });
   if (errs.length) oFail_('USED|' + errs.join(', '));
   oB8Moves_(db, ref, kind + '-Cancel', date, mv.map(function (v) { return [String(v.ItemCode), num(v.Qty), String(v.ToLoc), String(v.FromLoc)]; }));
@@ -2704,7 +2704,7 @@ function officeWsList(token) {
   var dd = function (v) { return oDay_(v); }, last = function (t, k, f) { if (!db.hasTab(t)) return []; return db.rows(t).filter(function (r) { return !blank(r[k]); }).map(f).sort(function (x, y) { return x.d < y.d ? 1 : x.d > y.d ? -1 : x.no < y.no ? 1 : -1; }).slice(0, 40); };
   var pl = {}; if (db.hasTab('ProdLines')) db.rows('ProdLines').forEach(function (l) { var k = String(l.ProdID); (pl[k] = pl[k] || []).push({ dir: String(l.Dir), code: String(l.ItemCode), q: num(l.Qty), uc: M && !blank(l.UnitCost) ? num(l.UnitCost) : null }); });
   var rec = {
-    grn: last('StockIns', 'GRNNo', function (r) { var o = { fk: oUncell_(r.ForKind), fj: oUncell_(r.ForJob), fq: oUncell_(r.ForQuote), no: String(r.GRNNo), d: dd(r.InDate), code: String(r.ItemCode), q: num(r.Qty), bq: num(r.BuyQty), bu: oUncell_(r.BuyUnit), loc: String(r.LocID), sup: String(r.SupID || ''), bill: String(r.BillID || ''), ref: oUncell_(r.Ref), st: String(r.Status) }; if (M) { o.amt = blank(r.Amount) ? null : num(r.Amount); o.uc = blank(r.UnitCost) ? null : num(r.UnitCost); } return o; }),
+    grn: last('StockIns', 'GRNNo', function (r) { var o = { ev: oB33GrnEv_(r), fk: oUncell_(r.ForKind), fj: oUncell_(r.ForJob), fq: oUncell_(r.ForQuote), no: String(r.GRNNo), d: dd(r.InDate), code: String(r.ItemCode), q: num(r.Qty), bq: num(r.BuyQty), bu: oUncell_(r.BuyUnit), loc: String(r.LocID), sup: String(r.SupID || ''), bill: String(r.BillID || ''), ref: oUncell_(r.Ref), st: String(r.Status) }; if (M) { o.amt = blank(r.Amount) ? null : num(r.Amount); o.uc = blank(r.UnitCost) ? null : num(r.UnitCost); } return o; }),
     prod: last('Productions', 'ProdID', function (r) { var o = { no: String(r.ProdID), d: dd(r.ProdDate), loc: String(r.LocID), st: String(r.Status), notes: oUncell_(r.Notes), lines: pl[String(r.ProdID)] || [], fk: oUncell_(r.ForKind), fj: oUncell_(r.ForJob), fq: oUncell_(r.ForQuote), asset: oUncell_(r.AssetID) }; if (M) o.cost = num(r.InCost); return o; }),
     conv: last('Conversions', 'ConvID', function (r) { var cl = db.rows('ConvLines').filter(function (l) { return String(l.ConvID) === String(r.ConvID); }).map(function (l) { return { code: String(l.ToItem), q: num(l.Qty), kind: String(l.Kind || 'Output') }; });
       var o = { no: String(r.ConvID), d: dd(r.ConvDate), code: String(r.FromItem), q: num(r.FromQty), dmg: String(r.DamageID || ''), st: String(r.Status), lines: cl }; if (M && !blank(r.WriteOff)) o.wo = num(r.WriteOff); return o; }),
@@ -3604,7 +3604,9 @@ function upgradeF3Live() {
   if (add) { var s = db.sheet('Items'), h = db.headers('Items'); s.getRange(1, h.indexOf('PicID') + 1, s.getMaxRows(), 1).clearDataValidations(); log_(db, 'Upgrade F3', '', 'Items + PicID'); }
   SpreadsheetApp.flush(); Logger.log(add ? 'Done: Items + PicID' : 'Already up to date.');
 }
-function officeQuoteSave(token, d) {
+function officeQuoteSave(token, d) { officeGate_(token, OQ_NEED_); return oQSave_(token, d, null); }
+var OB33_QOPEN_ = false, OB33_COR_ = false; // OB33_COR_: on only while the corrected quote is written (the lower layers refuse a quote that has a job / is Accepted) // B33: true only while a correction of a locked quote is saved / its PDF is made
+function oQSave_(token, d, cor) { // cor = {why} (B33: Correct quote on an accepted / contract quote) or null (the normal save)
   officeGate_(token, OQ_NEED_);
   if (!d || typeof d !== 'object' || Array.isArray(d)) oFail_('BADINPUT|quote');
   // CR run 17 L2334: a new quote whose write went in, then a later step or the lock-exit flush failed -> SAVEUNSURE|no|ev: the page keeps
@@ -3614,11 +3616,14 @@ function officeQuoteSave(token, d) {
     if (!oCanSeeMoney_(oAcc_(L))) oFail_('NOACCESS');
     var no = d.no == null || d.no === '' ? '' : d.no, q = no ? oQRow_(db, no) : null;
     if (q) { oQRevFix_(env, db, q.QuoteNo); q = oQRow_(db, no); }
-    if (q) { if (oQLocked_(db, q)) oFail_('QLOCKED'); if (typeof d.ev !== 'number' || d.ev !== oQeEv_(db, q)) oFail_('STALE'); oQeOld_(db, q.QuoteNo); }
+    if (cor) { if (!q) oFail_('NOTFOUND'); if (!oArHead_(oAcc_(L))) oFail_('NOACCESS'); if (!oQLocked_(db, q)) oFail_('QNOTLOCKED'); if (['Cancelled', 'Lost', 'Expired'].indexOf(String(q.Status)) >= 0) oFail_('QSTATE|' + String(q.Status)); if (typeof d.ev !== 'number' || d.ev !== oQeEv_(db, q)) oFail_('STALE'); oQeOld_(db, q.QuoteNo); oB33Up_(db); cor.r = oQeTxt_(cor.why, 200, 'reason', true); cor.b = oB33QSnap_(db, q); }
+    else if (q) { if (oQLocked_(db, q)) oFail_('QLOCKED'); if (typeof d.ev !== 'number' || d.ev !== oQeEv_(db, q)) oFail_('STALE'); oQeOld_(db, q.QuoteNo); }
     oQeRate_(env, L);
     if (!oIsDir_(oAcc_(L)) && !(d.prep == null || d.prep === '' || (typeof d.prep === 'string' && !!L.staff && d.prep === String(L.staff)))) oFail_('BADINPUT|prepared by'); // D2: own name only
     var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '', b4 = oB4Args_(d), b9 = oB9Arg_(d), d10 = oD10Arg_(db, d, q);
-    if (q && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oW4gSame_(db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
+    if (cor) { b9 = null; d10 = null; } // B33: scaffold type / sector are not corrected here
+    if (q && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oB33Same_(cor, db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
+      if (cor) oFail_('NOTHING');
       var o5 = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), was: was, changed: false, ev: d.ev };
       if (oB9Put_(db, String(q.QuoteNo), b9)) { oCtLog_(db, 'Scaffold type', String(q.QuoteNo), b9 || 'cleared'); o5.ev = oQeEv_(db, must(db, 'Quotes', 'QuoteNo', String(q.QuoteNo))); } // B9: the type alone = no revision
       if (oD10Put_(db, String(q.QuoteNo), d10)) { oCtLog_(db, 'Sector', String(q.QuoteNo), d10 || 'cleared'); o5.ev = oQeEv_(db, must(db, 'Quotes', 'QuoteNo', String(q.QuoteNo))); } // D10: the same way
@@ -3627,13 +3632,14 @@ function officeQuoteSave(token, d) {
     }
     if (q) oPeBump_(env, [String(q.QuoteNo)]); // CR run 4/6: counted before anything is written (the pending-revision record too; a new quote has no PDF yet)
     var r, rk = q ? 'OQRV:' + String(q.QuoteNo) : '';
-    if (q && was === 'Sent') env.put(rk, { rev: num(q.Rev) + 1, at: env.now() }); // CR10: before the lines are written; dropped below if nothing changed
+    if (cor) oB33QParty_(db, q, x.a.header.CustID);
+    if (q && was === 'Sent' && !cor) env.put(rk, { rev: num(q.Rev) + 1, at: env.now() }); // CR10: before the lines are written; dropped below if nothing changed
     var had = null; if (!q) { had = oStMap_(); db.rows('Quotes').forEach(function (z) { had[String(z.QuoteNo)] = 1; }); } // CR M8 run 1: a new quote that went in, then a later step threw
     if (b4.vat === 'incl') oB4Cols_(db, { VATIncl: 1 }); if (b4.cash) oB4Cols_(db, { CashOK: 1 }); // B4: the columns first, so a new row's formulas name them
-    try { r = UI_ACTIONS_.saveQuoteFull(db, x.a); }
+    try { OB33_COR_ = !!cor; r = UI_ACTIONS_.saveQuoteFull(db, x.a); }
     catch (e) { if (rk) { var kp = true; try { var dR = env.db() || db, qR = find(dR.rows('Quotes'), 'QuoteNo', String(q.QuoteNo)); kp = !qR || oQeEv_(dR, qR) !== d.ev; } catch (e4) { kp = true; } if (!kp) env.del(rk); } // CR M8 run 4: dropped only when the quote is as it was
       if (had) try { var dN = env.db() || db, nq = dN.rows('Quotes').filter(function (z) { return !blank(z.QuoteNo) && !had[String(z.QuoteNo)]; }); if (nq.length === 1) made = { no: String(nq[0].QuoteNo) }; } catch (e3) { /* not known: the error as it is */ }
-      var m = String(e && e.message || e); if (/^[A-Z]{3,}(\|.*)?$/.test(m)) throw e; oFail_('SAVEFAIL|' + m.replace(/[\r\n]+/g, ' ').slice(0, 160)); }
+      var m = String(e && e.message || e); if (/^[A-Z]{3,}(\|.*)?$/.test(m)) throw e; oFail_('SAVEFAIL|' + m.replace(/[\r\n]+/g, ' ').slice(0, 160)); } finally { OB33_COR_ = false; }
     var ref = String(r.ref); if (!q) made = { no: ref };
     var d2 = env.db() || db, q2 = must(d2, 'Quotes', 'QuoteNo', ref), p = {};
     if (d2.headers('Quotes').indexOf('ValidityDays') >= 0) { var std = num(S(d2, 'QuoteValidityDays', 30)), v = x.days === std ? '' : x.days; if (String(q2.ValidityDays == null ? '' : q2.ValidityDays) !== String(v)) p.ValidityDays = v; }
@@ -3645,15 +3651,18 @@ function officeQuoteSave(token, d) {
       uiDelRows_(d2, 'QuoteTerms', qtRows_(d2, ref));
       ['PaymentDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule'].forEach(function (k) { if (d2.headers('Quotes').indexOf(k) >= 0 && !blank(q2[k])) p[k] = ''; });
     }
-    if (was === 'Sent' && changed) { p.Rev = num(q2.Rev) + 1; p.Status = 'Draft'; } // CR10: the OQRV record above is kept until this is written
+    if (was === 'Sent' && changed && !cor) { p.Rev = num(q2.Rev) + 1; p.Status = 'Draft'; } // CR10
+    if (cor && changed) { p.Rev = num(q2.Rev) + 1; if (['Sent', 'Accepted'].indexOf(was) >= 0 || String(q2.AfterSent) === 'Yes' || oB31Emailed_(d2, ref)) p.AfterSent = 'Yes'; } // the OQRV record above is kept until this is written
     if (Object.keys(p).length) { oB4Cols_(d2, p); uiPutRow_(d2, 'Quotes', q2, p); oB4Refill_(d2, bp); }
     if (p.Rev != null) { try { log_(d2, 'Quote revised', ref, 'Rev ' + p.Rev + ' (edited in the web app)'); } catch (e) { /* log only */ } env.del('OQRV:' + ref); }
     oB9Put_(d2, ref, b9); // B9: after the change check (the type alone makes no revision)
     oD10Put_(d2, ref, d10 == null && !q ? oD10Def_(d2) : d10); // D10: likewise; a new quote without one = the default
-    oB22AfterSave_(env, env.db() || d2, ref, L); // B22: fill-ins worked out from the quote (the save stands either way)
+    if (cor) oB33QJob_(env.db() || d2, ref, x.a.header.CustID);
+    else oB22AfterSave_(env, env.db() || d2, ref, L); // B22: fill-ins worked out from the quote (the save stands either way)
     var d3 = env.db() || d2, q3 = must(d3, 'Quotes', 'QuoteNo', ref), out = { no: ref, rev: num(q3.Rev), status: String(q3.Status || 'Draft'), was: was, changed: changed };
     try { out.ev = oQeEv_(d3, q3); } catch (e) { /* W4g: the page then opens the form again for the next save */ }
     if (made) made.ev = out.ev;
+    if (cor) { out.cor = oB33QOut_(env.db() || d3, ref, cor); var w9 = oCtLog_(env.db() || d3, 'Correct quote', ref, (cor.log + ' — ' + cor.r).slice(0, 900)); if (w9) out.warn = w9; }
     if (d.pdf !== true) try { var db4 = env.db(); if (db4) out.view = oQView_(db4, env, oQRow_(db4, ref), L); } catch (e) { delete out.view; } // W4f: in the lock = this lock's batch (no 4th read); the save stands either way
     return out;
   }); } catch (e) { if (made) oFail_('SAVEUNSURE|' + made.no + '|' + (typeof made.ev === 'number' ? made.ev : '')); throw e; }
@@ -3661,6 +3670,7 @@ function officeQuoteSave(token, d) {
     try { var L2 = officeGate_(token, OQ_NEED_), env = oEnv_(), db = env.db(); res.pdf = String(oQPdfUse_(env, db, oQRow_(db, res.no), L2).url || ''); }
     catch (e) { res.pdf = ''; res.pdfErr = String(e && e.message || e).split('|')[0].slice(0, 40); }
   }
+  if (cor) { var k9 = OB33_QOPEN_; OB33_QOPEN_ = true; try { var L9 = officeGate_(token, OQ_NEED_), env9 = oEnv_(), db9 = env9.db(), prev9 = OQ_ACT_; OQ_ACT_ = 'office:' + L9.email; try { res.pdf = String(oQPdfMake_(env9, db9, oQRow_(db9, res.no)).url || ''); } finally { OQ_ACT_ = prev9; } } catch (e) { res.pdf = ''; res.pdfErr = 1; } finally { OB33_QOPEN_ = k9; } } // a failed PDF never undoes the correction
   // W4c: the quote view comes back with the save (the page shows it without a second call); fresh read, same rules as officeQuoteGet
   if (!res.view) try { var L3 = officeGate_(token, OQ_NEED_), env3 = oEnv_(), db3 = env3.db(); if (db3) res.view = oQView_(db3, env3, oQRow_(db3, res.no), L3); }
   catch (e) { delete res.view; /* the save stands; the page loads the view itself (a session that ended meanwhile is told there) */ }
@@ -4449,7 +4459,7 @@ function officeAcList(token) {
     if (num(x.Amount) > 0) { var w = was[p] = was[p] || oStMap_(); w[k] = r2((w[k] || 0) + num(x.Amount)); } }); // r35c: what a cancelled / dishonoured payment had paid (reversed since)
   db.rows('Bills').forEach(function (b) { if (!blank(b.PayID)) dbl[String(b.PayID)] = String(b.BillID); }); // r35c: the bill a direct payment made
   var ps = oStMap_(), pays = db.rows('Payments').filter(function (p) { var n = String(p.PayID); if (!OAC_PV_.test(n) || ps[n] || String(p.Direction) !== 'Out' || String(p.PartyType) !== 'Supplier') return false; ps[n] = 1; return true; })
-    .map(function (p) { var m = al[String(p.PayID)] || {}; return { id: String(p.PayID), d: oDay_(p.PayDate), sup: String(p.PartyID || ''), method: String(p.Method || ''), ref: oUncell_(p.RefNo), bank: oUncell_(p.Bank), amt: r2(num(p.Amount)),
+    .map(function (p) { var m = al[String(p.PayID)] || {}; return { ev: oB33PvEv_(p), id: String(p.PayID), d: oDay_(p.PayDate), sup: String(p.PartyID || ''), method: String(p.Method || ''), ref: oUncell_(p.RefNo), bank: oUncell_(p.Bank), amt: r2(num(p.Amount)),
       st: String(p.ChequeStatus || ''), notes: oUncell_(p.Notes), by: oUncell_(p.MadeBy), reason: oUncell_(p.CancelReason), free: r2(payAvailable(db, p)),
       al: Object.keys(m).filter(function (k) { return Math.abs(m[k]) > 0.005; }).sort().map(function (k) { return { no: k, amt: m[k] }; }), dbill: dbl[String(p.PayID)] || '',
       was: payVoid_(String(p.ChequeStatus)) ? Object.keys(was[String(p.PayID)] || {}).sort().map(function (k) { return { no: k, amt: was[String(p.PayID)][k] }; }) : [] }; });
@@ -6148,6 +6158,245 @@ function officeNoteCorrect(token, no, ev, d, why) {
   return oB32Pdf_(token, 'Note', res, no);
 }
 OFFICE_WEB_API_.push('officeInvCorrect', 'officeRcCorrect', 'officeRcRelease', 'officeRcRefund', 'officeRfCancel', 'officeNoteCorrect');
+
+// ----------------------------------------------------------------- Batch 33 (9 Dec 2026): Correct accepted quote, PO, vendor bill, expense, stock-in, supplier payment + the sweep table
+// Same rules as B31 / B32: Admin / directors only, reason (5-200 chars) + ev stale check, the number never changes, Log `Correct …` line with before → after, Rev +1,
+// AfterSent = Yes once sent (cleared when e-mailed again), PDF replaced after the lock (a failed PDF never undoes the correction), money below what is paid = overpaid, never blocked.
+var OB33_COLS_ = [['Quotes', 'AfterSent'], ['POs', 'Rev'], ['POs', 'AfterSent'], ['Bills', 'Rev'], ['Expenses', 'Rev'], ['StockIns', 'Rev']];
+function oB33Up_(db) {
+  var d = []; OB33_COLS_.forEach(function (c) { if (oB32Col_(db, c[0], c[1])) d.push(c[0] + '.' + c[1]); }); if (d.length) log_(db, 'Upgrade B33', '', d.join(', '));
+  // the stock-in correction posts moves with RefType GRN-Correct; StockMoves.RefType is a strict dropdown, so the value must be allowed first (found in the B33 live run: without it the move row was half written)
+  if (db.ss && typeof ensureAllowed_ === 'function') { try { var a = ensureAllowed_(db, 'StockMoves', 'RefType', ['GRN-Correct']); if (a && a.length) log_(db, 'Upgrade B33', '', 'StockMoves.RefType + ' + a.join(', ')); } catch (e) { /* no dropdown there */ } }
+}
+function oB33QSnap_(db, q) {
+  var no = String(q.QuoteNo), j = oQJob_(db, no), ls = oQLines_(db, no);
+  return { cust: String(q.CustID || ''), site: String(q.SiteID || ''), adv: r2(num(q.AdvancePct) * 100), vat: oB4Mode_(q), vatp: r2(num(q.VATPct) * 100), cash: cashOk_(q), n: ls.length, sub: r2(sum(ls.filter(function (l) { return l.Selected === 'Yes'; }), lineAmt)), tot: oCuQTot_(db, q, no), job: j ? String(j.JobNo) : '', cv: j ? oCtValue_(db, j, q) : null };
+}
+function oB33QParty_(db, q, cust) { // a party change: the contract + its live PIs / invoices must already be on the new customer (Correct PI / Correct invoice carry a Customer field)
+  cust = String(cust); if (cust === String(q.CustID || '')) return; var no = String(q.QuoteNo), j = oQJob_(db, no), bad = [];
+  oCtPis_(db, no).forEach(function (p) { if (String(p.CustID) !== cust) bad.push(String(p.PINo)); });
+  if (j) db.rows('Invoices').forEach(function (i) { if (String(i.JobNo) === String(j.JobNo) && String(i.Status) !== 'Cancelled' && String(i.CustID) !== cust) bad.push(String(i.InvNo)); });
+  if (bad.length) oFail_('QPARTY|' + bad.join(', '));
+}
+function oB33QJob_(db, no, cust) { var j = oQJob_(db, no); if (j && db.headers('Jobs').indexOf('CustID') >= 0 && String(j.CustID) !== String(cust)) db.update('Jobs', j, { CustID: String(cust) }); }
+function oB33QOut_(db, no, cor) { // what changed + what to correct next (codes the screen turns into buttons)
+  var q = must(db, 'Quotes', 'QuoteNo', no), a = oB33QSnap_(db, q), b = cor.b, ln = [], f = [], P = function (k, t, fn) { if (String(a[k]) !== String(b[k])) ln.push(t + ': ' + (fn ? fn(b[k]) : b[k]) + ' → ' + (fn ? fn(a[k]) : a[k])); };
+  P('cust', 'customer'); P('site', 'site'); P('adv', 'advance %'); P('vat', 'VAT'); P('vatp', 'VAT %'); P('cash', 'cash', function (v) { return v ? 'yes' : 'no'; });
+  if (a.sub !== b.sub || a.n !== b.n) ln.push('lines: ' + b.sub + ' (' + b.n + ') → ' + a.sub + ' (' + a.n + ')');
+  if (a.tot !== b.tot) ln.push('total: ' + b.tot + ' → ' + a.tot);
+  cor.log = ln.join('; ');
+  var j = oQJob_(db, no), pis = oCtPis_(db, no);
+  if (a.tot !== b.tot || a.vat !== b.vat) f.push('CVAL|' + (b.cv == null ? '' : r2(b.cv)) + '|' + (a.cv == null ? '' : r2(a.cv)));
+  if (j && pis[0] && a.cv != null) { var should = r2(a.cv * oCtPct_(db, j, q)); if (Math.abs(should - r2(num(pis[0].Amount))) > 0.005) f.push('PIREV|' + String(pis[0].PINo) + '|' + r2(num(pis[0].Amount)) + '|' + should); }
+  if (j && (a.tot !== b.tot || a.vat !== b.vat)) { var n = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === String(j.JobNo) && String(i.Status) !== 'Cancelled'; }).length; if (n) f.push('INVCHK|' + n); }
+  if (j && typeof j.ContractValue === 'number' && a.tot !== b.tot) f.push('CVFIX|' + r2(j.ContractValue) + '|' + a.tot);
+  return { ch: ln, follow: f, af: String(q.AfterSent) === 'Yes', rev: num(q.Rev) || 0 };
+}
+function officeQuoteCorrect(token, d, why) {
+  officeGate_(token, OQ_NEED_);
+  d = d && typeof d === 'object' && !Array.isArray(d) ? d : {};
+  var d2 = {}; Object.keys(d).forEach(function (k) { d2[k] = d[k]; }); d2.pdf = false; delete d2.sc; delete d2.sector; // scaffold type / sector are not corrected here
+  return oQSave_(token, d2, { why: why });
+}
+function oB33Same_(cor, db, q, x, ty0) { OB33_COR_ = !!cor; try { return oW4gSame_(db, q, x, ty0); } finally { OB33_COR_ = false; } }
+function oB33Net_(db, id) { // the stock a GRN holds now: its first posting + every correction, per item + place (pseudo moves Supplier → place)
+  var acc = oStMap_(), k;
+  db.rows('StockMoves').forEach(function (v) { if (String(v.RefNo) !== id || (String(v.RefType) !== 'GRN' && String(v.RefType) !== 'GRN-Correct')) return; var c = String(v.ItemCode), q = num(v.Qty);
+    if (String(v.ToLoc) !== LOC.SUPPLIER) { k = c + '|' + v.ToLoc; acc[k] = r2((acc[k] || 0) + q); } if (String(v.FromLoc) !== LOC.SUPPLIER) { k = c + '|' + v.FromLoc; acc[k] = r2((acc[k] || 0) - q); } });
+  return Object.keys(acc).filter(function (x) { return acc[x] > 0.0005; }).map(function (x) { var s = x.split('|'); return { ItemCode: s[0], Qty: acc[x], FromLoc: LOC.SUPPLIER, ToLoc: s[1] }; });
+}
+// ---- PO
+function oB33PoSig_(ls) { return JSON.stringify(ls.map(function (l) { return [oUncell_(l.ItemCode), oUncell_(l.Description), oUncell_(l.Unit), num(l.Qty), num(l.Rate)]; })); }
+function officePoCorrect(token, no, ev, d, why) {
+  officeGate_(token, null);
+  var res = oB10W_(token, oB10Head_, function (env, db, L) {
+    d = oB10Obj_(d); oB33Up_(db);
+    var p = oB10Po_(db, no), n = String(p.PONo), st = String(p.Status || 'Draft');
+    if (['Sent', 'Part received', 'Received'].indexOf(st) < 0) oFail_('POSTATE|' + st); // a Draft is edited, a cancelled / closed PO stays as it is
+    if (typeof ev !== 'number' || ev !== oB10PoEv_(db, p)) oFail_('STALE');
+    var r = oQeTxt_(why, 200, 'reason', true), patch = {}, ln = [], g = oB10Got_(db, n), got = Object.keys(g).length > 0, tr = oB10Tracked_(db);
+    var bills = db.hasTab('Bills') ? db.rows('Bills').filter(function (b) { return String(b.PONo) === n && String(b.Status) !== 'Cancelled'; }) : [];
+    if (d.sup != null) { var sid = oB10Sup_(db, d.sup); if (sid !== String(p.SupID)) { if (bills.length) oFail_('POBILLSUP|' + String(bills[0].BillID)); patch.SupID = sid; ln.push('SupID: ' + String(p.SupID) + ' → ' + sid); } }
+    if (d.date != null) { var dt = oCtDay_(d.date, env, 'date'); if (!dt) oFail_('BADINPUT|date'); if (oDay_(dt) !== oDay_(p.PODate)) { patch.PODate = dt; ln.push('PODate: ' + (oDay_(p.PODate) || '–') + ' → ' + oDay_(dt)); } }
+    if (d.job != null) { var jb = oB10Job_(db, d.job); if (jb !== oUncell_(p.JobNo)) { patch.JobNo = jb; ln.push('JobNo: ' + (oUncell_(p.JobNo) || '–') + ' → ' + (jb || '–')); } }
+    if (d.to != null) { var to = oB10To_(db, d.to); if (to !== String(p.DeliverTo || '')) { if (got) oFail_('POGOT|deliver to'); patch.DeliverTo = to; ln.push('DeliverTo: ' + String(p.DeliverTo || '–') + ' → ' + to); } }
+    if (d.notes != null) { var nt = oQeTxt_(d.notes, 300, 'note'); if (nt !== oUncell_(p.Notes)) { patch.Notes = oCell_(nt); ln.push('Notes: ' + (oUncell_(p.Notes) || '–') + ' → ' + (nt || '–')); } }
+    if (d.vat != null) { var vt = r2(oQeNum_(d.vat, 0, 100, 2, 'VAT') / 100 * 10000) / 10000; if (vt !== num(p.VATPct)) { patch.VATPct = vt; ln.push('VAT %: ' + r2(num(p.VATPct) * 100) + ' → ' + r2(vt * 100)); } }
+    var old = oB10PoLines_(db, n), nl = null;
+    if (d.lines != null) {
+      nl = oB10Lines_(db, d.lines, true); var left = oStMap_();
+      nl.forEach(function (l) { if (l.ItemCode) left[l.ItemCode] = r2((left[l.ItemCode] || 0) + l.Qty); });
+      Object.keys(g).forEach(function (c) { if (tr[c] && (left[c] || 0) < g[c] - 1e-9) oFail_('POGOT|' + c + '|' + r2(g[c])); }); // never below what came in
+      var sub0 = r2(sum(old, function (l) { return num(l.Qty) * num(l.Rate); })), sub1 = r2(sum(nl, function (l) { return l.Qty * l.Rate; }));
+      if (oB33PoSig_(nl) !== oB33PoSig_(old)) ln.push('lines: ' + sub0 + ' (' + old.length + ') → ' + sub1 + ' (' + nl.length + ')'); else nl = null;
+    }
+    if (!ln.length) oFail_('NOTHING');
+    oQeRate_(env, L);
+    patch.Rev = (num(p.Rev) || 0) + 1; patch.AfterSent = 'Yes';
+    if (nl) {
+      var keep = oStMap_(); nl.forEach(function (l) { if (l.id) keep[l.id] = l; });
+      var oldIds = oStMap_(); old.forEach(function (l) { oldIds[String(l.LineID)] = l; });
+      var add = nl.filter(function (l) { return !l.id || !oldIds[l.id]; }), ids = add.length ? nextIds(db, 'POL', add.length) : [], k = 0;
+      nl.forEach(function (l) { if (l.id && oldIds[l.id]) uiPutRow_(db, 'POLines', oldIds[l.id], { ItemCode: l.ItemCode, Description: l.Description, Unit: l.Unit, Qty: l.Qty, Rate: l.Rate }); });
+      uiDelRows_(db, 'POLines', old.filter(function (l) { return !keep[String(l.LineID)]; }));
+      if (add.length) db.insert('POLines', add.map(function (l) { return { LineID: ids[k++], PONo: n, ItemCode: l.ItemCode, Description: l.Description, Unit: l.Unit, Qty: l.Qty, Rate: l.Rate }; }));
+      var g2 = oB10Got_(db, n), ls2 = oB10PoLines_(db, n).filter(function (l) { return tr[String(l.ItemCode)]; }), tq = oStMap_();
+      ls2.forEach(function (l) { var c = String(l.ItemCode); tq[c] = r2((tq[c] || 0) + num(l.Qty)); });
+      if (ls2.length && st !== 'Sent') { var all = Object.keys(tq).every(function (c) { return (g2[c] || 0) >= tq[c] - 1e-9; }), any = Object.keys(g2).length > 0, s2 = all ? 'Received' : any ? 'Part received' : 'Sent'; if (s2 !== st) { patch.Status = s2; ln.push('Status: ' + st + ' → ' + s2); } }
+    }
+    db.update('POs', find(db.rows('POs'), 'PONo', n), patch);
+    var q = oB10Po_(db, n), o = { no: n, ev: oB10PoEv_(db, q), st: String(q.Status), rev: num(q.Rev) || 0, after: true }, w = oCtLog_(db, 'Correct PO', n, (ln.join('; ') + ' — ' + r).slice(0, 900)); if (w) o.warn = w; return o;
+  });
+  return oB32Pdf_(token, 'PO', res, no);
+}
+// ---- vendor bill
+function officeBillCorrect(token, id, ev, d, why) {
+  officeGate_(token, null);
+  return oStW_(token, oAcHead_, function (env, db, L) {
+    d = oAcObj_(d); oAcDb_(db); oAcSetup_(env, db); oB33Up_(db);
+    var b = oAcBill_(db, id), n = String(b.BillID), P = oAcPaid_(db);
+    if (String(b.Status) === 'Cancelled') oFail_('BILLSTATE|Cancelled');
+    if (typeof ev !== 'number' || ev !== oAcBillEv_(b)) oFail_('STALE');
+    var r = oQeTxt_(why, 200, 'reason', true), patch = {}, ln = [], put = function (k, nv) { var o = oUncell_(b[k]); if (String(nv) !== o) { patch[k] = typeof nv === 'string' ? oCell_(nv) : nv; ln.push(k + ': ' + (o || '–') + ' → ' + (nv === '' ? '–' : nv)); } };
+    var sup = String(b.SupID);
+    if (d.sup != null) { var s = oAcSupIn_(db, { sup: d.sup }); if (s.id !== sup) { if (db.rows('Allocations').some(function (a) { return a.DocType === 'Bill' && String(a.DocNo) === n && num(a.Amount) !== 0; })) oFail_('BILLSUP|paid'); sup = s.id; put('SupID', sup); } }
+    var inv = oUncell_(b.SupplierInvNo);
+    if (d.inv != null) { inv = oQeTxt_(d.inv, 40, 'invoice no.'); put('SupplierInvNo', inv); }
+    if (d.dono != null) put('DONo', oQeTxt_(d.dono, 40, 'DO no.'));
+    var date = oDay_(b.BillDate), due = oDay_(b.DueDate);
+    if (d.date != null) { var dt = oCtDay_(d.date, env, 'bill date'); if (!dt) oFail_('BADINPUT|bill date'); if (oDay_(dt) !== date) { patch.BillDate = dt; ln.push('BillDate: ' + (date || '–') + ' → ' + oDay_(dt)); } date = oDay_(dt); }
+    if (d.due != null) { var du = d.due === '' ? '' : oCtDay_(d.due, env, 'due date'); if (d.due !== '' && !du) oFail_('BADINPUT|due date'); if (du && date && oQDn_(du) < oQDn_(oCtDay_(date, env, 'bill date'))) oFail_('BADINPUT|due date'); if ((du ? oDay_(du) : '') !== due) { patch.DueDate = du; ln.push('DueDate: ' + (due || '–') + ' → ' + (du ? oDay_(du) : '–')); } }
+    if (d.job != null || d.quote != null || d.po != null) { var lk = oAcLinkIn_(db, { job: d.job == null ? '' : d.job, quote: d.quote == null ? '' : d.quote, po: d.po == null ? '' : d.po }); put('JobNo', lk.JobNo); put('QuoteNo', lk.QuoteNo); put('PONo', lk.PONo); }
+    if (d.amt != null || d.vat != null) {
+      var a0 = r2(num(b.Amount)), v0 = r2(num(b.VAT)), a1 = d.amt != null ? oQeNum_(d.amt, 0.01, OAC_MAX_, 2, 'amount') : a0, v1 = d.vat != null && d.vat !== '' ? oQeNum_(d.vat, 0, OAC_MAX_, 2, 'VAT') : d.vat === '' ? 0 : v0;
+      if ((a1 !== a0 || v1 !== v0) && !blank(b.PayID)) oFail_('BILLDIRECT|' + String(b.PayID));
+      if (a1 !== a0) { patch.Amount = a1; ln.push('Amount: ' + a0 + ' → ' + a1); } if (v1 !== v0) { patch.VAT = v1; ln.push('VAT: ' + v0 + ' → ' + v1); } }
+    if (d.notes != null) put('Notes', oQeTxt_(d.notes, 200, 'note'));
+    if (!ln.length) oFail_('NOTHING');
+    oAcDup_(db, sup, inv, n);
+    oQeRate_(env, L);
+    patch.Rev = (num(b.Rev) || 0) + 1;
+    db.update('Bills', b, patch); refreshDoc(db, 'Bill', n);
+    var q = find(db.rows('Bills'), 'BillID', n), o = oAcBillOut_(q, oAcPaid_(db)); o.rev = num(q.Rev) || 0; o.over = r2(Math.max(0, o.paid - o.tot));
+    var w = oCtLog_(db, 'Correct bill', n, (ln.join('; ') + ' — ' + r).slice(0, 900)); if (w) o.warn = w; return o;
+  });
+}
+// ---- expense
+function officeExpCorrect(token, id, ev, d, why) {
+  officeGate_(token, null);
+  return oB17W_(token, oB17Head_, function (env, db, L) {
+    d = oAcObj_(d); oB33Up_(db);
+    var e = oB17Exp_(db, id), n = String(e.ExpID), st = oB17St_(e); if (st !== 'Confirmed') oFail_('EXPSTATE|' + st);
+    if (typeof ev !== 'number' || ev !== oB17Ev_(e)) oFail_('STALE');
+    var r = oQeTxt_(why, 200, 'reason', true), patch = {}, ln = [], tot0 = r2(num(e.Amount) + num(e.VAT)), vat0 = r2(num(e.VAT));
+    var m = oB17Money_({ date: d.date != null ? d.date : oDay_(e.ExpDate), amt: d.amt != null ? d.amt : tot0, vat: d.vat != null ? d.vat : vat0, method: d.method != null ? d.method : String(e.Method), ref: d.ref != null ? d.ref : oUncell_(e.RefNo) }, env, true);
+    if (oDay_(m.date) !== oDay_(e.ExpDate)) { patch.ExpDate = m.date; ln.push('ExpDate: ' + (oDay_(e.ExpDate) || '–') + ' → ' + oDay_(m.date)); }
+    if (m.ex !== r2(num(e.Amount)) || m.vat !== vat0) { patch.Amount = m.ex; patch.VAT = m.vat; ln.push('total: ' + tot0 + ' (VAT ' + vat0 + ') → ' + r2(m.ex + m.vat) + ' (VAT ' + m.vat + ')'); }
+    if (m.method !== oUncell_(e.Method)) { patch.Method = m.method; ln.push('Method: ' + oUncell_(e.Method) + ' → ' + m.method); }
+    if (m.ref !== oUncell_(e.RefNo)) { patch.RefNo = oCell_(m.ref); ln.push('RefNo: ' + (oUncell_(e.RefNo) || '–') + ' → ' + (m.ref || '–')); }
+    if (d.cat != null) { var cat = oB17Cat_(d.cat); if (cat !== oUncell_(e.Category)) { patch.Category = cat; ln.push('Category: ' + oUncell_(e.Category) + ' → ' + cat); } }
+    if (d.payee != null) { var py = oQeTxt_(d.payee, 80, 'payee', true); if (py !== oUncell_(e.Payee)) { patch.Payee = oCell_(py); ln.push('Payee: ' + oUncell_(e.Payee) + ' → ' + py); } }
+    if (d.job != null) { var jb = oB17Job_(db, d.job); if (jb !== oUncell_(e.JobNo)) { patch.JobNo = jb; ln.push('JobNo: ' + (oUncell_(e.JobNo) || 'Office') + ' → ' + (jb || 'Office')); } }
+    if (d.notes != null) { var nt = oQeTxt_(d.notes, 200, 'note'); if (nt !== oUncell_(e.Notes)) { patch.Notes = oCell_(nt); ln.push('Notes: ' + (oUncell_(e.Notes) || '–') + ' → ' + (nt || '–')); } }
+    if (!ln.length) oFail_('NOTHING');
+    oQeRate_(env, L);
+    patch.Rev = (num(e.Rev) || 0) + 1;
+    db.update('Expenses', e, patch);
+    var q = oB17Exp_(db, n), o = { id: n, ev: oB17Ev_(q), rev: num(q.Rev) || 0 }, w = oCtLog_(db, 'Correct expense', n, (ln.join('; ') + ' — ' + r).slice(0, 900)); if (w) o.warn = w; return o;
+  });
+}
+// ---- stock-in (re-posts the stock moves for the difference)
+function oB33GrnEv_(g) { return oB32H_(['GRNNo', 'InDate', 'ItemCode', 'Qty', 'BuyQty', 'BuyUnit', 'LocID', 'UnitCost', 'Amount', 'SupID', 'BillID', 'Ref', 'Notes', 'Status', 'ForKind', 'ForJob', 'ForQuote', 'Rev'].map(function (k) { return g[k]; })); }
+function officeStockInCorrect(token, id, ev, d, why) {
+  officeGate_(token, null);
+  return oB8W_(token, oStHead_, function (env, db, L) {
+    d = oB10Obj_(d); oB33Up_(db);
+    var g = typeof id === 'string' && db.hasTab('StockIns') ? find(db.rows('StockIns'), 'GRNNo', id) : null; if (!g) oFail_('NOTFOUND');
+    if (String(g.Status) !== 'Posted') oFail_('STATE|' + String(g.Status));
+    if (typeof ev !== 'number' || ev !== oB33GrnEv_(g)) oFail_('STALE');
+    var r = oB8Reason_(why), patch = {}, ln = [], M = oCanSeeMoney_(oAcc_(L)), c0 = String(g.ItemCode), loc0 = String(g.LocID), q0 = Math.round(num(g.Qty) * 1000) / 1000, bq0 = num(g.BuyQty), u0 = String(g.BuyUnit || '');
+    var it = oB8Item_(db, d.item != null ? d.item : c0, 'item'), c = String(it.ItemCode), bq = d.qty != null ? oB8Q_(d.qty, 'qty') : bq0, u = d.unit != null && d.unit !== '' ? d.unit : u0 || String(it.Unit || '');
+    if (uiList_(db, 'Unit').indexOf(u) < 0 && u !== String(it.Unit || '')) oFail_('BADINPUT|unit');
+    var q = oB8Conv_(it, bq, u); if (q == null) oFail_('NOCONV|' + u + '|' + String(it.Unit || '')); q = Math.round(q * 1000) / 1000; if (!(q > 0)) oFail_('BADINPUT|qty');
+    var locs = oStLocs_(db), loc = d.loc != null ? d.loc : loc0, l = typeof loc === 'string' ? locs[loc] : null; if (!l || String(l.Type) !== 'Yard' || (loc !== loc0 && String(l.Status || 'Active') !== 'Active')) oFail_('BADINPUT|location');
+    var date = d.date != null ? oB8Day_({ date: d.date }, env) : g.InDate;
+    var cost0 = blank(g.Amount) || !(bq0 > 0) ? '' : num(g.Amount) / bq0, cost = M && d.cost !== undefined && d.cost !== null ? (d.cost === '' ? '' : oQeNum_(d.cost, 0, 1e9, 4, 'cost')) : cost0;
+    var amt = cost === '' ? '' : r2(cost * bq), uc = cost === '' ? '' : Math.round(amt / q * 10000) / 10000;
+    var sup = oUncell_(g.SupID), bill = oUncell_(g.BillID);
+    if (d.sup != null) { if (d.sup === '') sup = ''; else { var s = db.hasTab('Suppliers') ? find(db.rows('Suppliers'), 'SupID', d.sup) : null; if (!s) oFail_('BADINPUT|supplier'); sup = String(s.SupID); } }
+    if (d.bill != null) { if (d.bill === '') bill = ''; else { var b = db.hasTab('Bills') ? find(db.rows('Bills'), 'BillID', d.bill) : null; if (!b || String(b.Status) === 'Cancelled' || (sup && String(b.SupID) !== sup)) oFail_('BADINPUT|bill'); bill = String(b.BillID); if (!sup) sup = String(b.SupID || ''); } }
+    var tg = d['for'] != null ? oB20Tag_(db, d, OB20_GFOR_) : null;
+    var put = function (k, nv, was) { if (String(nv) !== String(was)) { patch[k] = nv; ln.push(k + ': ' + (was === '' ? '–' : was) + ' → ' + (nv === '' ? '–' : nv)); } };
+    put('ItemCode', c, c0); put('Qty', q, q0); put('BuyQty', bq, bq0); put('BuyUnit', u, u0); put('LocID', loc, loc0);
+    if (oDay_(date) !== oDay_(g.InDate)) { patch.InDate = date; ln.push('InDate: ' + oDay_(g.InDate) + ' → ' + oDay_(date)); }
+    var amt0 = blank(g.Amount) ? '' : r2(num(g.Amount));
+    if (String(amt) !== String(amt0)) { patch.Amount = amt; patch.UnitCost = uc; ln.push('Amount: ' + (amt0 === '' ? '–' : amt0) + ' → ' + (amt === '' ? '–' : amt)); } else if (q !== q0 && amt !== '') patch.UnitCost = uc;
+    put('SupID', sup, oUncell_(g.SupID)); put('BillID', bill, oUncell_(g.BillID));
+    if (d.ref != null) put('Ref', oCell_(oQeTxt_(d.ref, 40, 'ref')), oUncell_(g.Ref)); if (d.notes != null) put('Notes', oCell_(oQeTxt_(d.notes, 300, 'note')), oUncell_(g.Notes));
+    if (tg) { oB20Col_(db, 'StockIns', OB20_COLS_.StockIns); put('ForKind', tg.ForKind, oUncell_(g.ForKind)); put('ForJob', tg.ForJob, oUncell_(g.ForJob)); put('ForQuote', tg.ForQuote, oUncell_(g.ForQuote)); }
+    if (!ln.length) oFail_('NOTHING');
+    // the stock moves for the difference: same item + place = only the difference; another item / place = the old quantity out, the new one in
+    var Q = oStQty_(db), mv = [], have = function (code, lc) { return (Q[code] || {})[lc] || 0; };
+    if (c === c0 && loc === loc0) { var df = Math.round((q - q0) * 1000) / 1000;
+      if (df > 0.0005) mv.push([c, df, LOC.SUPPLIER, loc]); else if (df < -0.0005) { if (have(c, loc) < -df - 1e-9) oFail_('USED|' + c + ' at ' + loc); mv.push([c, -df, loc, LOC.SUPPLIER]); } }
+    else { if (have(c0, loc0) < q0 - 1e-9) oFail_('USED|' + c0 + ' at ' + loc0); mv.push([c0, q0, loc0, LOC.SUPPLIER], [c, q, LOC.SUPPLIER, loc]); }
+    oQeRate_(env, L);
+    patch.Rev = (num(g.Rev) || 0) + 1;
+    if (mv.length) oB8Moves_(db, id, 'GRN-Correct', date, mv);
+    db.update('StockIns', g, patch);
+    var x = find(db.rows('StockIns'), 'GRNNo', id), o = { no: id, ev: oB33GrnEv_(x), rev: num(x.Rev) || 0, qty: q, moved: mv.length }, w = oCtLog_(db, 'Correct stock-in', id, (ln.join('; ') + ' — ' + r).slice(0, 900)); if (w) o.warn = w; return o;
+  });
+}
+// ---- supplier payment (voucher)
+function oB33PvEv_(p) { return oB32H_(['PayID', 'PayDate', 'PartyID', 'Method', 'RefNo', 'Bank', 'Amount', 'ChequeStatus', 'Notes', 'Rev'].map(function (k) { return p[k]; })); }
+function officePvCorrect(token, id, ev, d, why) {
+  officeGate_(token, null);
+  return oStW_(token, oAcHead_, function (env, db, L) {
+    d = oAcObj_(d); oAcDb_(db); oAcSetup_(env, db); oB32Up_(db);
+    var p = typeof id === 'string' && OAC_PV_.test(id) ? find(db.rows('Payments'), 'PayID', id) : null; if (!p || String(p.Direction) !== 'Out' || String(p.PartyType) !== 'Supplier') oFail_('NOTFOUND');
+    if (payVoid_(String(p.ChequeStatus))) oFail_('PAYSTATE|' + String(p.ChequeStatus));
+    if (typeof ev !== 'number' || ev !== oB33PvEv_(p)) oFail_('STALE');
+    var r = oQeTxt_(why, 200, 'reason', true), patch = {}, ln = [], put = function (k, nv) { var o = oUncell_(p[k]); if (String(nv) !== o) { patch[k] = typeof nv === 'string' ? oCell_(nv) : nv; ln.push(k + ': ' + (o || '–') + ' → ' + (nv === '' ? '–' : nv)); } };
+    var method = String(p.Method), amt = r2(num(p.Amount)), got = r2(sum(db.rows('Allocations').filter(function (a) { return String(a.PayID) === id; }), function (a) { return num(a.Amount); }));
+    if (d.date != null) { var dt = oCtDay_(d.date, env, 'date'); if (!dt || oQDn_(dt) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|date'); if (oDay_(dt) !== oDay_(p.PayDate)) { patch.PayDate = dt; ln.push('PayDate: ' + (oDay_(p.PayDate) || '–') + ' → ' + oDay_(dt)); } }
+    if (d.method != null) { if (OAC_METHODS_.indexOf(d.method) < 0) oFail_('BADINPUT|method'); method = d.method; put('Method', method); }
+    var chq = method === 'Cheque' || method === 'Pay order', was = String(p.ChequeStatus || 'NA');
+    if (d.method != null || d.ref != null) { var ref = d.ref != null ? oQeTxt_(d.ref, 40, 'reference no.', chq) : oUncell_(p.RefNo); if (chq && !ref) oFail_('BADINPUT|reference no.'); put('RefNo', ref); }
+    if (d.bank != null) put('Bank', method === 'Cash' ? '' : oQeTxt_(d.bank, 60, 'bank'));
+    if (d.notes != null) put('Notes', oQeTxt_(d.notes, 200, 'note'));
+    if (d.amt != null) { amt = oQeNum_(d.amt, 0.01, OAC_MAX_, 2, 'amount'); if (amt !== r2(num(p.Amount))) { var dbl = db.rows('Bills').filter(function (b) { return String(b.PayID) === id && String(b.Status) !== 'Cancelled'; })[0]; if (dbl) oFail_('PVDIRECT|' + String(dbl.BillID)); if (amt + 0.005 < got) oFail_('PVALLOC|' + got); patch.Amount = amt; ln.push('Amount: ' + r2(num(p.Amount)) + ' → ' + amt); } }
+    var st2 = chq ? (['Pending', 'Cleared'].indexOf(was) >= 0 ? was : 'Pending') : 'NA'; if (st2 !== was) { patch.ChequeStatus = st2; ln.push('cheque: ' + was + ' → ' + st2); }
+    if (!ln.length) oFail_('NOTHING');
+    oQeRate_(env, L);
+    patch.Rev = (num(p.Rev) || 0) + 1;
+    db.update('Payments', p, patch);
+    var q = find(db.rows('Payments'), 'PayID', id), o = { id: id, ev: oB33PvEv_(q), rev: num(q.Rev) || 0, free: r2(payAvailable(db, q)) }, w = oCtLog_(db, 'Correct payment', id, (ln.join('; ') + ' — ' + r).slice(0, 900)); if (w) o.warn = w; return o;
+  });
+}
+// ---- the sweep: every posted document type x its Correct action (the test asserts none is missing; a gap is named with its route)
+var OB33_SWEEP_ = [
+  { t: 'Quote (accepted)', fn: 'officeQuoteCorrect', how: 'Correct quote: lines, rates, qty, VAT mode, party, advance %; contract value / PI / invoices flagged to revise' },
+  { t: 'Contract / order', fn: 'officeContractCorrect', how: 'Correct order (B31)' },
+  { t: 'Proforma invoice', fn: 'officePiCorrect', how: 'Correct PI / Revise PI (B31)' },
+  { t: 'Invoice', fn: 'officeInvCorrect', how: 'Correct invoice (B32)' },
+  { t: 'Receipt', fn: 'officeRcCorrect', how: 'Correct receipt (B32)' },
+  { t: 'Allocation', fn: 'officeRcRelease', how: 'Release / re-allocate (B32)' },
+  { t: 'Refund', fn: 'officeRfCancel', how: 'Cancel refund, then refund again (B32)' },
+  { t: 'Credit / debit note', fn: 'officeNoteCorrect', how: 'Correct note (B32)' },
+  { t: 'Purchase order', fn: 'officePoCorrect', how: 'Correct PO (B33)' },
+  { t: 'Vendor bill', fn: 'officeBillCorrect', how: 'Correct bill (B33)' },
+  { t: 'Supplier payment', fn: 'officePvCorrect', how: 'Correct payment (B33); a direct payment keeps its amount (cancel + record again)' },
+  { t: 'Expense', fn: 'officeExpCorrect', how: 'Correct expense (B33)' },
+  { t: 'Stock-in (GRN)', fn: 'officeStockInCorrect', how: 'Correct stock-in (B33): the stock moves are re-posted for the difference' },
+  { t: 'Challan', fn: 'officeChallanReopen', how: 'Reopen for editing, correct, post again (covers every field; refused only while a later document or move depends on it)' },
+  { t: 'Production', fn: '', gap: true, how: 'Cancel and post again' },
+  { t: 'Repair', fn: '', gap: true, how: 'Cancel and post again' },
+  { t: 'Scrap sale', fn: '', gap: true, how: 'Cancel and post again' },
+  { t: 'RFQ', fn: '', gap: true, how: 'Cancel and make again' },
+  { t: 'Fixed asset', fn: '', gap: true, how: 'Cancel / undo and make again' }
+];
+function officeSweep(token) { officeGate_(token, null); return OB33_SWEEP_.map(function (x) { return { t: x.t, fn: x.fn, how: x.how, gap: x.gap === true }; }); }
+OFFICE_WEB_API_.push('officeQuoteCorrect', 'officePoCorrect', 'officeBillCorrect', 'officeExpCorrect', 'officeStockInCorrect', 'officePvCorrect', 'officeSweep');
 
 // ----------------------------------------------------------------- Batch 14 (29 Nov): PS › Jobs — list, view, status, close + settlement
 // One screen over every job (contract or not): status, quote, order, challans, what is on site now, invoices / notes, money owed (money logins only).
@@ -8424,7 +8673,7 @@ function selfTestOffice() {
             [cr([H, ['A', 100]], [H, ['A', 'POA']]), cr([H, ['A', 100]], [H, ['A', 101]]), cr([H, ['A', 'x']], [H, ['A', 'y']]), cr([H, ['A', null]], [H, ['A', 'POA']]),
              cr([H, ['A', 46345]], [H, ['A', '19-Nov-2026']]), cr([H, ['A', 0.5]], [H, ['A', '12:00:00']]), cr([H, ['A', 5]], [H, ['A', 5]]), cr([H, ['A', true]], [H, ['A', true]])].join(','),
             'null,null,null,null,date,date,5,true');
-          var sq = String(officeQuoteSave.officeRaw_ || officeQuoteSave);
+          var sq = String(oQSave_);
           eq('O368 W4f the save\'s view is made inside the lock (not for Save + PDF); the old view read only when that gave none',
             [/if \(d\.pdf !== true\) try \{ var db4 = env\.db\(\); if \(db4\) out\.view = oQView_\(db4, env, oQRow_\(db4, ref\), L\); \} catch \(e\) \{ delete out\.view; \}[^\n]*\s*return out;\s*\}\);/.test(sq), /\n  if \(!res\.view\) try \{ var L3 = officeGate_/.test(sq)].join('|'), 'true|true');
           var F15 = mk4(), h15 = lk(function () { var a = use(F15, true); a.sheet('Quotes'); var n = F15.n(); use(F15, true).sheet('Quotes'); return F15.n() === n; });
