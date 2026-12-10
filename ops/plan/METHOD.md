@@ -18,6 +18,9 @@ Editor 16 files sha256 = branch head → main deployment `AKfycbzuf7yk…` → N
 ## Records
 TEST and main share **one DB** (`OFFICE_DB_ID_` in CAE_Ops_Office.gs). Prefer no saves. Any record made for a check = "TEST …", deleted (DB + Drive) in the same chat, Sequences reset. After **any DB edit outside the app** (Sheets connector, script editor), run Web app menu › **Speed cache: clear** (or `menuB24Reset` in the editor: open file CAE_Ops_Office.gs first, then pick it in the function list and Run; the Log shows `B24 bump *`) — hand edits in the sheet clear their tab by themselves.
 
+## Environment notes (11 Dec)
+The device VM's /sessions disk can be 100% full: make the harness temp dir under /tmp (`mktemp -d /tmp/hXXXX`), not $HOME. `tools9/run_ac_tests.sh` ~160 s: start it in the foreground with timeout 175000. Failure list: `timeout 170 node h/h/run.js <kept m3t dir> "selfTestSummary_()" > f.out` (~95 s), then `grep -a ^FAIL f.out` (a background process is killed when the call ends). B35 block: tools9/b35_block.js (server 1949 / 0 at B35). Not in the official page list and not run: pg_m2s, pg_w4d, pg_dbg, pg_ch_r19/r21, pg_m1, pg_m3, pg_m3_r15/r16.
+
 ## Token rules
 **Build everything, then test once** (user, 9 Dec): write ALL of the batch first (server, page, harness blocks, docs), then run the full harness once; read every failure from that run, fix them all together, rerun once. No test run after each small change, no edit-test-edit-test loop. Only a failing run is rerun, and only after all its failures are fixed.
 Read only README + the batch file + this. Print only test summary lines. Screenshots only when something fails or a screen must be checked (scale ≤ 0.4; a `scroll` action returns a full image — use the AC chip / keys instead). Report before / after as one short table.
@@ -27,3 +30,6 @@ DB rows: Sheets connector `update_spreadsheet` + `deleteDimension` per tab (read
 
 ## Runner (10 Dec)
 `tools9/run_ac_tests.sh` keeps the injected `m3t.*` dir and its full output (`<dir>.out`) when the summary shows failures; a clean run deletes both. Failure list: `grep -a "^FAIL" <dir>.out`.
+
+## Push route and Apps Script tips (10 Dec)
+Device VM cannot push (no ssh to GitHub): stage a git bundle from the device, `add_repo` (push) in the cloud container, clone/fetch the bundle there, push and use `gh api` REST for PRs / merge (GraphQL unavailable). Apps Script: Manage deployments rows can swap order — check the name before editing; description field: click, ctrl+a, type, verify by zoom. Clickjacking guard / any framing change: test the real frame structure on the TEST deployment first, never on MAIN.

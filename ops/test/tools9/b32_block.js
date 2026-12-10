@@ -28,16 +28,16 @@
             // B32-2 a Draft invoice: qty, rate, description, dates, Mushak no in one go; Rev 1; no flag; PDF made once; Log before -> after + reason
             var m0 = made, c1 = COR(tH, A1, { lines: LN(8, 900, 'Ringlock standard 2.0 m (rev)'), date: '2026-11-17', due: '2026-12-10', m63: 'M63-77' }, 'cash deal: 8 pcs at 900');
             var sub1 = 7200, tot1 = R2(sub1 + sub1 * VP);
-            EQ('B32-2 Draft invoice corrected: lines, totals, dates, Mushak no, Rev 1, Draft stays, no flag, PDF once, Log before -> after + reason', [II(A1).sub, II(A1).tot, II(A1).bal, oDay_(INV(A1).InvDate), II(A1).due, II(A1).m63, INV(A1).Rev, INV(A1).Status, c1.after, c1.rev, made - m0, !!c1.url, c1.over,
+            EQ('B32-2 Draft invoice corrected: lines, totals, dates, Mushak no, Rev 1, Sent (B35: its PDF was made), no flag, PDF once, Log before -> after + reason', [II(A1).sub, II(A1).tot, II(A1).bal, oDay_(INV(A1).InvDate), II(A1).due, II(A1).m63, INV(A1).Rev, INV(A1).Status, c1.after, c1.rev, made - m0, !!c1.url, c1.over,
               oB32Lines_(db, A1).length, oUncell_(oB32Lines_(db, A1)[0].Description), logL('Correct invoice', A1).length, /lines: 1000/.test(logL('Correct invoice', A1)[0] || '') && /cash deal: 8 pcs at 900/.test(logL('Correct invoice', A1)[0] || '')].join('|'),
-              [sub1, tot1, tot1, '2026-11-17', '2026-12-10', 'M63-77', 1, 'Draft', false, 1, 1, true, 0, 1, 'Ringlock standard 2.0 m (rev)', 1, true].join('|'));
+              [sub1, tot1, tot1, '2026-11-17', '2026-12-10', 'M63-77', 1, 'Sent', false, 1, 1, true, 0, 1, 'Ringlock standard 2.0 m (rev)', 1, true].join('|'));
             EQ('B32-2b nothing changed, stale, no reason, bad numbers, future date, 0 lines refused', [E(function () { COR(tH, A1, { m63: 'M63-77' }); }), E(function () { rc(); officeInvCorrect(tH, A1, 1, { m63: 'x' }, 'x y z'); }), E(function () { COR(tH, A1, { m63: 'M63-78' }, ''); }), E(function () { COR(tH, A1, { lines: LN(0, 900) }); }), E(function () { COR(tH, A1, { lines: LN(1, -5) }); }),
               E(function () { COR(tH, A1, { date: '2999-01-01' }); }), E(function () { COR(tH, A1, { lines: [] }); }), INV(A1).Rev].join('|'), 'NOTHING|STALE|BADINPUT|reason|BADINPUT|line 1 quantity|BADINPUT|line 1 rate|BADINPUT|invoice date|BADINPUT|lines|1');
             COR(tH, A1, { lines: [{ desc: 'Ringlock standard 2.0 m', unit: 'pc', qty: 8, months: 1, rate: 900 }, { desc: 'Transport', unit: 'lot', qty: 1, months: '', rate: 500 }] });
             EQ('B32-2c a line added, then one removed: totals follow, rows match', [II(A1).sub, oB32Lines_(db, A1).length].join('|'), '7700|2');
             COR(tH, A1, { lines: LN(8, 900) }); EQ('B32-2d the extra line removed again (row deleted)', [II(A1).sub, oB32Lines_(db, A1).length, INV(A1).Rev].join('|'), '7200|1|3');
             // B32-3 Sent invoice: the flag; email-sent marks it too; a resend clears it (officeDocEmail path is covered by B31)
-            rc(); officeInvSend(tH, A1, II(A1).ev, 'M63-77'); var c3 = COR(tH, A1, { lines: LN(8, 950) }, 'rate 950 after all');
+            rc(); if (String(INV(A1).Status) === 'Draft') officeInvSend(tH, A1, II(A1).ev, 'M63-77'); var c3 = COR(tH, A1, { lines: LN(8, 950) }, 'rate 950 after all');
             EQ('B32-3 Sent invoice corrected: stays Sent, flagged corrected after sending, Rev 4', [INV(A1).Status, c3.after, II(A1).bal, INV(A1).AfterSent, INV(A1).Rev].join('|'), 'Sent|true|' + R2(7600 + 7600 * VP) + '|Yes|4');
             // B32-4 money received: Part paid -> cut below the money = Paid + overpaid (never blocked) -> raised again = Part paid
             var tot4 = II(A1).tot, r1 = RS(tA, { cust: C, date: '2026-11-19', method: 'Cash', amt: 5000, alloc: [{ type: 'INV', no: A1, amt: 5000 }] }).id, a0 = JSON.stringify(db.rows('Allocations').filter(function (a) { return a.PayID === r1; })), p0 = JSON.stringify(PAY(r1));

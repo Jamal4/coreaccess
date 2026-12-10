@@ -100,8 +100,8 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const TT = [], t00 = w.toast; w.toast = function (m) { TT.push(String(m)); return t00.apply(this, arguments); };
   click($('#qesavep')); await wait(5); const busy0 = $('#qpdf') ? $('#qpdf').textContent : 'none';
   await wait(160);
-  ok('P19 Save & make PDF (W4d): save toast first (Rev 1, making the PDF), then the PDF call: PDF made, Draft, buttons PDF + Print (Batch 1)',
-    /Rev 1/.test(TT[0]) && /making the PDF/.test(TT[0]) && /^PDF of CAE\/Q\/2026\/002 made/.test(TT[TT.length - 1]) && db("must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').Status") === 'Draft'
+  ok('P19 Save & make PDF (W4d): save toast first (Rev 1, making the PDF), then the PDF call: PDF made, Sent (B35: its PDF turns it Sent), buttons PDF + Print (Batch 1)',
+    /Rev 1/.test(TT[0]) && /making the PDF/.test(TT[0]) && /^PDF of CAE\/Q\/2026\/002 made/.test(TT[TT.length - 1]) && db("must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').Status") === 'Sent'
     && /drive\.google\.com/.test(db("String(must(PD,'Quotes','QuoteNo','CAE/Q/2026/002').PDF)")) && /^PDF$/.test($('#qpdf').textContent.trim()) && !!$('#qprt') && !$('#qpdf').disabled, JSON.stringify(TT) + ' ' + busy0);
   { // B6: quote PDF = download, the extra tab closes itself; Print = the PDF, tab kept
     const pop = () => { const t = { href: '', shut: false, close() { t.shut = true; } }; Object.defineProperty(t, 'location', { value: { set href(v) { t.href = v; }, get href() { return t.href; } } }); return t; };

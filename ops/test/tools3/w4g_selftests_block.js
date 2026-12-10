@@ -66,5 +66,5 @@
         UI_ACTIONS_.saveQuoteFull = function (dx, ax) { if (dx instanceof OW4gShadow_) throw new Error('shadow boom'); return kS(dx, ax); };
         try { rL = officeQuoteSave(tS, fa(FL)); } finally { UI_ACTIONS_.saveQuoteFull = kS; }
         eq('O376 W4g: a dry run that fails -> the normal save decides (writes + Log as before, still no change)', [rL.changed, db.rows('Log').length === lg1 + 1, rL.ev === FL.ev].join('|'), 'false|true|true');
-        var FM = officeQuoteForm(tS, qS).quote, lg2 = db.rows('Log').length, rM = officeQuoteSave(tS, fa(FM, { pdf: true }));
-        eq('O377 W4g: no-change save with Save & PDF: no write, the PDF step as before', [rM.changed, db.rows('Log').length === lg2, typeof rM.pdf === 'string'].join('|'), 'false|true|true');
+        var FM = officeQuoteForm(tS, qS).quote, lg2 = db.rows('Log').filter(function (r) { return r.Action !== 'Sent (PDF made)'; }).length, rM = officeQuoteSave(tS, fa(FM, { pdf: true }));
+        eq('O377 W4g: no-change save with Save & PDF: no write, the PDF step as before (B35: the PDF turns a Draft Sent: its one extra Log line aside)', [rM.changed, db.rows('Log').filter(function (r) { return r.Action !== 'Sent (PDF made)'; }).length === lg2, typeof rM.pdf === 'string'].join('|'), 'false|true|true');

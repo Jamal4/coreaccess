@@ -3926,7 +3926,7 @@ function poJobOpts(){return [{v:'',t:'— none —'}].concat(PO.d.jobs.map(funct
 function poLocOpts(){return PO.d.locs.map(function(l){return {v:l.code,t:poLoc(l.code)};});}
 function poEdit(p){
   var D=PO.d,nonce=acNonce(),sups=D.sups.filter(function(s){return !s.off||(p&&s.id===p.sup);});
-  var my=openDlg('<h3 id="dlgt">'+(p?'Edit '+esc(p.no):'New purchase order')+'</h3><p class="sub">Saved as a <b>Draft</b>; then PDF / email it and mark it sent. No approval is needed.</p><div id="derr"></div>'+
+  var my=openDlg('<h3 id="dlgt">'+(p?'Edit '+esc(p.no):'New purchase order')+'</h3><p class="sub">Saved as a <b>Draft</b>; it becomes <b>Sent</b> as soon as its PDF is made (email it from here, or share the PDF yourself). No approval is needed.</p><div id="derr"></div>'+
     '<div class="f2">'+chSel('pes','Supplier',[{v:'',t:'— pick —'}].concat(sups.map(function(s){return {v:s.id,t:s.name+' · '+s.id};})).concat([{v:'+',t:'+ New vendor'}]),p?p.sup:'')+cuFld('ped','PO date',p?p.d:D.today,{t:'date'})+'</div>'+
     '<div id="penv" hidden><div class="f2">'+cuFld('penn','Vendor name','',{m:80})+cuFld('penp','Vendor phone','',{m:30})+'</div>'+cuFld('pena','Vendor address','',{m:200})+'</div>'+
     '<div class="f2">'+chSel('pet','Deliver to',poLocOpts(),p?p.to:'LOC-YARD')+chSel('pej','Job (optional)',poJobOpts(),p?p.job:'')+'</div>'+
@@ -5751,7 +5751,7 @@ function qeDraw(){
   var c=qeCust(),s=qeSite(),M=D.money===true;
   var h='';
   if(q.no)h+='<div class="note qe-revn">'+ic('alert')+'<div>Editing <b>'+esc(q.no)+(q.rev?' · Rev '+q.rev:'')+'</b> ('+esc(q.status)+').'+
-    (q.svc?' It is an older <b>Service</b> quote: it stays a Service quote with its terms.':'')+(q.status==='Sent'?' The client already has this one: saving makes <b>Rev '+(q.rev+1)+'</b> with the same number, back to <b>Draft</b> — email it again when ready; its new PDF replaces the earlier one.':' Saving replaces the draft and its PDF.')+'</div></div>';
+    (q.svc?' It is an older <b>Service</b> quote: it stays a Service quote with its terms.':'')+(q.status==='Sent'?' The client already has this one: saving makes <b>Rev '+(q.rev+1)+'</b> with the same number, back to <b>Draft</b> until its new PDF is made (then <b>Sent</b> again); its new PDF replaces the earlier one.':' Saving replaces the draft and its PDF.')+'</div></div>';
   /* 1 type */
   h+='<div class="box" style="margin-bottom:12px"><h4>1 · Quote type</h4><div class="qe-types" role="radiogroup" aria-label="Quote type">'+QE_TYPES.map(function(t){
     return '<button type="button" role="radio" class="qe-type'+(q.type===t[0]?' on':'')+'" data-t="'+t[0]+'" aria-checked="'+(q.type===t[0])+'"><b>'+t[0]+'</b><small>'+esc(t[1])+' · '+esc(t[2])+'</small></button>';}).join('')+'</div>'+
@@ -6417,7 +6417,7 @@ var GD_FORMS=[
   {s:'#arsv',c:'sale',i:5,t:'customer, amount and how it was paid, then Save',n:'Money receipt PDF; apply it to the invoices'},
   {d:/^New RFQ/,c:'buy',i:0,t:'items and suppliers, then Save',n:'Email suppliers, then Enter prices'},
   {d:/^Prices · /,c:'buy',i:1,t:'type each supplier\'s prices, then Save',n:'Pick + make PO'},
-  {d:/^(New purchase order|Pick suppliers)/,c:'buy',i:2,t:'supplier, lines and rates, then Save',n:'PDF, Email, Mark sent; Receive goods when they arrive'},
+  {d:/^(New purchase order|Pick suppliers)/,c:'buy',i:2,t:'supplier, lines and rates, then Save',n:'PDF (it becomes Sent), Email; Receive goods when they arrive'},
   {d:/^Receive goods/,c:'buy',i:3,t:'the quantities that arrived, then Save',n:'Record supplier bill'},
   {d:/^Supplier bill for /,c:'buy',i:4,t:'the supplier\'s bill no., date and amount, then Save',n:'Pay this bill when it is due'},
   {s:'#abs2',c:'buy',i:4,t:'vendor, bill no., date and amount, then Save',n:'Pay this bill when it is due'},
@@ -6446,7 +6446,7 @@ var GD_AFTER={officeQuoteSave:'Quote saved → next: PDF and Email to client. Wh
   officeInvMake:'Invoice made → next: PDF and Email, then Mark sent with the Mushak-6.3 no.; Record receipt when paid.',
   officeRcSave:'Receipt saved → next: Money receipt PDF; apply it to the invoices it pays.',
   officeRfqSave:'RFQ saved → next: Email suppliers, then Enter prices.',
-  officePoSave:'Purchase order saved → next: PDF, Email, Mark sent; Receive goods when they arrive.',
+  officePoSave:'Purchase order saved → next: PDF (it becomes Sent), Email; Receive goods when they arrive.',
   officeBillSave:'Bill saved → next: Pay this bill when it is due.',
   officePaySave:'Payment saved → next: Cheque cleared when the bank shows it.',
   officeCustomerSave:'Customer saved → next: New project (site), then New quote.',officeCustomerAdd:'Customer added → next: pick the project / site and fill the lines.',

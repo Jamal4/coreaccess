@@ -7,6 +7,8 @@
 ## LOCKED (short — details in the archive)
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
 - Live: main deployment `AKfycbzuf7yk…` = **V162** (B31–B34 go-live V161 `bb61de1` + dialog button "Next" `3c87e0e`, 10 Dec 2026; rollback V157 = the version before B31–B34). Repo main = PR #63–#66 merged in order. Speed cache cleared after install.
+- **Banner go-live LIVE 10 Dec 2026**: main deployment = **V166** (banner-only `ae5bdda`; `/office/` page on the site via PR #68/#69). Rollback V162. Staff link = https://www.coreaccesseng.com/office/ (no Google bar). Incident: V163 guard locked everyone out (rolled back at once, fixed, tested on TEST first, then V166).
+- **B35 "Sent" = a PDF exists LIVE 10 Dec 2026**: main deployment = **V167** (`3baf953`; rollback V166). Draft = saved, no PDF; Sent = its PDF exists (quote, PI, invoice, PO, RFQ, notes; challan unchanged — posting decides). Old data upgraded: 4 quotes (CAE/Q/2026/010, 011, 015, 017) Draft → Sent; live records untouched. Speed cache cleared. Repo main = PR for b35-banner-plan merged.
 - Do not touch (user, live records): CAE/J/2026/001, CAE/PI/2026/001, CAE/INV/2026/001 (and CAE/PO/2026/001 Robi). Any record made for a check = "TEST …", deleted in the same chat.
 - B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
 - B25 searchable dropdowns LIVE 2 Dec 2026 (V134, `51f0de5`; no server change). pg_b25 17.
@@ -33,6 +35,6 @@
 | B32 invoice + receipts / payments / notes correction (Correct invoice, receipt, Release / re-allocate, Refund, Correct credit / debit note) | B32.md | **LIVE** V161 (`bb61de1`) |
 | B33 quote / PO / bills / expenses / stock-in + sweep (Correct quote, PO, bill, supplier payment, expense, stock-in; challan check = Reopen) | B33.md | **LIVE** V161 (`bb61de1`) |
 | B34 cross-checks + final regression (then CodeRabbit once) | B34.md | **LIVE** V161 (`bb61de1`); CodeRabbit round fixed (38 of 44), server 1936 / 0 |
-| B35 "Sent" = a PDF exists (quote, PI, invoice, PO …; challan already Draft → Posted) + banner removal | B35.md | planned; banner part built in repo (`/office/` page + frame setting), not deployed |
+| B35 "Sent" = a PDF exists (quote, PI, invoice, PO …; challan = posting decides, unchanged) + banner removal | B35.md | **LIVE** V167 (`3baf953`); server 1949 / 0; old Drafts with a PDF → Sent (4) |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
