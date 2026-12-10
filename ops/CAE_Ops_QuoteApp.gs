@@ -768,6 +768,7 @@ UI_ACTIONS_.emailQuote = function (db, a) {
   catch (e) { throw new Error('Gmail did not send it: ' + e.message + stop + (made ? ' (the PDF was made: ' + made + ')' : '')); }
   var q2 = must(db, 'Quotes', 'QuoteNo', no), st = q2.Status, p2 = { SentAt: QF3_STUB_ && QF3_STUB_.now ? QF3_STUB_.now() : new Date() };
   if (blank(st) || st === 'Draft') p2.Status = 'Sent';
+  if (db.headers('Quotes').indexOf('AfterSent') >= 0 && String(q2.AfterSent) === 'Yes') p2.AfterSent = ''; // B33: resent = no longer 'corrected after sending'
   uiPutRow_(db, 'Quotes', q2, p2);
   var fn = ''; try { fn = blob.getName(); } catch (e) { fn = made || 'the PDF'; }
   log_(db, 'Quote emailed', no, ('To ' + to.join(', ') + (cc.length ? ' · Cc ' + cc.join(', ') : '') + ' · ' + fn + (p2.Status ? ' · Draft → Sent' : '') + (sg ? ' · signed ' + sg.name : '')).slice(0, 480));
