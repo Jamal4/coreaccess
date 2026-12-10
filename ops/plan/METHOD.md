@@ -24,3 +24,6 @@ Read only README + the batch file + this. Print only test summary lines. Screens
 
 ## Clean-up tools (B32 chat)
 DB rows: Sheets connector `update_spreadsheet` + `deleteDimension` per tab (read the rows first, bottom-up per tab, then re-read to verify), `update_values` for Sequences `LastNo` (reset to the value before the run; keep the RF-2026 row at 0 and the empty Refunds tab). Drive PDFs: the Drive connector refuses to trash files the app made (`canTrash` false) — use Chrome: open the folder, select the one file, right-click › Move to bin. Keep the Log lines (audit trail). Local git in the device VM: fetch over `https://github.com/Jamal4/coreaccess.git` (ssh is not reachable there); deleting `.git/*.lock` needs the delete permission.
+
+## Runner (10 Dec)
+`tools9/run_ac_tests.sh` keeps the injected `m3t.*` dir and its full output (`<dir>.out`) when the summary shows failures; a clean run deletes both. Failure list: `grep -a "^FAIL" <dir>.out`.
