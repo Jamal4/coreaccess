@@ -8,6 +8,7 @@
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
 - Live: main deployment `AKfycbzuf7yk…` = **V162** (B31–B34 go-live V161 `bb61de1` + dialog button "Next" `3c87e0e`, 10 Dec 2026; rollback V157 = the version before B31–B34). Repo main = PR #63–#66 merged in order. Speed cache cleared after install.
 - **Banner go-live LIVE 10 Dec 2026**: main deployment = **V166** (banner-only `ae5bdda`; `/office/` page on the site via PR #68/#69). Rollback V162. Staff link = https://www.coreaccesseng.com/office/ (no Google bar). Incident: V163 guard locked everyone out (rolled back at once, fixed, tested on TEST first, then V166).
+- **B36 daily / weekly rental units LIVE 15 Dec 2026**: main deployment = **V169** (`9d45c3f`; rollback V167). Quote editor units "… / day" and "… / week" (Billing Daily / Weekly); aluminium and tower sets fill a generic name, no fixed size. Daily / Weekly lines are never auto-billed (neither one-off nor hire billing) — invoice them by hand with free invoice lines (not bound to the quoted qty / months). Server 1953 / 0. TEST V168.
 - **B35 "Sent" = a PDF exists LIVE 10 Dec 2026**: main deployment = **V167** (`3baf953`; rollback V166). Draft = saved, no PDF; Sent = its PDF exists (quote, PI, invoice, PO, RFQ, notes; challan unchanged — posting decides). Old data upgraded: 4 quotes (CAE/Q/2026/010, 011, 015, 017) Draft → Sent; live records untouched. Speed cache cleared. Repo main = PR #70 (b35-banner-plan) merged, `3f177d2`.
 - Do not touch (user, live records): CAE/J/2026/001, CAE/PI/2026/001, CAE/INV/2026/001 (and CAE/PO/2026/001 Robi). Any record made for a check = "TEST …", deleted in the same chat.
 - B24 speed core LIVE 2 Dec 2026 (V132; speed cache cleared after go-live). Server 1756 / 0.
@@ -36,5 +37,6 @@
 | B33 quote / PO / bills / expenses / stock-in + sweep (Correct quote, PO, bill, supplier payment, expense, stock-in; challan check = Reopen) | B33.md | **LIVE** V161 (`bb61de1`) |
 | B34 cross-checks + final regression (then CodeRabbit once) | B34.md | **LIVE** V161 (`bb61de1`); CodeRabbit round fixed (38 of 44), server 1936 / 0 |
 | B35 "Sent" = a PDF exists (quote, PI, invoice, PO …; challan = posting decides, unchanged) + banner removal | B35.md | **LIVE** V167 (`3baf953`); server 1949 / 0; old Drafts with a PDF → Sent (4) |
+| B36 daily / weekly rental units + generic set names | B36.md | **LIVE** V169 (`9d45c3f`); server 1953 / 0; Daily / Weekly lines invoiced by hand |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
