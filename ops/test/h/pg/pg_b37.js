@@ -54,7 +54,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   focus($('#qecu')); type($('#qecu'), 'test'); await wait(10); click(pickOp('Test Client')); await wait(10);
   focus($('#qesi')); await wait(10); click(pickOp('Tower A')); await wait(10);
   focus(cell(0, 'desc')); await wait(10); click(pickOp('tower, double width 1.35')); await wait(10);
-  ok('T1 tower set picked: Size starts empty and can be typed', cell(0, 'size').value === '' && !cell(0, 'size').readOnly && /Alu mobile tower/.test(cell(0, 'desc').value), [cell(0, 'size').value, cell(0, 'size').readOnly, cell(0, 'desc').value]);
+  ok('T1 tower set picked: Description keeps the width, Size starts empty and can be typed', cell(0, 'size').value === '' && !cell(0, 'size').readOnly && cell(0, 'desc').value === 'Alu mobile tower, double width', [cell(0, 'size').value, cell(0, 'size').readOnly, cell(0, 'desc').value]);
   focus(cell(1, 'desc')); await wait(10); click(pickOp('Ringlock standard')); await wait(10);
   ok('T2 another item: Size stays read-only (from the item)', cell(1, 'size').readOnly);
   type(cell(0, 'size'), '6 m'); type(cell(0, 'qty'), '1'); type(cell(0, 'rate'), '900'); type(cell(1, 'qty'), '10');

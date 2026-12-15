@@ -5679,7 +5679,9 @@ function qeDaily(u){return /\/\s*day$/i.test(String(u||''));}
 function qeWeekly(u){return /\/\s*week$/i.test(String(u||''));}
 function qeBaseUnit(u){return String(u||'').replace(/\s*\/\s*(month|week|day)$/i,'').trim();}
 /* the generic name of an aluminium / tower set: no fixed size in the description (the size goes in the description or Size by hand) */
-function qeGenName(x){var n=String(x.name||'');return (x.isSet||/alu/i.test(x.cat))&&/tower/i.test(n)&&n.indexOf(',')>0?n.split(',')[0].trim():n;}
+function qeGenName(x){ /* B37b: keeps the type (single / double width), drops the dimensions: "Alu mobile tower, single width 0.75 × 2.0 m, 7.25 m high" -> "Alu mobile tower, single width" */
+  var n=String(x.name||'');if(!((x.isSet||/alu/i.test(x.cat))&&/tower/i.test(n)&&n.indexOf(',')>0))return n;
+  var p=n.split(','),h=p[0].trim(),w=(p[1]||'').replace(/\s*\d.*$/,'').trim();return w?h+', '+w:h;}
 /* B37: an aluminium / tower set line has a Size the person types (the height); every other line's Size stays read-only (from the item or the measure) */
 function qeTower(x){return !!x&&(x.isSet===true||/alu/i.test(String(x.cat||'')))&&/tower/i.test(String(x.name||''));}
 function qeSzEd(l){return !l.dim&&l.basis!=='lump'&&qeTower(qeItem(l.code));}
