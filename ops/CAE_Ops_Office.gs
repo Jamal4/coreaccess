@@ -1265,7 +1265,7 @@ function oQView_(db, env, q, L) {
   var vd = qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : num(S(db, 'QuoteValidityDays', 30));
   var lines = oQLines_(db, no).map(function (l, i) {
     var it = items[String(l.ItemCode)] || {}, dim = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '';
-    var o = { n: num(l.LineNo) || i + 1, desc: String(l.Description || it.Name || ''), size: dim || String(it.Size == null ? '' : it.Size), unit: String(l.Unit || ''), qty: num(l.Qty),
+    var o = { n: num(l.LineNo) || i + 1, desc: String(l.Description || it.Name || ''), size: oQeSizeOf_(l, items), unit: String(l.Unit || ''), qty: num(l.Qty),
       months: blank(l.Months) ? '' : num(l.Months), billing: String(l.Billing || ''), optional: l.Optional === 'Yes', selected: l.Selected === 'Yes' };
     if (oIPicOf_(db, items[String(l.ItemCode)])) { o.code = String(l.ItemCode); o.pic = true; } // B2: the line's item photo (officeItemThumbs)
     if (M) { o.rate = num(l.Rate); o.amount = lineAmt(l); }
@@ -1575,13 +1575,26 @@ function oQeOld_(db, no) { // lines the 7 columns can't show without changing th
   if (n) oFail_('QOLD|' + n);
 }
 function oQeEv_(db, q) {
-  var L = oQLines_(db, q.QuoteNo).map(function (l) { return [l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected, l.DimL, l.DimW, l.DimH, l.DimN, l.RateBasis].map(function (x) { return x instanceof Date ? x.getTime() : String(x == null ? '' : x); }); });
+  var L = oQLines_(db, q.QuoteNo).map(function (l) { return [l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected, l.DimL, l.DimW, l.DimH, l.DimN, l.RateBasis].concat(oQeSzTxt_(l) ? ['S:' + oQeSzTxt_(l)] : []).map(function (x) { return x instanceof Date ? x.getTime() : String(x == null ? '' : x); }); });
   var h = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'AdvancePct', 'VATPct', 'Attention', 'Subject', 'PreparedBy', 'ValidityDays', 'YourRef', 'Notes', 'PicID', 'VATIncl', 'CashOK'].map(function (k) { var x = q[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); });
   if (oB9Sc_(q)) h.push(oB9Sc_(q)); // B9: only when set (the ev of every other quote stays as it was)
   if (oD10Sec_(q)) h.push('S:' + oD10Sec_(q)); // D10: the same way
   return oQHash_(JSON.stringify([h, L]));
 }
-function oQeSizeOf_(l, items) { var d = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '', it = items[String(l.ItemCode)]; return d || (it && !blank(it.Size) ? String(it.Size) : ''); }
+// B37: an aluminium / tower set line carries its own Size text (QuoteLines.SizeText, typed by hand: the height); the item's Size is never used for it (it only said "set on quotation")
+function oQeTower_(it) { return !!it && (oQeYes_(it.IsSet) || /alu/i.test(String(it.Category == null ? '' : it.Category).trim())) && /tower/i.test(oUncell_(it.Name)); }
+function oQeSzTxt_(l) { return String(l.SizeText == null ? '' : l.SizeText).trim(); }
+function oQeSizeOf_(l, items) {
+  var t = oQeSzTxt_(l); if (t) return oUncell_(t);
+  var d = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '', it = items[String(l.ItemCode)];
+  return d || (!oQeTower_(it) && it && !blank(it.Size) ? String(it.Size) : '');
+}
+// B37: the SizeText column (idempotent, no data touched); upgradeB37Live = the same from the editor
+function oSzUp_(db) { if (db.headers('QuoteLines').indexOf('SizeText') >= 0) return false; oB4Col_(db, 'QuoteLines', 'SizeText'); log_(db, 'Upgrade B37', '', 'QuoteLines + SizeText'); return true; }
+function upgradeB37Live() {
+  var env = oEnv_(), o = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oSzUp_(db); });
+  SpreadsheetApp.flush(); Logger.log('B37: ' + JSON.stringify(o));
+}
 function oQeSet_(db, q) { // company rates (a new quote) or the quote's own (an edit), in %
   var p = function (k, d) { return r2(num(q && !blank(q[k]) ? q[k] : S(db, k, d)) * 100); };
   return { vat: p('VATPct', 0.15), vatStd: r2(num(S(db, 'VATPct', 0.15)) * 100), at: p('ATPct', 0), ait: p('AITPct', 0), adv: r2(num(S(db, 'AdvancePct', 0.5)) * 100), validDays: num(S(db, 'QuoteValidityDays', 30)) };
@@ -1874,7 +1887,7 @@ function oCtLines_(db, qno, M) {
   var items = {}; db.rows('Items').forEach(function (i) { items[String(i.ItemCode)] = i; });
   return oQLines_(db, qno).filter(function (l) { return l.Selected === 'Yes'; }).map(function (l, i) {
     var it = items[String(l.ItemCode)] || {}, dim = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '';
-    var o = { id: String(l.LineID), n: num(l.LineNo) || i + 1, desc: oUncell_(l.Description || it.Name || ''), size: dim || String(it.Size == null ? '' : it.Size), unit: String(l.Unit || ''), qty: num(l.Qty),
+    var o = { id: String(l.LineID), n: num(l.LineNo) || i + 1, desc: oUncell_(l.Description || it.Name || ''), size: oQeSizeOf_(l, items), unit: String(l.Unit || ''), qty: num(l.Qty),
       months: blank(l.Months) ? '' : num(l.Months), fab: String(l.NeedsFab) === 'Yes' };
     if (M) { o.rate = num(l.Rate); o.amount = lineAmt(l); }
     return o;
@@ -3497,6 +3510,7 @@ function oQeArgs_(db, d, q, env) {
       if (o.RateBasis && !(qfDim_(o, i).qty > 0 && qfDim_(o, i).qty <= 1e7 && qfDim_(o, i).qty * rate <= 1e12)) oFail_('BADINPUT|' + n + 'size');
       if (o.RateBasis && units.indexOf(qfDim_(o, i).unit) < 0) oFail_('BADINPUT|' + n + 'unit');
     }
+    if (!lump && o.DimL === '' && oQeTower_(items[code]) && l.size != null && l.size !== '') o.SizeText = oCell_(oQeTxt_(l.size, 40, n + 'size')); // B37: a tower set's own size (height), typed
     return o;
   });
   if (!att && !blank(cu.ContactPerson)) att = oUncell_(cu.ContactPerson).trim() + (blank(cu.Designation) ? '' : ', ' + oUncell_(cu.Designation).trim()); // here, as text (qfSaveQuoteFull_ would copy it raw)
@@ -3681,6 +3695,7 @@ function oQSave_(token, d, cor) { // cor = {why} (B33: Correct quote on an accep
     if (cor) oB33QParty_(db, q, x.a.header.CustID, x.a.header.SiteID);
     if (q && was === 'Sent' && !cor) env.put(rk, { rev: num(q.Rev) + 1, at: env.now() }); // CR10: before the lines are written; dropped below if nothing changed
     var had = null; if (!q) { had = oStMap_(); db.rows('Quotes').forEach(function (z) { had[String(z.QuoteNo)] = 1; }); } // CR M8 run 1: a new quote that went in, then a later step threw
+    if (x.a.lines.some(function (l) { return !!l.SizeText; })) oSzUp_(db); // B37: the column first (only when a size is typed)
     if (b4.vat === 'incl') oB4Cols_(db, { VATIncl: 1 }); if (b4.cash) oB4Cols_(db, { CashOK: 1 }); // B4: the columns first, so a new row's formulas name them
     try { OB33_COR_ = !!cor; r = UI_ACTIONS_.saveQuoteFull(db, x.a); }
     catch (e) { if (rk) { var kp = true; try { var dR = env.db() || db, qR = find(dR.rows('Quotes'), 'QuoteNo', String(q.QuoteNo)); kp = !qR || oQeEv_(dR, qR) !== d.ev; } catch (e4) { kp = true; } if (!kp) env.del(rk); } // CR M8 run 4: dropped only when the quote is as it was

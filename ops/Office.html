@@ -5680,6 +5680,10 @@ function qeWeekly(u){return /\/\s*week$/i.test(String(u||''));}
 function qeBaseUnit(u){return String(u||'').replace(/\s*\/\s*(month|week|day)$/i,'').trim();}
 /* the generic name of an aluminium / tower set: no fixed size in the description (the size goes in the description or Size by hand) */
 function qeGenName(x){var n=String(x.name||'');return (x.isSet||/alu/i.test(x.cat))&&/tower/i.test(n)&&n.indexOf(',')>0?n.split(',')[0].trim():n;}
+/* B37: an aluminium / tower set line has a Size the person types (the height); every other line's Size stays read-only (from the item or the measure) */
+function qeTower(x){return !!x&&(x.isSet===true||/alu/i.test(String(x.cat||'')))&&/tower/i.test(String(x.name||''));}
+function qeSzEd(l){return !l.dim&&l.basis!=='lump'&&qeTower(qeItem(l.code));}
+function qeItemSize(x){return qeTower(x)?'':String(x.size||'');}
 function qeAmt(l){var q=qeNum(l.qty),r=qeNum(l.rate);return q===null||r===null||isNaN(q)||isNaN(r)?null:qeR2(q*r);}
 function qeOff(l){return l.opt&&!l.chosen;} /* in brackets, not in the total */
 function qeUsed(l){return !!(l.desc||l.code||l.qty!==''||l.rate!=='');}
@@ -5967,8 +5971,8 @@ function qeRowsHtml(){
     return '<tr data-r="'+i+'"'+(qeOff(l)?' class="opt"':'')+'><td class="ln">'+(i+1)+'</td>'+
       '<td class="d" data-n="Line '+(i+1)+'"><textarea class="c" rows="1" data-f="desc" placeholder="'+(P?'Pick a scope or type it':'Pick an item or type it')+'" maxlength="500" aria-label="Line '+(i+1)+' description">'+esc(l.desc)+'</textarea>'+
         '<div class="qe-tags">'+(l.code&&(qeItem(l.code)||{}).pic?qthImg(l.code):'')+(l.code?'<span class="code">'+esc(l.code)+'</span>':'')+(l.opt?'<span class="o">'+(l.chosen?'Optional — chosen by the client (in the total)':'Optional — not in the total')+'</span>':'')+(l.basis==='lump'?'<span>Lump sum</span>':'')+'</div></td>'+
-      '<td class="sz">'+(P?'<div class="qe-szw"><input class="c" data-f="size" value="'+esc(l.size)+'" readonly placeholder="📐 measure" title="From the measure (📐)" aria-label="Line '+(i+1)+' size"><button type="button" class="mini" data-a="dim" title="Measure: L × H = m², L × W × H = m³" aria-label="Measure line '+(i+1)+'">📐</button></div>':
-        '<input class="c" data-f="size" value="'+esc(l.size)+'" readonly title="From the item" aria-label="Line '+(i+1)+' size">')+'</td>'+
+      '<td class="sz">'+(P?'<div class="qe-szw"><input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="Height" title="Type the height, e.g. 6 m"':' readonly placeholder="📐 measure" title="From the measure (📐)"')+' aria-label="Line '+(i+1)+' size"><button type="button" class="mini" data-a="dim" title="Measure: L × H = m², L × W × H = m³" aria-label="Measure line '+(i+1)+'">📐</button></div>':
+        '<input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="Height" title="Type the height, e.g. 6 m"':' readonly title="From the item"')+' aria-label="Line '+(i+1)+' size">')+'</td>'+
       '<td class="q"><input class="c n" data-f="qty" inputmode="decimal" value="'+esc(l.qty)+'"'+(l.basis==='lump'||l.dim?' readonly':'')+' aria-label="Line '+(i+1)+' quantity"></td>'+
       '<td class="u"><select class="c" data-f="unit" aria-label="Line '+(i+1)+' unit">'+qeUnitOpts(l.unit)+'</select></td>'+
       (M?'<td class="ra"><input class="c n" data-f="rate" inputmode="decimal" value="'+esc(l.rate)+'" aria-label="Line '+(i+1)+' rate"></td><td class="am r" data-am>'+(a===null?'—':(qeOff(l)?'(':'')+tk(a)+(qeOff(l)?')':''))+'</td>':'')+
@@ -6082,7 +6086,7 @@ function qeItemPick(inp,i){
 function qeUseItem(i,code){
   var q=QE.q,l=q.lines[i],x=qeItem(code);if(!x||!l)return;
   if(l.dim&&x.cat!=='Project scope'){l.dim=null;if(l.basis!=='lump')l.qty='';}
-  var gn=qeGenName(x);l.code=x.code;l.desc=gn;if(!l.dim)l.size=gn!==x.name?'':(x.size||'');
+  var gn=qeGenName(x);l.code=x.code;l.desc=gn;if(!l.dim)l.size=qeTower(x)?'':(gn!==x.name?'':(x.size||''));
   if(l.basis!=='lump')l.unit=q.type==='Rental'?x.unit+' / month':q.type==='Project'&&x.cat==='Project scope'?'m² / month':x.unit;
   var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:null;l.rate=r!=null?r:'';
   QE.dirty=true;qeRedrawRows([i,q.type==='Project'&&x.cat==='Project scope'?'rate':'qty']);
@@ -6139,8 +6143,8 @@ function qeKitDlg(){
     var n=qeNum(document.getElementById('kn').value),c=document.getElementById('ks').value,x=qeItem(c);
     if(!(n>0)||Math.round(n)!==n||n>10000){dlgErr('The number of sets must be a whole number above 0.');return;}
     var add=[],mo=q.type==='Rental'?' / month':'';
-    if(mode==='1')add.push(qeLine({code:x.code,desc:x.name,size:x.size,qty:n,unit:x.unit+mo,rate:q.type==='Rental'?x.hire:x.sale}));
-    else K[c].forEach(function(p){var it=qeItem(p[0])||{code:p[0],name:p[0],unit:'pc'};add.push(qeLine({code:it.code,desc:it.name,size:it.size,qty:p[1]*n,unit:it.unit+mo,rate:q.type==='Rental'?it.hire:it.sale}));});
+    if(mode==='1')add.push(qeLine({code:x.code,desc:x.name,size:qeItemSize(x),qty:n,unit:x.unit+mo,rate:q.type==='Rental'?x.hire:x.sale}));
+    else K[c].forEach(function(p){var it=qeItem(p[0])||{code:p[0],name:p[0],unit:'pc'};add.push(qeLine({code:it.code,desc:it.name,size:qeItemSize(it),qty:p[1]*n,unit:it.unit+mo,rate:q.type==='Rental'?it.hire:it.sale}));});
     var at=q.lines.length;while(at>0&&!qeUsed(q.lines[at-1]))at--;
     if(at+add.length>200){dlgErr('A quote can have up to 200 lines.');return;}
     q.lines.splice.apply(q.lines,[at,q.lines.length-at].concat(add));QE.dirty=true;closeDlg();qeRedrawRows();toast(add.length+' line'+(add.length===1?'':'s')+' added.');
@@ -6168,7 +6172,7 @@ function qePasteDlg(){
     if(r.bad.length){dlgErr('Fix or remove the lines not understood first ('+r.bad.length+').');return;}
     var mo=q.type==='Rental'?' / month':'',at=q.lines.length;while(at>0&&!qeUsed(q.lines[at-1]))at--;
     if(at+r.ok.length>200){dlgErr('A quote can have up to 200 lines.');return;}
-    var add=r.ok.map(function(p){var x=p[0];return qeLine({code:x.code,desc:x.name,size:x.size,qty:p[1],unit:x.unit+mo,rate:q.type==='Rental'?x.hire:x.sale});});
+    var add=r.ok.map(function(p){var x=p[0];return qeLine({code:x.code,desc:x.name,size:qeItemSize(x),qty:p[1],unit:x.unit+mo,rate:q.type==='Rental'?x.hire:x.sale});});
     q.lines.splice.apply(q.lines,[at,q.lines.length-at].concat(add));QE.dirty=true;closeDlg();qeRedrawRows();toast(add.length+' rows added.');};
   setTimeout(function(){if(my===DLG.seq)document.getElementById('pt').focus();},30);
 }
@@ -6214,7 +6218,7 @@ function qeSave(pdf){
   box.innerHTML='';
   var b1=document.getElementById('qesave');if(b1&&b1.disabled)return;
   var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim()||((qeCust()||{}).contact||''),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,sc:scOk(q.sc),sector:qeSec(q.sector),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
-    lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};o.rate=qeNum(l.rate)||0;return o;})};
+    lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};if(qeSzEd(l)&&String(l.size||'').trim())o.size=String(l.size).trim();o.rate=qeNum(l.rate)||0;return o;})};
   var cu=qeCust(),si=qeSite(),s={d:d,q:JSON.parse(JSON.stringify(q)),qd:QE.d,cust:cu?cu.name:'',project:si?si.project:'',type:q.type};
   if(!J)J=QE.job={id:++QB.n,busy:false,next:null,pdf:false,no:q.no||'',ev:q.ev};
   if(pdf)J.pdf=true;

@@ -70,6 +70,7 @@ uiQuoteLines_ = function (db, lines, type) {
     var d = pre[i].d || {};
     r.DimL = d.L || ''; r.DimW = d.W || ''; r.DimH = d.H || ''; r.DimN = d.N || ''; r.RateBasis = d.basis || '';
   });
+  if (db.headers('QuoteLines').indexOf('SizeText') >= 0) out.forEach(function (r, i) { r.SizeText = qfStr_(pre[i].o.SizeText); }); // B37: the tower set's own size text
   return out;
 };
 // Quote PDF: measurement under the description
