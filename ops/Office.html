@@ -5685,7 +5685,9 @@ function qeGenName(x){ /* B37b: keeps the type (single / double width), drops th
 /* B37: an aluminium / tower set line has a Size the person types (the height); every other line's Size stays read-only (from the item or the measure) */
 function qeTower(x){return !!x&&(x.isSet===true||/alu/i.test(String(x.cat||'')))&&/tower/i.test(String(x.name||''));}
 function qeSzEd(l){return !l.dim&&l.basis!=='lump'&&qeTower(qeItem(l.code));}
-function qeItemSize(x){return qeTower(x)?'':String(x.size||'');}
+/* B38: a tower line's Size starts as "2.0 mL x <width> mW x 6.0 mH" (single 0.75 / double 1.35 from the item name); the person edits the height (3-11 m) */
+function qeTwSize(x){var n=String(x.name||''),w=/double\s+width/i.test(n)?'1.35':/single\s+width/i.test(n)?'0.75':'';return w?'2.0 mL x '+w+' mW x 6.0 mH':'';}
+function qeItemSize(x){return qeTower(x)?qeTwSize(x):String(x.size||'');}
 function qeAmt(l){var q=qeNum(l.qty),r=qeNum(l.rate);return q===null||r===null||isNaN(q)||isNaN(r)?null:qeR2(q*r);}
 function qeOff(l){return l.opt&&!l.chosen;} /* in brackets, not in the total */
 function qeUsed(l){return !!(l.desc||l.code||l.qty!==''||l.rate!=='');}
@@ -5973,8 +5975,8 @@ function qeRowsHtml(){
     return '<tr data-r="'+i+'"'+(qeOff(l)?' class="opt"':'')+'><td class="ln">'+(i+1)+'</td>'+
       '<td class="d" data-n="Line '+(i+1)+'"><textarea class="c" rows="1" data-f="desc" placeholder="'+(P?'Pick a scope or type it':'Pick an item or type it')+'" maxlength="500" aria-label="Line '+(i+1)+' description">'+esc(l.desc)+'</textarea>'+
         '<div class="qe-tags">'+(l.code&&(qeItem(l.code)||{}).pic?qthImg(l.code):'')+(l.code?'<span class="code">'+esc(l.code)+'</span>':'')+(l.opt?'<span class="o">'+(l.chosen?'Optional — chosen by the client (in the total)':'Optional — not in the total')+'</span>':'')+(l.basis==='lump'?'<span>Lump sum</span>':'')+'</div></td>'+
-      '<td class="sz">'+(P?'<div class="qe-szw"><input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="Height" title="Type the height, e.g. 6 m"':' readonly placeholder="📐 measure" title="From the measure (📐)"')+' aria-label="Line '+(i+1)+' size"><button type="button" class="mini" data-a="dim" title="Measure: L × H = m², L × W × H = m³" aria-label="Measure line '+(i+1)+'">📐</button></div>':
-        '<input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="Height" title="Type the height, e.g. 6 m"':' readonly title="From the item"')+' aria-label="Line '+(i+1)+' size">')+'</td>'+
+      '<td class="sz">'+(P?'<div class="qe-szw"><input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="L x W x H" title="Length and width are set by the tower; change the height (3 to 11 m), e.g. 2.0 mL x 1.35 mW x 6.0 mH"':' readonly placeholder="📐 measure" title="From the measure (📐)"')+' aria-label="Line '+(i+1)+' size"><button type="button" class="mini" data-a="dim" title="Measure: L × H = m², L × W × H = m³" aria-label="Measure line '+(i+1)+'">📐</button></div>':
+        '<input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="L x W x H" title="Length and width are set by the tower; change the height (3 to 11 m), e.g. 2.0 mL x 1.35 mW x 6.0 mH"':' readonly title="From the item"')+' aria-label="Line '+(i+1)+' size">')+'</td>'+
       '<td class="q"><input class="c n" data-f="qty" inputmode="decimal" value="'+esc(l.qty)+'"'+(l.basis==='lump'||l.dim?' readonly':'')+' aria-label="Line '+(i+1)+' quantity"></td>'+
       '<td class="u"><select class="c" data-f="unit" aria-label="Line '+(i+1)+' unit">'+qeUnitOpts(l.unit)+'</select></td>'+
       (M?'<td class="ra"><input class="c n" data-f="rate" inputmode="decimal" value="'+esc(l.rate)+'" aria-label="Line '+(i+1)+' rate"></td><td class="am r" data-am>'+(a===null?'—':(qeOff(l)?'(':'')+tk(a)+(qeOff(l)?')':''))+'</td>':'')+
@@ -6088,7 +6090,7 @@ function qeItemPick(inp,i){
 function qeUseItem(i,code){
   var q=QE.q,l=q.lines[i],x=qeItem(code);if(!x||!l)return;
   if(l.dim&&x.cat!=='Project scope'){l.dim=null;if(l.basis!=='lump')l.qty='';}
-  var gn=qeGenName(x);l.code=x.code;l.desc=gn;if(!l.dim)l.size=qeTower(x)?'':(gn!==x.name?'':(x.size||''));
+  var gn=qeGenName(x);l.code=x.code;l.desc=gn;if(!l.dim)l.size=qeTower(x)?qeTwSize(x):(gn!==x.name?'':(x.size||''));
   if(l.basis!=='lump')l.unit=q.type==='Rental'?x.unit+' / month':q.type==='Project'&&x.cat==='Project scope'?'m² / month':x.unit;
   var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:null;l.rate=r!=null?r:'';
   QE.dirty=true;qeRedrawRows([i,q.type==='Project'&&x.cat==='Project scope'?'rate':'qty']);
