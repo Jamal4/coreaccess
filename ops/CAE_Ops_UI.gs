@@ -300,7 +300,7 @@ function uiSaveSite_(db, a) {
   log_(db, 'Site added', id, a.custId + ' · ' + s.Project);
   return id;
 }
-var UI_BILLING_ = ['', 'One-off', 'Monthly', 'Milestone'];
+var UI_BILLING_ = ['', 'One-off', 'Monthly', 'Weekly', 'Daily', 'Milestone'];
 function uiQuoteLines_(db, lines, type) {
   var units = uiList_(db, 'Unit');
   if (!lines || !lines.length) throw new Error('Add at least one line');
@@ -311,7 +311,8 @@ function uiQuoteLines_(db, lines, type) {
     if (unit && units.indexOf(String(unit)) < 0) throw new Error(n + 'unit "' + unit + '" is not in Lists › Unit');
     if (!(num(l.Qty) > 0)) throw new Error(n + 'quantity must be more than 0');
     if (num(l.Rate) < 0) throw new Error(n + 'rate cannot be negative');
-    if (UI_BILLING_.indexOf(bill) < 0) throw new Error(n + 'billing must be One-off, Monthly or Milestone');
+    if (UI_BILLING_.indexOf(bill) < 0) throw new Error(n + 'billing must be One-off, Monthly, Weekly, Daily or Milestone');
+    if ((bill === 'Daily' || bill === 'Weekly') && (num(l.Months) > 0 || type === 'Sale')) throw new Error(n + 'a Daily / Weekly line is a rental / project line priced per day / week — leave months blank');
     if (bill === 'Monthly' && !(num(l.Months) > 0)) throw new Error(n + 'a Monthly line needs months');
     if (bill === 'Milestone' && num(l.Months) > 0) throw new Error(n + 'a Milestone line is a lump sum — leave months blank');
     if (bill === 'Milestone' && type === 'Sale') throw new Error(n + 'milestone billing is for Project / Service / Rental quotes');
@@ -598,7 +599,7 @@ function quoteForm(r){var h=r?r.header:{QuoteType:'Rental',QuoteDate:D.today,VAT
   var L=[],list=el('div'),tots=el('div');
   function addLine(l){l=l||{Qty:1,Selected:'Yes',Optional:'No'};var c={};
     c.it=sel(itemOpts(),l.ItemCode||'','— no item (free text) —');c.ds=inp(l.Description);c.un=sel(D.lists.Unit,l.Unit||'','—');c.qt=inp(l.Qty,'number');c.mo=inp(l.Months,'number','—');
-    c.bi=sel(['One-off','Monthly','Milestone'],l.Billing||'','auto');c.ra=inp(l.Rate,'number');var op=chk(l.Optional==='Yes','Optional'),se=chk(l.Selected!=='No','Included');c.op=op.input;c.se=se.input;c.amt=el('b');
+    c.bi=sel(['One-off','Monthly','Weekly','Daily','Milestone'],l.Billing||'','auto');c.ra=inp(l.Rate,'number');var op=chk(l.Optional==='Yes','Optional'),se=chk(l.Selected!=='No','Included');c.op=op.input;c.se=se.input;c.amt=el('b');
     c.it.onchange=function(){var x=item(c.it.value),t=F.QuoteType.value;if(x){c.ds.value=x.name;c.un.value=x.unit||'';c.ra.value=(t==='Sale'?x.sale:x.hire)||'';
       if((t==='Rental'||t==='Project')&&x.hire&&!c.mo.value&&F.HireMonths.value)c.mo.value=F.HireMonths.value;}upd();};
     c.bi.onchange=function(){if(c.bi.value==='Milestone')c.mo.value='';upd();};
