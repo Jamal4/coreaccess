@@ -520,7 +520,7 @@ function oneOffLines_(db, q, job) {
   if (!q) return [];
   var items = db.rows('Items');
   return quoteLines(db, q.QuoteNo).filter(function (l) {
-    if (num(l.Months) > 0 || isMilestone(l)) return false;
+    if (num(l.Months) > 0 || isMilestone(l) || /^(Daily|Weekly)$/.test(String(l.Billing || ''))) return false; // a per-day / per-week line is not a one-off charge (invoice it by hand)
     var it = find(items, 'ItemCode', l.ItemCode);
     return !(job.HireBasis === 'Item' && it && it.StockTracked === 'Yes');
   }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: l.Description, Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }; });

@@ -647,7 +647,7 @@ function upgradeO3(db, o) {
   if (db.ensureTab('Milestones', ['MilestoneID', 'QuoteNo', 'JobNo', 'StageNo', 'Stage', 'Pct', 'Amount', 'Status', 'ReachedDate', 'InvNo', 'Notes'], ['Amount'])) done.push('Milestones tab');
   if (db.ss) {
     var s = db.sheet('QuoteLines'), j = db.headers('QuoteLines').indexOf('Billing') + 1;
-    s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['One-off', 'Monthly', 'Milestone'], true).setAllowInvalid(false).build());
+    s.getRange(2, j, Math.max(s.getMaxRows() - 1, 1), 1).setDataValidation(SpreadsheetApp.newDataValidation().requireValueInList(['One-off', 'Monthly', 'Weekly', 'Daily', 'Milestone'], true).setAllowInvalid(false).build());
     var m = db.sheet('Milestones'), mh = db.headers('Milestones');
     m.getRange(2, mh.indexOf('Pct') + 1, 999, 1).setNumberFormat('0%');
     m.getRange(2, mh.indexOf('Amount') + 1, 999, 1).setNumberFormat('#,##0.00');

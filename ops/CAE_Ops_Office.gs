@@ -1523,7 +1523,7 @@ var OQE_SCOPE_CAT_ = 'Project scope';
 var OQE_RATE_ = { n: 60, sec: 600 }; // writes per login per 10 min (customers, projects, quotes)
 function oQeYes_(v) { return String(v) === 'Yes'; }
 function oQeActive_(it) { var s = String(it.Status == null ? '' : it.Status).trim(); return s === '' || s === 'Active'; }
-function oQeUnit_(u) { var s = String(u == null ? '' : u).trim(), m = s.match(/^(.*?)\s*\/\s*month$/i); return m ? { u: m[1].trim(), mo: true } : { u: s, mo: false }; }
+function oQeUnit_(u) { var s = String(u == null ? '' : u).trim(), m = s.match(/^(.*?)\s*\/\s*(month|week|day)$/i); return m ? { u: m[1].trim(), mo: m[2].toLowerCase() === 'month', wk: m[2].toLowerCase() === 'week', dy: m[2].toLowerCase() === 'day' } : { u: s, mo: false, wk: false, dy: false }; }
 function oQeKey_(v) {
   var s = oUncell_(v).normalize('NFC').toLowerCase().replace(/&/g, ' and ').replace(/[^\p{L}\p{N}\p{M}]+/gu, ' ').trim();
   var k = (' ' + s + ' ').replace(/ (the|ltd|limited|co|company|plc|pvt|private|inc|llc|corp|corporation)(?= )/g, ' ').replace(/\s+/g, '');
@@ -1613,7 +1613,7 @@ function officeQuoteForm(token, no, cor) {
       attention: oUncell_(q.Attention), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q), vat: oB4Mode_(q), cash: cashOk_(q), sc: oB9Sc_(q), sector: oD10Sec_(q),
       lines: oQLines_(db, q.QuoteNo).map(function (l) {
         var mo = num(l.Months) > 0, lump = String(l.RateBasis) === 'Lump sum', dim = !blank(l.DimL) || !blank(l.DimH);
-        var o = { code: String(l.ItemCode || ''), desc: oUncell_(l.Description), size: oQeSizeOf_(l, items), qty: num(l.Qty), unit: String(l.Unit || '') + (mo ? ' / month' : ''),
+        var o = { code: String(l.ItemCode || ''), desc: oUncell_(l.Description), size: oQeSizeOf_(l, items), qty: num(l.Qty), unit: String(l.Unit || '') + (mo ? ' / month' : String(l.Billing) === 'Daily' ? ' / day' : String(l.Billing) === 'Weekly' ? ' / week' : ''),
           opt: l.Optional === 'Yes', chosen: l.Optional === 'Yes' && l.Selected === 'Yes', basis: lump ? 'lump' : 'unit', dim: dim && !lump ? { L: blank(l.DimL) ? '' : num(l.DimL), W: blank(l.DimW) ? '' : num(l.DimW), H: blank(l.DimH) ? '' : num(l.DimH), N: blank(l.DimN) ? '' : num(l.DimN) } : null };
         if (M) o.rate = num(l.Rate);
         return o;
@@ -3480,13 +3480,13 @@ function oQeArgs_(db, d, q, env) {
     if (l.basis != null && l.basis !== 'lump' && l.basis !== 'unit') oFail_('BADINPUT|' + n + 'rate basis');
     var u = typeof l.unit === 'string' && l.unit.length <= 40 ? oQeUnit_(l.unit) : oFail_('BADINPUT|' + n + 'unit');
     if (lump) u.u = 'lot';
-    if (units.indexOf(u.u) < 0 || (u.mo && (type === 'Sale' || type === 'Service'))) oFail_('BADINPUT|' + n + 'unit');
+    if (units.indexOf(u.u) < 0 || ((u.mo || u.dy || u.wk) && (type === 'Sale' || type === 'Service'))) oFail_('BADINPUT|' + n + 'unit');
     var qty = lump ? 1 : oQeNum_(l.qty, 0.001, 1e7, 3, n + 'qty'); if (!(qty > 0)) oFail_('BADINPUT|' + n + 'qty');
     var rate = oQeNum_(l.rate, 0, 1e9, 2, n + 'rate');
     if (l.opt != null && typeof l.opt !== 'boolean') oFail_('BADINPUT|' + n + 'optional');
     if (l.chosen != null && typeof l.chosen !== 'boolean') oFail_('BADINPUT|' + n + 'optional');
     if (qty * rate > 1e12) oFail_('BADINPUT|' + n + 'amount'); // an optional line the client chose (chosen) stays in the total
-    var o = { ItemCode: code, Description: oCell_(desc), Unit: u.u, Qty: qty, Rate: rate, Billing: u.mo ? 'Monthly' : 'One-off', Months: u.mo ? 1 : '',
+    var o = { ItemCode: code, Description: oCell_(desc), Unit: u.u, Qty: qty, Rate: rate, Billing: u.mo ? 'Monthly' : u.dy ? 'Daily' : u.wk ? 'Weekly' : 'One-off', Months: u.mo ? 1 : '',
       Optional: l.opt === true ? 'Yes' : 'No', Selected: l.opt === true && l.chosen !== true ? 'No' : 'Yes', DimL: '', DimW: '', DimH: '', DimN: '', RateBasis: lump ? 'Lump sum' : '' };
     if (l.dim != null && !lump) {
       if (typeof l.dim !== 'object' || Array.isArray(l.dim)) oFail_('BADINPUT|' + n + 'size');
@@ -3732,7 +3732,7 @@ function oQePdfGrid_(db, no, spec) {
   g.cols = [{ h: 'No.', w: 24, al: 'C' }, { h: 'Description', w: 160 }, { h: 'Size', w: 70 }, { h: 'Qty', w: 36, al: 'R' }, { h: 'Unit', w: 50 }, { h: 'Rate (BDT)', w: 57, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
   g.rows = lines.map(function (l, i) {
     var amt = lineAmt(l), off = l.Selected !== 'Yes', m = blank(l.Months) ? 0 : num(l.Months), ms = typeof isMilestone === 'function' && isMilestone(l);
-    var u = dash(l.Unit) + (ms ? ' (stages)' : m > 0 ? ' / month' : '') + (m > 1 && !ms ? ' × ' + qtyTxt(m) : '');
+    var u = dash(l.Unit) + (ms ? ' (stages)' : m > 0 ? ' / month' : String(l.Billing) === 'Daily' ? ' / day' : String(l.Billing) === 'Weekly' ? ' / week' : '') + (m > 1 && !ms ? ' × ' + qtyTxt(m) : '');
     if (m > 1 && !ms) more = true;
     return [String(i + 1), (l.Optional === 'Yes' ? 'Optional: ' : '') + dash(l.Description), oQeSizeOf_(l, items) || '—', qtyTxt(l.Qty), u, tk(l.Rate), off ? '(' + tk(amt) + ')' : tk(amt)];
   });
