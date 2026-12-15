@@ -38,5 +38,6 @@
 | B34 cross-checks + final regression (then CodeRabbit once) | B34.md | **LIVE** V161 (`bb61de1`); CodeRabbit round fixed (38 of 44), server 1936 / 0 |
 | B35 "Sent" = a PDF exists (quote, PI, invoice, PO …; challan = posting decides, unchanged) + banner removal | B35.md | **LIVE** V167 (`3baf953`); server 1949 / 0; old Drafts with a PDF → Sent (4) |
 | B36 daily / weekly rental units + generic set names | B36.md | **LIVE** V169 (`9d45c3f`); server 1953 / 0; Daily / Weekly lines invoiced by hand |
+| B37 editable per-line Size on aluminium / tower set lines (SizeText) | B37.md | built, in test |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
