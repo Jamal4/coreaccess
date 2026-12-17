@@ -96,4 +96,19 @@
           // #5 makeInvoice_ extra: only fields the header does not set; the bill ensures the TsOp column first
           var mk = makeInvoice_(db, J(), 'Service', oDayCell_(TD), null, null, [{ ItemCode: '', Description: 'B41 x', Unit: 'lot', Qty: 1, Months: '', Rate: 10 }], { InvNo: 'HACK', Kind: 'Final', TsOp: 'zz' });
           EQ('B41-18 #5 extra cannot override InvNo / Kind of the header (TsOp is taken); the bill made TsOp exist before it wrote', [mk.no !== 'HACK', String(inv(mk.no).Kind), String(inv(mk.no).TsOp), db.headers('Invoices').indexOf('TsOp') >= 0].join('|'), 'true|Service|zz|true');
+          // ---- CodeRabbit local round 2 (cr_b41b.json): PDF order after two close edits of a Sent invoice; Sent + a part receipt is locked
+          var G41 = (function () { return this; })(), kD41 = G41.DriveApp, kM41 = QF5_STUB_.make, bin41 = [], n41 = 0, calls41 = 0, fid41 = function () { return 'B41PDF' + (++n41) + 'abcdefghijklmnopqrstuvwx'; }, url41 = function (f) { return 'https://drive.google.com/file/d/' + f + '/view'; }, nw41 = '', old41 = '';
+          G41.DriveApp = { getFileById: function (i) { return { getId: function () { return i; }, setTrashed: function () { bin41.push(i); }, isTrashed: function () { return false; }, getDateCreated: function () { return new Date(1000 + n41); } }; } };
+          try {
+            db.update('Invoices', inv(a.no), { Status: 'Sent' }); rc(); var eo = byId(id[0]);
+            QF5_STUB_.make = function () { // call 1 = the render of the older save: while it runs, a newer save is made and its own render finishes first (call 2)
+              var c = ++calls41, f = fid41(); if (c === 1) { old41 = f; var en = byId(id[0]); W(function () { return officeTsSave(tH, jx, [{ id: id[0], ver: en.v, date: D(1), worker: 'Ali', type: 'Normal', qty: 7, rate: 150, note: '' }]); }); } else if (c === 2) nw41 = f;
+              return { url: url41(f), doc: '', file: 'x.pdf', placeholders: 0 };
+            };
+            var s41 = W(function () { return officeTsSave(tH, jx, [{ id: id[0], ver: eo.v, date: D(1), worker: 'Ali', type: 'Normal', qty: 8, rate: 150, note: '' }]); });
+            EQ('B41-19 two close edits of a Sent invoice, the older render finishing last: its PDF is not linked (STALE -> pdfErr, file binned); the invoice keeps the newer revision\'s PDF and lines', [s41.pdfErr, calls41, !!nw41 && String(inv(a.no).PDF) === url41(nw41), bin41.join() === old41, byId(id[0]).q, lines(a.no).map(function (l) { return l.Qty + '@' + l.Rate; }).join()].join('|'), '1|2|true|true|7|7@150');
+          } finally { G41.DriveApp = kD41; QF5_STUB_.make = kM41; }
+          var al41 = nextIds(db, 'AL', 1)[0]; db.insert('Allocations', [{ AllocID: al41, PayID: 'MR-B41-PART', DocType: 'INV', DocNo: a.no, Amount: 1 }]);
+          var e0k = byId(id[0]), q0k = e0k.q;
+          EQ('B41-20 Status Sent + a part receipt of any amount (Tk 1): the entry shows lk PAID, edit and delete are refused TSBILLED PAID, the status stays Sent, nothing changes', [String(inv(a.no).Status), e0k.lk, sv(5, e0k.v), W(function () { return E(function () { officeTsDel(tH, jx, id[0], e0k.v); }); }), byId(id[0]).q === q0k].join('|'), ['Sent', 'PAID', 'TSBILLED|' + a.no + '|PAID', 'TSBILLED|' + a.no + '|PAID', 'true'].join('|'));
         } catch (e) { eq('B41 block ran: ' + LAST, String(e && e.stack || e).slice(0, 300), 'ok'); } })();
