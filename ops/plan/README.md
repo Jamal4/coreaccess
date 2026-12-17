@@ -47,6 +47,6 @@
 | B38 Alu mobile tower single / double width + Size "2.0 mL x W mW x 6.0 mH" prefill | B38.md | **LIVE** V175 (`edabc4d`; rollback V172); page only; pg_b37 9 |
 | B39 Manpower supply + Subcontract quote types | B39.md | **LIVE** V178 (`c850f1c`; rollback V175); server 2003 / 0; pg_b39 12 |
 | B40 Timesheets (bill Manpower / Subcontract from entered lines) | B40.md | **LIVE** V181 (`1192b42`; rollback V178); server 2044 / 0; pg_b40 15 |
-| B41 edit billed timesheet entries until payment + PDF totals block + B40 CodeRabbit round 2 | B41.md | built, branch `b41-ts-edit` (`b609915`), not installed; server 2059 / 0; pg_b40 16 |
+| B41 edit billed timesheet entries until payment + PDF totals block + B40 CodeRabbit round 2 | B41.md | **LIVE** V183 (`b609915`; rollback V181); server 2059 / 0; pg_b40 16; local CodeRabbit: 8 findings open for the next chat |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
