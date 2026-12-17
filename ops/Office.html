@@ -3068,12 +3068,12 @@ function tsNorm(r){r=chObj(r);var j=chObj(r.job),d=chObj(r.defs),c=chObj(r.can),
     defs:{hour:chN(d.hour),dayHours:chN(d.dayHours)||10,otMult:chN(d.otMult)||1.5,ot:chN(d.ot),shift:chN(d.shift),m3:chN(d.m3),day:chN(d.day)},cycle:cuS(r.cycle)||'Monthly',
     trades:cuArr(r.trades).map(function(t){t=chObj(t);return {name:cuS(t.name),hour:chN(t.hour)};}).filter(function(t){return t.name;}),
     today:isDay(r.today)?r.today:'',can:{write:c.write===true,bill:c.bill===true},vat:{pct:chN(v.pct),incl:v.incl===true},
-    entries:cuArr(r.entries).map(function(e){e=chObj(e);return {id:cuS(e.id),d:isDay(e.d)?e.d:'',w:cuS(e.w),t:cuS(e.t),q:chN(e.q),r:chN(e.r),a:chN(e.a),n:cuS(e.n),st:cuS(e.st)||'Open',inv:cuS(e.inv)};}).filter(function(e){return e.id;})};}
+    entries:cuArr(r.entries).map(function(e){e=chObj(e);return {id:cuS(e.id),d:isDay(e.d)?e.d:'',w:cuS(e.w),t:cuS(e.t),q:chN(e.q),r:chN(e.r),a:chN(e.a),n:cuS(e.n),st:cuS(e.st)||'Open',inv:cuS(e.inv),v:cuS(e.v)};}).filter(function(e){return e.id;})};}
 function tsPlanNorm(r){r=chObj(r);return {lines:cuArr(r.lines).map(function(l){l=chObj(l);return {desc:cuS(l.desc),unit:cuS(l.unit),qty:chN(l.qty),rate:chN(l.rate),amt:chN(l.amt)};}),sub:chN(r.sub),vatPct:chN(r.vatPct),incl:r.incl===true,vat:chN(r.vat),total:chN(r.total),adv:chN(r.adv),due:chN(r.due),n:chN(r.n)};}
 function tsNew(from){var v=TS.v,last=TS.rows[TS.rows.length-1],t=from?from.t:v.job.type==='Subcontract'?'m3':'Normal';
-  return {id:'',d:from?from.d:(last&&last.d)||v.today,w:from?from.w:'',t:t,q:'',r:num2(tsRate(t,from?from.w:'')),n:'',st:'Open',inv:'',a:0,dirty:true,nw:true,rt:false};}
+  return {id:'',d:from?from.d:(last&&last.d)||v.today,w:from?from.w:'',t:t,q:'',r:num2(tsRate(t,from?from.w:'')),n:'',st:'Open',inv:'',v:'',a:0,dirty:true,nw:true,rt:false};}
 function tsLoadView(v){var keep=TS.sel;TS.v=v;TS.sel={};
-  TS.rows=v.entries.map(function(e){if(e.st==='Open'&&keep[e.id])TS.sel[e.id]=true;return {id:e.id,d:e.d,w:e.w,t:e.t,q:num2(e.q),r:num2(e.r),n:e.n,st:e.st,inv:e.inv,a:e.a,dirty:false,nw:false,rt:true};});
+  TS.rows=v.entries.map(function(e){if(e.st==='Open'&&keep[e.id])TS.sel[e.id]=true;return {id:e.id,d:e.d,w:e.w,t:e.t,q:num2(e.q),r:num2(e.r),n:e.n,st:e.st,inv:e.inv,v:e.v,a:e.a,dirty:false,nw:false,rt:true};});
   if(v.can.write)TS.rows.push(tsNew(null));}
 function tsDirty(){return TS.rows.some(function(r){return r.dirty&&(!r.nw||String(r.w).trim()!==''||tsN(r.q)>0);});}
 
@@ -3101,7 +3101,7 @@ function tsListDraw(){var L=document.getElementById('tlist');if(!L||!TS.list)ret
 
 /* ---- one job ---- */
 function viewTsJob(no){
-  document.title='Core Access · Timesheet '+no;TS.v=null;TS.rows=[];TS.sel={};TS.from='';TS.to='';TS.plan=null;TS.nonce='';TS.idate='';var my=++TS.seq;
+  document.title='Core Access · Timesheet '+no;TS.v=null;TS.rows=[];TS.sel={};TS.from='';TS.to='';TS.plan=null;TS.nonce='';TS.idate='';TS.saving=false;var my=++TS.seq;
   shell('Timesheet · '+no,'<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="back">'+ic('back')+' Timesheets</button><span class="grow"></span><span id="tssave"></span></div><div id="tsbody"><div class="empty">Loading entries…</div></div>');
   document.getElementById('back').onclick=function(){viewTs();};
   call('officeTsGet',S.token,no).then(function(r){if(my!==TS.seq||!document.getElementById('tsbody'))return;tsLoadView(tsNorm(r));tsMon();tsPage();},
@@ -3145,21 +3145,22 @@ function tsEdit(t){var i=+t.getAttribute('data-i'),f=t.getAttribute('data-f'),r=
   var a=document.querySelector('#tsrows .tsa[data-i="'+i+'"]');if(a)a.textContent=tsN(r.q)>0?tk(tsAmt(r)):'';
   if(f==='w'||f==='d'||f==='t'||f==='q'||f==='r'){tsSave();tsHint();tsSum();tsBillDraw(true);}else tsSave();}
 function tsSave(){var S0=document.getElementById('tssave');if(!S0)return;var n=TS.rows.filter(function(r){return r.dirty&&(!r.nw||String(r.w).trim()!==''||tsN(r.q)>0);}).length;
-  S0.innerHTML=n?'<span class="tsun">'+n+' unsaved row'+(n===1?'':'s')+'</span> <button type="button" class="btn btn-primary btn-sm" id="tsgo">Save</button>':'';
+  S0.innerHTML=n?'<span class="tsun">'+n+' unsaved row'+(n===1?'':'s')+'</span> <button type="button" class="btn btn-primary btn-sm" id="tsgo"'+(TS.saving?' disabled':'')+'>'+(TS.saving?'Saving…':'Save')+'</button>':'';
   var g=document.getElementById('tsgo');if(g)g.onclick=tsSaveGo;}
 function tsErr(h){var e=document.getElementById('tserr');if(e)e.innerHTML=h?'<div class="msg err">'+ic('alert')+'<div>'+h+'</div></div>':'';}
-function tsSaveGo(){var no=TS.v.job.no,rows=[],bad=0,b=document.getElementById('tsgo');
+function tsSaveGo(){if(TS.saving)return;var no=TS.v.job.no,rows=[],bad=0,b=document.getElementById('tsgo');
   TS.rows.forEach(function(r,i){if(!r.dirty||(r.nw&&String(r.w).trim()===''&&tsN(r.q)<=0))return;if(!tsOk(r)){bad=i+1;return;}
-    var o={date:r.d,worker:r.w.trim(),type:r.t,qty:tsN(r.q),rate:tsN(r.r),note:r.n.trim()};if(r.id)o.id=r.id;rows.push(o);});
+    var o={date:r.d,worker:r.w.trim(),type:r.t,qty:tsN(r.q),rate:tsN(r.r),note:r.n.trim()};if(r.id){o.id=r.id;o.ver=r.v;}rows.push(o);});
   if(bad)return tsErr('Row <b>'+bad+'</b>: fill the date, the worker or trade, the hours (or m³) and the rate.');
-  if(!rows.length)return;tsErr('');busyBtn(b,true,'Saving…');var my=TS.seq;
-  call('officeTsSave',S.token,no,rows).then(function(r){if(my!==TS.seq)return;tsLoadView(tsNorm(r));tsRowsDraw();toast('Saved '+rows.length+' row'+(rows.length===1?'':'s')+'.');},
-    function(m){if(my!==TS.seq)return;busyBtn(b,false);if(srvGate(m))return;tsErr(errText(m));if(/^(NOTFOUND|STALE|TSBILLED)/.test(code(m)))tsReload();});}
+  if(!rows.length)return;tsErr('');TS.saving=true;busyBtn(b,true,'Saving…');var my=TS.seq;
+  call('officeTsSave',S.token,no,rows).then(function(r){TS.saving=false;if(my!==TS.seq)return;tsLoadView(tsNorm(r));tsRowsDraw();toast('Saved '+rows.length+' row'+(rows.length===1?'':'s')+'.');},
+    function(m){TS.saving=false;if(my!==TS.seq)return;tsSave();if(srvGate(m))return;tsErr(errText(m));if(/^(NOTFOUND|STALE|TSBILLED)/.test(code(m)))tsReload();});}
 function tsReload(){var no=TS.v.job.no,my=TS.seq;call('officeTsGet',S.token,no).then(function(r){if(my!==TS.seq)return;tsLoadView(tsNorm(r));tsRowsDraw();});}
 function tsDel(i){var r=TS.rows[i];if(!r)return;
   if(r.nw||!r.id){TS.rows.splice(i,1);if(!TS.rows.length&&TS.v.can.write)TS.rows.push(tsNew(null));return tsRowsDraw();}
-  var my=TS.seq;call('officeTsDel',S.token,TS.v.job.no,r.id).then(function(v){if(my!==TS.seq)return;tsLoadView(tsNorm(v));tsRowsDraw();toast('Entry deleted.');},
-    function(m){if(my!==TS.seq)return;if(srvGate(m))return;tsErr(errText(m));if(/^(NOTFOUND|TSBILLED)/.test(code(m)))tsReload();});}
+  if(tsDirty())return tsErr('Save your changes first, then delete this entry.');tsErr('');
+  var my=TS.seq;call('officeTsDel',S.token,TS.v.job.no,r.id,r.v).then(function(v){if(my!==TS.seq)return;tsLoadView(tsNorm(v));tsRowsDraw();toast('Entry deleted.');},
+    function(m){if(my!==TS.seq)return;if(srvGate(m))return;tsErr(errText(m));if(/^(NOTFOUND|STALE|TSBILLED)/.test(code(m)))tsReload();});}
 
 /* ---- suggestions: overtime after the paid day, the minimum day — never forced ---- */
 function tsHints(){var D=TS.v.defs,g={},out=[];
@@ -3215,13 +3216,13 @@ function tsBillDraw(plan){var B=document.getElementById('tsbill');if(!B||!TS.v)r
   var di=document.getElementById('tsidate');if(di)di.onchange=function(){TS.idate=this.value;};
   var mk=document.getElementById('tsmk');if(mk)mk.onclick=tsMake;document.getElementById('tspdf').onclick=tsPdf;
   if(plan&&v.can.bill)tsPlan();}
-function tsPlan(){var P=document.getElementById('tsplan');if(!P||!TS.v||!TS.v.can.bill)return;if(tsDirty()||!tsSelIds().length){TS.plan=null;return;}
-  var my=++TS.pseq;call('officeTsPlan',S.token,tsArgs()).then(function(r){if(my!==TS.pseq||!document.getElementById('tsplan'))return;var p=TS.plan=tsPlanNorm(r),P2=document.getElementById('tsplan');
+function tsPlan(){var P=document.getElementById('tsplan');if(!P||!TS.v||!TS.v.can.bill)return;TS.plan=null;var mk0=document.getElementById('tsmk');if(mk0)mk0.disabled=true;if(tsDirty()||!tsSelIds().length){++TS.pseq;return;}
+  var my=++TS.pseq;call('officeTsPlan',S.token,tsArgs()).then(function(r){if(my!==TS.pseq||!document.getElementById('tsplan'))return;var p=TS.plan=tsPlanNorm(r),P2=document.getElementById('tsplan'),mk1=document.getElementById('tsmk');if(mk1&&!tsDirty())mk1.disabled=false;
       P2.innerHTML='<div class="tblw"><table class="ltab"><thead><tr><th>Invoice line</th><th>Unit</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>'+
         p.lines.map(function(l){return '<tr><td>'+esc(l.desc)+'</td><td>'+esc(l.unit)+'</td><td class="r">'+stQ(l.qty)+'</td><td class="r">'+tk(l.rate)+'</td><td class="r">'+tk(l.amt)+'</td></tr>';}).join('')+
         '</tbody></table></div><div class="tsplt"><span>'+p.n+' entr'+(p.n===1?'y':'ies')+' · subtotal <b>Tk '+tk(p.sub)+'</b></span><span>'+(p.incl?'VAT '+num(p.vatPct)+'% included (Tk '+tk(p.vat)+')':'VAT '+num(p.vatPct)+'% Tk '+tk(p.vat))+'</span><span>Total <b id="tsplt">Tk '+tk(p.total)+'</b></span>'+(p.adv>0.005?'<span>Advance adjusted Tk '+tk(p.adv)+' · due <b>Tk '+tk(p.due)+'</b></span>':'')+'</div>';},
     function(m){if(my!==TS.pseq||!document.getElementById('tsplan'))return;if(srvGate(m))return;TS.plan=null;document.getElementById('tsplan').innerHTML='<div class="msg err">'+ic('alert')+'<div>'+errText(m)+'</div></div>';});}
-function tsMake(){if(tsDirty()||!TS.plan)return;var a=tsArgs(),d=TS.idate||TS.v.today,p=TS.plan;if(!TS.nonce)TS.nonce=acNonce();a.nonce=TS.nonce;a.date=d;var no=TS.v.job.no;
+function tsMake(){if(tsDirty()||!TS.plan)return;var a=tsArgs(),d=TS.idate||TS.v.today,p=TS.plan;if(!TS.nonce)TS.nonce=acNonce();a.nonce=TS.nonce;a.date=d;a.expect={sub:p.sub,total:p.total,adv:p.adv};var no=TS.v.job.no;
   askDlg('Create the invoice?',p.n+' entr'+(p.n===1?'y':'ies')+' of <b>'+esc(no)+'</b> → one invoice dated '+fmtDay(d)+', total <b>Tk '+tk(p.total)+'</b>'+(p.adv>0.005?' (advance Tk '+tk(p.adv)+' set off)':'')+'. The entries are locked on it; if you cancel the invoice they open again.','Create invoice',false,
     function(){return call('officeTsBill',S.token,a);},
     function(r){r=chObj(r);TS.nonce='';TS.plan=null;tsLoadView(tsNorm(r.view));tsRowsDraw();toast((r.again?'Already made: ':'Invoice ')+cuS(r.no)+' (Draft) — open it in Invoices & receipts.');},tsReload);}

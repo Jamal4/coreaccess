@@ -27,4 +27,19 @@
           var ev0 = officeInvGet(tH, a.no).inv.ev; db.update('Invoices', find(db.rows('Invoices'), 'InvNo', a.no), { Status: 'Cancelled', CancelReason: 'half' });
           var x = W(function () { return officeInvCancel(tH, a.no, ev0, 'B40cr half cancel'); });
           EQ('B40cr-3 a half-done cancel (invoice Cancelled, entries still locked) is finished by the next cancel: entries Open, no invoice number', [x.again === true, [id[0], id[1]].map(function (i) { var e = ents().filter(function (y) { return y.id === i; })[0]; return e.st + ':' + (e.inv || '-'); }).join()].join('|'), 'true|Open:-,Open:-');
+          var E = function (f) { try { f(); return 'ok'; } catch (e) { return String(e && e.message || e).split('|').slice(0, 2).join('|'); } };
+          // R-4 .. R-7 (CodeRabbit on PR #78): stale edit / delete, stale plan, VAT wording on the PDF
+          W(function () { return officeTsSave(tH, jx, [R('Eli', 6, 100)]); });
+          var ee = officeTsGet(tH, jx).entries.filter(function (e) { return e.w === 'Eli'; })[0], eo = { id: ee.id, date: D(1), worker: 'Eli', type: 'Normal', qty: 6, rate: 120, note: '' };
+          W(function () { return officeTsSave(tH, jx, [Object.assign({ ver: ee.v }, eo)]); });
+          var late = W(function () { return E(function () { officeTsSave(tH, jx, [Object.assign({ ver: ee.v }, eo, { note: 'late' })]); }); }), now1 = officeTsGet(tH, jx).entries.filter(function (e) { return e.id === ee.id; })[0];
+          EQ('B40cr-4 an edit made from an older copy (rate changed meanwhile) is refused (STALE), the stored rate stays 120; the current copy saves', [/STALE/.test(String(late)), now1.r, now1.n === ''].join(), 'true,120,true');
+          var dl = W(function () { return E(function () { officeTsDel(tH, jx, ee.id, ee.v); }); });
+          EQ('B40cr-5 a delete from an older copy is refused (STALE), the entry stays Open', [/STALE/.test(String(dl)), officeTsGet(tH, jx).entries.filter(function (e) { return e.id === ee.id; })[0].st].join(), 'true,Open');
+          var exp = { sub: 720, total: 720, adv: 0 }, pl = officeTsPlan(tH, { job: jx, ids: [ee.id], group: 'worker' }); exp = { sub: pl.sub, total: pl.total, adv: pl.adv };
+          W(function () { return officeTsSave(tH, jx, [{ id: ee.id, ver: officeTsGet(tH, jx).entries.filter(function (e) { return e.id === ee.id; })[0].v, date: D(1), worker: 'Eli', type: 'Normal', qty: 6, rate: 200, note: '' }]); });
+          var sb = W(function () { return E(function () { officeTsBill(tH, { nonce: 'b40crnonce000009', job: jx, ids: [ee.id], group: 'worker', date: TD, expect: exp }); }); });
+          EQ('B40cr-6 billing with the totals previewed before the rate changed is refused (STALE), the entry stays Open, no invoice', [/STALE/.test(String(sb)), officeTsGet(tH, jx).entries.filter(function (e) { return e.id === ee.id; })[0].st].join(), 'true,Open');
+          var vi = jobVATIncl_; jobVATIncl_ = function () { return true; }; var pt; try { pt = JSON.stringify(PDF_SPECS.Timesheet(db, jx).blocks); } finally { jobVATIncl_ = vi; }
+          EQ('B40cr-7 the timesheet PDF of an included-VAT job says "VAT included" and never "VAT is added"', [/VAT included/.test(pt), /Amounts include VAT/.test(pt), /VAT is added/.test(pt)].join(), 'true,true,false');
         } catch (e) { eq('B40cr block threw after ' + LAST, String(e && e.stack || e).slice(0, 400), ''); } })();

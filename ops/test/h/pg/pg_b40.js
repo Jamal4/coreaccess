@@ -72,6 +72,9 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   click(ys); await wait(150);
   ok('T9 invoice made: one Draft Service invoice, entry Billed with its number', db("PD.rows('Invoices').filter(function(i){return i.Kind==='Service'}).length") === 1 && db("PD.rows('Timesheet')[0].Status") === 'Billed' && /CAE\/INV/.test(db("PD.rows('Timesheet')[0].InvNo")), [toast(), db("JSON.stringify(PD.rows('Timesheet'))")]);
   ok('T10 the billed row is locked on the page (no inputs) and shows the number', !$('#tsrows tr.tsb input') && /CAE\/INV/.test($('#tsrows').textContent) && /Billed/.test($('#tsrows').textContent), [!!$('#tsrows tr.tsb input'), $('#tsrows').textContent]);
+  ok('T11 CR: a Save in flight blocks a second Save (guard outside the button, cleared on success and failure)', /function tsSaveGo\(\)\{if\(TS\.saving\)return;/.test(html) && (html.match(/TS\.saving=false;/g) || []).length >= 3 && /\(TS\.saving\?' disabled':''\)/.test(html));
+  ok('T12 CR: deleting a saved entry while other rows are unsaved is blocked, and the delete sends the entry version', /if\(tsDirty\(\)\)return tsErr\('Save your changes first, then delete this entry\.'\)/.test(html) && /officeTsDel',S\.token,TS\.v\.job\.no,r\.id,r\.v/.test(html));
+  ok('T13 CR: a new plan request drops the old plan and disables Create invoice until it arrives; the bill carries the previewed totals', /function tsPlan\(\)\{[^]*?TS\.plan=null;var mk0=[^]*?mk0\.disabled=true/.test(html) && /a\.expect=\{sub:p\.sub,total:p\.total,adv:p\.adv\}/.test(html));
   const html2 = d.documentElement.outerHTML; try { require('fs').writeFileSync(process.env.PREVIEW || '/tmp/Office_B40_preview.html', html2); } catch (e) {}
   console.log('page', pass + '/' + (pass + fail));
   process.exit(fail ? 1 : 0);
