@@ -693,6 +693,7 @@ function invoiceMilestones(db, jobNo, o) {
 function invoiceFromQuote(db, jobNo, o) {
   o = o || {};
   var job = must(db, 'Jobs', 'JobNo', jobNo), q = must(db, 'Quotes', 'QuoteNo', job.QuoteNo);
+  if (qtMp_(String(job.JobType || q.QuoteType || ''))) throw new Error(jobNo + ': Manpower / Subcontract work is billed from its timesheet entries, not from the quote'); // B40
   var ex = db.rows('Invoices').filter(function (i) { return i.JobNo === jobNo && i.Status !== 'Cancelled' && (i.Kind === 'Sale' || i.Kind === 'Service'); });
   if (ex.length && !o.force) throw new Error(jobNo + ' already invoiced: ' + ex[0].InvNo);
   var lines = quoteLines(db, q.QuoteNo).filter(function (l) { return !isMilestone(l); }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: l.Description, Unit: l.Unit, Qty: num(l.Qty), Months: blank(l.Months) ? '' : num(l.Months), Rate: num(l.Rate) }; });

@@ -46,5 +46,6 @@
 | B39 Manpower supply + Subcontract quote types | B39.md | **LIVE** V178 (`c850f1c`; rollback V175); server 2003 / 0; pg_b39 12 |
 | B40 Timesheets (bill Manpower / Subcontract from entered lines) | B40.md | built, not live — rebase on main, CodeRabbit, TEST check |
 | B39 Manpower supply + Subcontract (manpower only) quote types, editable rates / terms | B39.md | BUILT, not live; server 1997 / 0; pg_b39 11 |
+| B40 Timesheets: Manpower / Subcontract billed from entered lines (no invoice from the quote) | B40.md | BUILT, not live; server 2026 / 0; pg_b40 10 |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.
