@@ -24,4 +24,8 @@
             E(function () { uiQuoteLines_(db, ln('One-off', ''), 'Manpower'); }), E(function () { uiQuoteLines_(db, [{ Description: 'x', Unit: 'pc', Qty: 1, Rate: 1, Billing: 'Monthly', Months: 1 }], 'Rental'); })].join(), 'true,true,ok,ok');
           // CR-5: the sheet panel's new-line default
           EQ('B39cr-5 sheet panel: a fresh Manpower / Subcontract line defaults to One-off, Rental to Monthly', [/t==='Sale'\|\|t==='Manpower'\|\|t==='Subcontract'\)\?'One-off':'Monthly'/.test(String(QF1B_PANEL_)), /\(t==='Sale'\?'One-off'/.test(String(QF1B_PANEL_))].join(), 'true,false');
+          // TEST 17 Dec: the strict Terms.QuoteType / Items dropdowns accept the new values before upgradeMP writes its rows
+          var ea0 = ensureAllowed_, ss0 = db.ss, calls = []; ensureAllowed_ = function (d, t, c, v) { calls.push(t + '.' + c + ':' + v.join('|')); return []; };
+          try { db.ss = db.ss || {}; upgradeMP(db); } catch (e6) { calls.push('threw ' + String(e6 && e6.message || e6).slice(0, 80)); } finally { ensureAllowed_ = ea0; db.ss = ss0; }
+          EQ('B39cr-6 upgradeMP widens Terms.QuoteType, Items.Category and Items.Unit before writing', [calls[0], calls[1], calls[2]].join(' ; '), 'Terms.QuoteType:Manpower|Subcontract ; Items.Category:Manpower scope|Subcontract scope ; Items.Unit:man-day|man-hour|man-month|m³');
         } catch (e) { eq('B39cr block threw after ' + LAST, String(e && e.stack || e).slice(0, 400), ''); } })();

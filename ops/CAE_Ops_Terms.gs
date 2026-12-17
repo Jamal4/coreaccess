@@ -125,6 +125,12 @@ function qtMpRateKind_(code) { var r = QT_MPITEMS_.filter(function (x) { return 
 function upgradeMP(db) {
   var done = [], n = qtEnsure2_(db);
   if (n) done.push('Quotes + ' + n + ' term columns');
+  if (db.ss && typeof ensureAllowed_ === 'function') { // the strict drop-downs accept the new values BEFORE the rows below are written (TEST 17 Dec: Terms.QuoteType refused Manpower)
+    [['Terms', 'QuoteType', QT_MPTYPES_], ['Items', 'Category', ['Manpower scope', 'Subcontract scope']], ['Items', 'Unit', QT_MPUNITS_.concat(['m³'])]].forEach(function (x) {
+      if (!db.hasTab(x[0])) return;
+      var a = ensureAllowed_(db, x[0], x[1], x[2]); if (a.length) done.push(x[0] + '.' + x[1] + ' + ' + a.join(', '));
+    });
+  }
   var has = function (type) { return db.rows('Terms').some(function (t) { return String(t.QuoteType).split(',').map(function (x) { return x.trim(); }).indexOf(type) >= 0; }); };
   if (!has('Manpower')) done.push(insertTerms_(db, 'Manpower', qtMpClauses_('Manpower'), 5000) + ' Manpower clauses');
   if (!has('Subcontract')) done.push(insertTerms_(db, 'Subcontract', qtMpClauses_('Subcontract'), 6000) + ' Subcontract clauses');
