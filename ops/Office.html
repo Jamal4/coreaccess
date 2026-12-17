@@ -5253,7 +5253,7 @@ function docRevise(d){
 /* ======================= screen: SC › Quotes (W3) ======================= */
 /* any SC level reads; SC Staff (L2), Head or Director changes the terms (Draft / Sent, no job) and emails. Amounts come only when the server sends money. */
 var QS={rows:[],can:false,money:false,q:'',st:'',ty:'',seq:0,cur:null,only:false};
-var QSTAT=['Draft','Sent','Accepted','Lost','Expired','Cancelled'], QTYPES=['Rental','Project','Service','Sale'];
+var QSTAT=['Draft','Sent','Accepted','Lost','Expired','Cancelled'], QTYPES=['Rental','Project','Service','Sale','Manpower','Subcontract'];
 /* [text] that is a note, not a field to fill (as the sheet counts them) */
 var NOFILL=['to fill in Settings','verify with accountant'];
 function tk(n){n=+n;if(!isFinite(n))return '—';var neg=n<0;n=Math.abs(n);var s=n.toFixed(2).split('.'),i=s[0],last=i.slice(-3),rest=i.slice(0,-3);
@@ -5273,7 +5273,7 @@ function viewQuotes(){
     '<span id="qnew"></span></div>'+
     '<div class="chips t-teal" id="qst" role="group" aria-label="Status">'+[''].concat(QSTAT).map(function(s){
       return '<button type="button" class="chip'+(s===''?' on':'')+'" data-s="'+s+'" aria-pressed="'+(s==='')+'">'+(s||'All')+'</button>';}).join('')+'</div>'+
-    '<div style="margin:10px 0 0"><span class="seg t-teal" id="qty" role="radiogroup" aria-label="Type">'+['','Rental','Project','Service','Sale'].map(function(s){
+    '<div style="margin:10px 0 0"><span class="seg t-teal" id="qty" role="radiogroup" aria-label="Type">'+['','Rental','Project','Service','Sale','Manpower','Subcontract'].map(function(s){
       return '<button type="button" role="radio" data-s="'+s+'" aria-checked="'+(s==='')+'"'+(s===''?' class="on"':'')+'>'+(s||'All types')+'</button>';}).join('')+'</span></div>'+
     '<p class="cnt" id="qcnt">&nbsp;</p><div id="qlist"><div class="empty">Loading quotes…</div></div>';
   shell('Sales · Quotes',body);
@@ -5658,7 +5658,11 @@ var QB={ep:0,n:0,pend:{},jobs:{},lost:{}}; /* W4g: background saves (ep = sign-i
 function qeBusyN(){return Object.keys(QB.jobs).length;}
 function qeRiskN(){return qeBusyN()+Object.keys(QB.lost).length;} /* CR: saves in flight + refused saves kept for the person */
 function qeRiskTxt(){var b=qeBusyN(),l=Object.keys(QB.lost).length;return (b?'A quote save is still being sent.':'')+(b&&l?' ':'')+(l?l+' quote change'+(l===1?' was':'s were')+' not saved (see Quotes).':'');}
-var QE_TYPES=[['Rental','Hire by the month','Items for hire · unit per month (min. one month)'],['Sale','Items sold','Items for sale · plain unit'],['Project','Scope of work','Few rows · size → m² / m³ · lump sum']];
+var QE_TYPES=[['Rental','Hire by the month','Items for hire · unit per month (min. one month)'],['Sale','Items sold','Items for sale · plain unit'],['Project','Scope of work','Few rows · size → m² / m³ · lump sum'],
+  ['Manpower','Manpower supply','Workers by the day or hour · overtime · tools and PPE by the client'],['Subcontract','Scaffold subcontract','Manpower only · rate per m³ · extra shifting by the hour']];
+/* B39: Manpower supply / Subcontract (manpower only) quotes */
+function qeMpT(t){return t==='Manpower'||t==='Subcontract';}
+function qeMpRate(x){var m=QE.d&&QE.d.mp;if(!m||!x||!x.rk)return null;var r=m[x.rk==='day'?'day':x.rk==='hour'?'hour':x.rk==='ot'?'ot':x.rk==='m3'?'m3':''];return typeof r==='number'&&isFinite(r)&&r>0?r:null;}
 var QE_1=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],
     QE_10=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
 function qeW99(n){return n<20?QE_1[n]:QE_10[Math.floor(n/10)]+(n%10?'-'+QE_1[n%10]:'');}
@@ -5700,17 +5704,17 @@ function qeTot(){
 /* the server's answer, tidied (a missing field never breaks the screen) */
 function qeForm(r){
   r=r||{};var arr=function(x){return Array.isArray(x)?x:[];},s=r.set||{},n=function(v,d){v=+v;return isFinite(v)?v:d;};
-  var o={picOk:r.picOk===true,money:r.money===true,today:isDay(r.today)?r.today:'',myStaff:String(r.myStaff||''),units:arr(r.units).map(String),kits:r.kits&&typeof r.kits==='object'?r.kits:{},
+  var o={picOk:r.picOk===true,money:r.money===true,today:isDay(r.today)?r.today:'',myStaff:String(r.myStaff||''),mpReady:r.mpReady===true,mp:r.mp&&typeof r.mp==='object'?{hour:n(r.mp.hour,0),day:n(r.mp.day,0),ot:n(r.mp.ot,0),m3:n(r.mp.m3,0)}:null,units:arr(r.units).map(String),kits:r.kits&&typeof r.kits==='object'?r.kits:{},
     set:{vat:n(s.vat,15),vatStd:n(s.vatStd,15),at:n(s.at,0),ait:n(s.ait,0),adv:n(s.adv,50),validDays:n(s.validDays,30)},
     items:arr(r.items).map(function(i){i=i||{};return {code:String(i.code||''),name:String(i.name||i.code||''),cat:String(i.cat||'Other'),size:String(i.size||''),unit:String(i.unit||'pc'),
-      forSale:i.forSale===true,forHire:i.forHire===true,isSet:i.isSet===true,pic:i.pic===true,sale:typeof i.sale==='number'?i.sale:null,hire:typeof i.hire==='number'?i.hire:null};}).filter(function(i){return i.code;}),
+      forSale:i.forSale===true,forHire:i.forHire===true,isSet:i.isSet===true,pic:i.pic===true,rk:['day','hour','ot','m3'].indexOf(i.rk)>=0?i.rk:'',sale:typeof i.sale==='number'?i.sale:null,hire:typeof i.hire==='number'?i.hire:null};}).filter(function(i){return i.code;}),
     customers:arr(r.customers).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||''),contact:String(c.contact||''),phone:String(c.phone||''),email:String(c.email||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
     sites:arr(r.sites).map(function(c){c=c||{};return {id:String(c.id||''),cust:String(c.cust||''),project:String(c.project||''),address:String(c.address||'')};}).filter(function(c){return c.id;}),
     staff:arr(r.staff).map(function(c){c=c||{};return {id:String(c.id||''),name:String(c.name||'')};}).filter(function(c){return c.id;}),quote:null,
     last:r.last&&typeof r.last==='object'&&!Array.isArray(r.last)?r.last:{},sectors:arr(r.sectors).map(String).filter(Boolean),secDef:String(r.secDef||'')}; /* D10: sector list; B22: each customer's last quote (advance / VAT / cash / scaffold type) */
   if(!o.today){var d=new Date();o.today=d.getFullYear()+'-'+('0'+(d.getMonth()+1)).slice(-2)+'-'+('0'+d.getDate()).slice(-2);}
   var x=r.quote;
-  if(x&&typeof x==='object'){o.quote={no:String(x.no||''),rev:+x.rev||0,status:String(x.status||'Draft'),ev:typeof x.ev==='number'?x.ev:0,type:['Rental','Sale','Project'].indexOf(x.type)>=0?x.type:'',
+  if(x&&typeof x==='object'){o.quote={no:String(x.no||''),rev:+x.rev||0,status:String(x.status||'Draft'),ev:typeof x.ev==='number'?x.ev:0,type:['Rental','Sale','Project','Manpower','Subcontract'].indexOf(x.type)>=0?x.type:'',
     cust:String(x.cust||''),site:String(x.site||''),attention:String(x.attention||''),subject:String(x.subject||''),date:isDay(x.date)?x.date:o.today,valid:isDay(x.valid)?x.valid:'',prep:String(x.prep||''),adv:n(x.adv,o.set.adv),vat:b4Vat(x.vat),cash:x.cash===true,sc:scOk(x.sc),sector:String(x.sector||''),
     svc:x.svc===true,pic:x.pic&&typeof x.pic==='object'&&typeof x.pic.id==='string'?{id:x.pic.id,img:String(x.pic.img||'')}:null,lines:arr(x.lines).map(qeLine)};}
   return o;
@@ -5766,7 +5770,8 @@ function qeDraw(){
     (q.svc?' It is an older <b>Service</b> quote: it stays a Service quote with its terms.':'')+(q.status==='Sent'?' The client already has this one: saving makes <b>Rev '+(q.rev+1)+'</b> with the same number, back to <b>Draft</b> until its new PDF is made (then <b>Sent</b> again); its new PDF replaces the earlier one.':' Saving replaces the draft and its PDF.')+'</div></div>';
   /* 1 type */
   h+='<div class="box" style="margin-bottom:12px"><h4>1 · Quote type</h4><div class="qe-types" role="radiogroup" aria-label="Quote type">'+QE_TYPES.map(function(t){
-    return '<button type="button" role="radio" class="qe-type'+(q.type===t[0]?' on':'')+'" data-t="'+t[0]+'" aria-checked="'+(q.type===t[0])+'"><b>'+t[0]+'</b><small>'+esc(t[1])+' · '+esc(t[2])+'</small></button>';}).join('')+'</div>'+
+    var off=qeMpT(t[0])&&D.mpReady!==true&&q.type!==t[0];
+    return '<button type="button" role="radio" class="qe-type'+(q.type===t[0]?' on':'')+'" data-t="'+t[0]+'" aria-checked="'+(q.type===t[0])+'"'+(off?' disabled title="One-time set-up needed: run officeManpowerSetup in the script editor"':'')+'><b>'+t[0]+'</b><small>'+esc(t[1])+' · '+esc(t[2])+'</small></button>';}).join('')+'</div>'+(D.mpReady===true?'':'<p class="muted" style="margin:8px 0 0">Manpower and Subcontract are switched on by a one-time set-up (script editor › officeManpowerSetup).</p>')+
     (q.type?'<p class="qe-terms" style="margin:10px 0 0">Terms: the standard <b>'+esc(q.type)+'</b> terms load with the quote — change them in the quote view after saving (colour-coded, as now).</p>':'<p class="qe-terms" style="margin:10px 0 0">Pick the type first — its lines and terms follow it.</p>')+'</div>';
   if(!q.type){el.innerHTML=h;qeBindType();return;}
   /* 2 customer + project */
@@ -5788,10 +5793,10 @@ function qeDraw(){
     '<label class="fld"><span>Advance %</span><input class="inp np" id="qead" inputmode="decimal" value="'+esc(q.adv)+'"></label>'+
   '</div><div class="f2">'+scSel('qesc',q.sc)+'<label class="fld"><span>Sector</span><input class="inp np" id="qesec" list="qeseclist" value="'+esc(q.sector)+'" placeholder="Type or pick" maxlength="40" autocomplete="off"><datalist id="qeseclist">'+(D.sectors||[]).map(function(x){return '<option value="'+esc(x)+'">';}).join('')+'</datalist></label></div>'+(M?b4Fields('qevt','qecs',q.vat,q.cash):'')+'</div>';
   /* 4 lines */
-  h+='<div class="box"><div class="qrow" style="margin-bottom:8px"><h4 style="margin:0">4 · Lines</h4><span class="sp"></span><span class="tag">'+esc(q.type==='Project'?'Pick a scope or type your own; 📐 works out m² / m³':q.type==='Rental'?'Pick an item: unit becomes "… / month", rate = per month':'Pick an item: rate = sale price')+'</span></div>'+
+  h+='<div class="box"><div class="qrow" style="margin-bottom:8px"><h4 style="margin:0">4 · Lines</h4><span class="sp"></span><span class="tag">'+esc(q.type==='Project'?'Pick a scope or type your own; 📐 works out m² / m³':q.type==='Subcontract'?'Pick a scope; rate per m³ (labour only); 📐 works out m³ from length × width × height':q.type==='Manpower'?'Pick a worker type: qty = workers, unit = man-day / man-hour / man-month':q.type==='Rental'?'Pick an item: unit becomes "… / month", rate = per month':'Pick an item: rate = sale price')+'</span></div>'+
     '<table class="qe-tab"><thead><tr><th>#</th><th>Description</th><th>Size</th><th class="r">Qty</th><th>Unit</th>'+(M?'<th class="r">Rate</th><th class="r">Amount</th>':'')+'<th></th></tr></thead><tbody id="qerows">'+qeRowsHtml()+'</tbody></table>'+
     '<div class="qe-under"><button type="button" class="btn btn-ghost btn-sm" id="qeaddr">'+ic('plus')+'Add row</button>'+
-      (q.type!=='Project'?'<button type="button" class="btn btn-ghost btn-sm" id="qekit">'+ic('box')+'Add a set / kit</button><button type="button" class="btn btn-ghost btn-sm" id="qepaste">'+ic('copy')+'Paste rows</button>':'')+'</div>'+
+      (q.type!=='Project'&&!qeMpT(q.type)?'<button type="button" class="btn btn-ghost btn-sm" id="qekit">'+ic('box')+'Add a set / kit</button><button type="button" class="btn btn-ghost btn-sm" id="qepaste">'+ic('copy')+'Paste rows</button>':'')+'</div>'+
     (M?'<div class="tots" id="qetot"></div><div class="words" id="qewords"></div>':'')+
   '</div>';
   h+='<div class="qe-sticky"><div class="sum" id="qesum"></div><span class="sp"></span><div id="qeerr" style="width:100%;order:9"></div>'+
@@ -5808,7 +5813,7 @@ function qeDraw(){
 /* a save in flight: buttons off, the form can not be changed until the reply (redraws keep it) */
 function qeLock(){var el=document.getElementById('qe'),on=QE.saving===true;if(!el)return;if(on)el.setAttribute('inert','');else el.removeAttribute('inert');el.setAttribute('aria-busy',on?'true':'false');
   ['qesave','qesavep'].forEach(function(id){var b=document.getElementById(id);if(b&&on)b.disabled=true;});}
-function qeSubj(){var s=qeSite(),sc=QE.q.sc?String(QE.q.sc):'';return (QE.q.type==='Rental'?(sc||'Scaffold material')+' on hire':QE.q.type==='Sale'?'Supply of '+(sc?sc.toLowerCase()+' material':'scaffold material'):(sc?sc+' work':'Scaffold work'))+(s?' — '+s.project:'');}
+function qeSubj(){var s=qeSite(),sc=QE.q.sc?String(QE.q.sc):'';return (QE.q.type==='Manpower'?'Supply of scaffolding manpower':QE.q.type==='Subcontract'?'Scaffold erection and dismantling, manpower only':QE.q.type==='Rental'?(sc||'Scaffold material')+' on hire':QE.q.type==='Sale'?'Supply of '+(sc?sc.toLowerCase()+' material':'scaffold material'):(sc?sc+' work':'Scaffold work'))+(s?' — '+s.project:'');}
 /* B22: a new quote follows the customer's last quote (advance, VAT, cash, scaffold type); the person can change each */
 function qeLast(cust){var q=QE.q,L=QE.d&&QE.d.last&&QE.d.last[cust];if(q.no||!L||typeof L!=='object')return;var did=[];
   if(typeof L.adv==='number'&&isFinite(L.adv)&&L.adv>=0&&L.adv<=100){q.adv=String(L.adv);did.push('advance '+L.adv+' %');}
@@ -5821,7 +5826,7 @@ function qeBindType(){
     var used=q.lines.some(qeUsed);
     var go=function(){var was=q.type;q.type=t;QE.dirty=true;if(t!=='Project'&&q.pic){q.pic='';QE.picImg='';} /* r33: the quote picture is for Project quotes only */
       if(was)q.lines.forEach(function(l){ /* the unit follows the type: rental = per month, sale = plain */
-        if(t==='Sale'&&(qeMonthly(l.unit)||qeWeekly(l.unit)||qeDaily(l.unit)))l.unit=qeBaseUnit(l.unit);
+        if((t==='Sale'||qeMpT(t))&&(qeMonthly(l.unit)||qeWeekly(l.unit)||qeDaily(l.unit)))l.unit=qeBaseUnit(l.unit);
         if(t==='Rental'&&l.code&&!qeMonthly(l.unit)&&!qeWeekly(l.unit)&&!qeDaily(l.unit)&&qeItem(l.code)&&qeItem(l.code).forHire)l.unit=l.unit+' / month';});
       qeDraw();};
     if(q.type&&used)askDlg('Change the type to '+esc(t)+'?','The lines stay as they are (check the units and rates), and the quote gets the standard <b>'+esc(t)+'</b> terms instead of the '+esc(q.type)+' terms.'+(q.pic&&t!=='Project'?' The quote picture is removed (Project quotes only).':''),'Change to '+esc(t),false,function(){return Promise.resolve();},go);
@@ -5970,10 +5975,10 @@ function qthFill(){
     function(){need.forEach(function(c){delete QTHP[c];});});
 }
 function qeRowsHtml(){
-  var q=QE.q,M=QE.d.money===true,P=q.type==='Project';
+  var q=QE.q,M=QE.d.money===true,P=q.type==='Project'||q.type==='Subcontract'; /* B39: a subcontract measures m³ like a project */
   return q.lines.map(function(l,i){var a=qeAmt(l);
     return '<tr data-r="'+i+'"'+(qeOff(l)?' class="opt"':'')+'><td class="ln">'+(i+1)+'</td>'+
-      '<td class="d" data-n="Line '+(i+1)+'"><textarea class="c" rows="1" data-f="desc" placeholder="'+(P?'Pick a scope or type it':'Pick an item or type it')+'" maxlength="500" aria-label="Line '+(i+1)+' description">'+esc(l.desc)+'</textarea>'+
+      '<td class="d" data-n="Line '+(i+1)+'"><textarea class="c" rows="1" data-f="desc" placeholder="'+(P||q.type==='Manpower'?'Pick a '+(q.type==='Manpower'?'worker type':'scope')+' or type it':'Pick an item or type it')+'" maxlength="500" aria-label="Line '+(i+1)+' description">'+esc(l.desc)+'</textarea>'+
         '<div class="qe-tags">'+(l.code&&(qeItem(l.code)||{}).pic?qthImg(l.code):'')+(l.code?'<span class="code">'+esc(l.code)+'</span>':'')+(l.opt?'<span class="o">'+(l.chosen?'Optional — chosen by the client (in the total)':'Optional — not in the total')+'</span>':'')+(l.basis==='lump'?'<span>Lump sum</span>':'')+'</div></td>'+
       '<td class="sz">'+(P?'<div class="qe-szw"><input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="L x W x H" title="Length and width are set by the tower; change the height (3 to 11 m), e.g. 2.0 mL x 1.35 mW x 6.0 mH"':' readonly placeholder="📐 measure" title="From the measure (📐)"')+' aria-label="Line '+(i+1)+' size"><button type="button" class="mini" data-a="dim" title="Measure: L × H = m², L × W × H = m³" aria-label="Measure line '+(i+1)+'">📐</button></div>':
         '<input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="L x W x H" title="Length and width are set by the tower; change the height (3 to 11 m), e.g. 2.0 mL x 1.35 mW x 6.0 mH"':' readonly title="From the item"')+' aria-label="Line '+(i+1)+' size">')+'</td>'+
@@ -5988,6 +5993,7 @@ function qeUnits(){
   var base=QE.d.units.length?QE.d.units:['pc','set','m','m²','m³','kg','trip','lot','visit','day'],t=QE.q.type,u;
   if(t==='Rental')u=['pc','set','m²','m','lot'].filter(function(x){return base.indexOf(x)>=0;}).reduce(function(a,x){return a.concat([x+' / month',x+' / week',x+' / day']);},[]).concat(base);
   else if(t==='Project'&&!QE.q.svc)u=['m²','m³','set'].filter(function(x){return base.indexOf(x)>=0;}).reduce(function(a,x){return a.concat([x+' / month',x+' / week',x+' / day']);},[]).concat(base);
+  else if(t==='Manpower'||t==='Subcontract'){var pf=t==='Manpower'?['man-day','man-hour','man-month','trip','lot']:['m³','m²','man-hour','man-day','set','lot'];u=pf.filter(function(x){return base.indexOf(x)>=0;}).concat(base.filter(function(x){return pf.indexOf(x)<0;}));}
   else u=base.slice();
   return u;
 }
@@ -6072,7 +6078,7 @@ function qeRowMenu(btn,i){
 /* the description picker: Rental / Sale = items for hire / sale grouped by family (Items.Category); Project = scopes + services */
 function qeItemPick(inp,i){
   var q=QE.q,t=inp.value.trim().toLowerCase(),P=q.type==='Project';
-  var all=QE.d.items.filter(function(x){return P?(x.cat==='Project scope'||x.cat==='Service'):q.type==='Rental'?x.forHire:x.forSale;});
+  var all=QE.d.items.filter(function(x){return qeMpT(q.type)?x.cat===(q.type==='Manpower'?'Manpower scope':'Subcontract scope'):P?(x.cat==='Project scope'||x.cat==='Service'):q.type==='Rental'?x.forHire:x.forSale;});
   var fams=[];all.forEach(function(x){if(fams.indexOf(x.cat)<0)fams.push(x.cat);});
   fams.sort(function(a,b){return (b==='Project scope')-(a==='Project scope');});
   if(QE.fam&&fams.indexOf(QE.fam)<0)QE.fam='';
@@ -6081,8 +6087,8 @@ function qeItemPick(inp,i){
   hits.sort(function(a,b){return fams.indexOf(a.cat)-fams.indexOf(b.cat);});
   if(t&&!hits.length){qePickClose();return;}
   var M=QE.d.money===true;
-  var ops=hits.slice(0,80).map(function(x){var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:null;
-    return {g:x.cat,v:x.code,html:(M&&r!=null?'<span class="pr">Tk '+tk(r)+(q.type==='Rental'?' / mo':'')+'</span>':'')+'<b>'+esc(x.name)+'</b><small>'+esc(x.code)+(x.size?' · '+esc(x.size):'')+' · '+esc(x.unit)+(x.isSet?' · set':'')+'</small>'};});
+  var ops=hits.slice(0,80).map(function(x){var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;
+    return {g:x.cat,v:x.code,html:(M&&r!=null?'<span class="pr">Tk '+tk(r)+(q.type==='Rental'?' / mo':qeMpT(q.type)?' / '+esc(x.unit):'')+'</span>':'')+'<b>'+esc(x.name)+'</b><small>'+esc(x.code)+(x.size?' · '+esc(x.size):'')+' · '+esc(x.unit)+(x.isSet?' · set':'')+'</small>'};});
   var head='<div class="fam">'+['All'].concat(fams).map(function(f){var v=f==='All'?'':f;return '<button type="button" data-fam="'+esc(v)+'"'+(QE.fam===v?' class="on"':'')+'>'+esc(f)+'</button>';}).join('')+'</div>';
   var p=qePickOpen(inp,ops,function(code){qeUseItem(i,code);},head);
   [].forEach.call(p.querySelectorAll('[data-fam]'),function(b){b.onclick=function(e){e.stopPropagation();QE.fam=b.getAttribute('data-fam');qeItemPick(inp,i);};});
@@ -6092,7 +6098,7 @@ function qeUseItem(i,code){
   if(l.dim&&x.cat!=='Project scope'){l.dim=null;if(l.basis!=='lump')l.qty='';}
   var gn=qeGenName(x);l.code=x.code;l.desc=gn;if(!l.dim)l.size=qeTower(x)?qeTwSize(x):(gn!==x.name?'':(x.size||''));
   if(l.basis!=='lump')l.unit=q.type==='Rental'?x.unit+' / month':q.type==='Project'&&x.cat==='Project scope'?'m² / month':x.unit;
-  var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:null;l.rate=r!=null?r:'';
+  var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;l.rate=r!=null?r:'';
   QE.dirty=true;qeRedrawRows([i,q.type==='Project'&&x.cat==='Project scope'?'rate':'qty']);
 }
 /* project measure: L × H = m², L × W × H = m³, × sets (same as QF1b qfDim_; the server works it out again) */

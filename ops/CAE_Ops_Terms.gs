@@ -22,6 +22,16 @@ var CAE_QT_VERSION = 'QT1 · 15 Nov 2026';
 var QT_COLS_ = ['ValidityDays', 'PaymentDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule'];
 var QT_HEAD_ = ['QuoteNo', 'ClauseID', 'Action', 'Section', 'SectionTitle', 'ClauseNo', 'Title', 'Text', 'SortOrder', 'UpdatedBy', 'UpdatedAt'];
 var QT_RULES_ = ['Full period', 'Pro rata'];
+// B39 (17 Dec 2026): Manpower supply + Subcontract (manpower only) quotes. Five more per-quote terms, columns at the END of Quotes
+// (added on first use / by officeManpowerSetup; an old DB without them works: the standard is used). Not part of qtReady_ (old types never need them).
+var QT_COLS2_ = ['HourRate', 'DayHours', 'OTMult', 'BillCycle', 'MobFeet'];
+var QT_CYCLES_ = ['Monthly', 'Twice a month', 'On completion'];
+var QT_MPTYPES_ = ['Manpower', 'Subcontract'];
+function qtMp_(type) { return QT_MPTYPES_.indexOf(type) >= 0; }
+function qtOpts_(f) { return f[3] === 'rule' ? QT_RULES_ : f[3] === 'cycle' ? QT_CYCLES_ : null; }
+function qtEnsure2_(db) { var n = 0; QT_COLS2_.forEach(function (c) { if (db.ensureColumn('Quotes', c)) n++; }); return n; }
+var QT_LIM_ = { AdvancePct: [0, 100, 'Advance %'], PaymentDays: [1, 365, 'Payment days'], ValidityDays: [1, 365, 'Validity days'], LateInterestPct: [0, 10, 'Late interest % a month'], MinMonths: [1, 60, 'Minimum hire months'], NoticeDays: [0, 90, 'Off-hire notice days'],
+  HourRate: [1, 100000, 'Hourly rate'], DayHours: [1, 24, 'Paid hours per day'], OTMult: [1, 5, 'Overtime multiplier'], MobFeet: [0, 5000, 'Free shifting distance (ft)'] };
 var QT_SPECIAL_ = 'Special Conditions';
 
 function qtReady_(db) { return db.hasTab('QuoteTerms') && QT_COLS_.every(function (c) { return db.headers('Quotes').indexOf(c) >= 0; }); }
@@ -32,6 +42,118 @@ function qtRows_(db, no) { return db.hasTab('QuoteTerms') ? db.rows('QuoteTerms'
 function qtPh_(s) { return /\[(?!to fill in Settings\]|verify with accountant\])[^\]]*\]/.test(String(s)); }
 function qtHire_(type) { return type === 'Rental' || type === 'Project'; }
 function qtRuleTxt_(r) { return r === 'Pro rata' ? 'a part month is charged pro rata by days' : 'a part month is charged as a full month'; }
+
+// ======================================================================= B39: Manpower supply + Subcontract (manpower only): standard clauses, scope items, set-up
+// Clause = [section, section title, clause no., title, text]. {{Tokens}} fill from the quote's own terms (HourRate, DayHours, OTMult, OTRate, DayRate, MobFeet, BillCycle, AdvancePct, PaymentDays ...);
+// every clause can be changed or removed on a quote. Section 2 is titled so the quote PDF puts the price table in it.
+function qtMpClauses_(type) {
+  var common4 = function (sec, first) {
+    return [
+      [sec, 'Payment Terms', sec + '.1', 'Schedule', first + ' Advance with the work order: {{AdvancePct}}, set off against the first invoice. All invoices are payable within {{PaymentDays}} days of the invoice date.'],
+      [sec, 'Payment Terms', sec + '.2', 'Method', 'By account payee cheque, pay order or bank transfer in the name of Core Access Engineering Ltd. only. We do not accept cash.'],
+      [sec, 'Payment Terms', sec + '.3', 'Late payment', 'Any amount not paid by its due date carries interest at {{LateInterest}} per month from the due date until paid in full.'],
+      [sec, 'Payment Terms', sec + '.4', 'Suspension', 'If any amount remains unpaid [7] days after its due date, we may withdraw our workers from site on written notice. Days and hours worked up to the withdrawal are charged, and we are not liable for any delay caused by it.'],
+      [sec, 'Payment Terms', sec + '.5', 'Dishonoured cheques', CHEQUE_],
+      [sec, 'Payment Terms', sec + '.6', 'VAT', 'VAT is charged on our Mushak-6.3 tax invoice. Where the client deducts VAT at source, the deducted amount counts as paid only when we receive the Mushak-6.6 certificate, which the client shall provide within [15] days of payment.'],
+    ];
+  };
+  var general = function (sec, safety) {
+    return [
+      [sec, 'General Terms and Conditions', sec + '.1', 'Validity', 'This quotation is valid for {{ValidityDays}} days from its date.'],
+      [sec, 'General Terms and Conditions', sec + '.2', 'Acceptance and entire agreement', ACCEPT_],
+      [sec, 'General Terms and Conditions', sec + '.3', 'Variations', 'Any change in scope, quantity, rates or duration requires a written variation and is charged at the rates in Section 2 or as agreed in writing.'],
+      [sec, 'General Terms and Conditions', sec + '.4', 'Safety and responsibility', safety],
+      [sec, 'General Terms and Conditions', sec + '.5', 'Our workers', 'Our workers remain our employees. We are responsible for their wages and statutory benefits under the Bangladesh Labour Act, 2006. The client shall not engage them directly or through another party during the contract and for [6] months after it.'],
+      [sec, 'General Terms and Conditions', sec + '.6', 'Limitation of liability', 'Our total liability under this contract shall not exceed the charges paid for the manpower supplied or the work done. We are not liable for any indirect or consequential loss, including loss of profit or delay damages under the client\'s main contract.'],
+      [sec, 'General Terms and Conditions', sec + '.7', 'Force majeure', 'Neither party is liable for delay caused by events beyond its reasonable control, including natural disaster, severe weather, hartal, blockade, civil unrest or government restriction.'],
+      [sec, 'General Terms and Conditions', sec + '.8', 'Governing law and disputes', LAW_],
+      [sec, 'General Terms and Conditions', sec + '.9', 'Severability and waiver', SEVER_],
+    ];
+  };
+  if (type === 'Manpower') return [
+    ['1', 'Scope of Manpower Supply', '1.1', 'Supply', 'We shall supply trained scaffolding manpower (scaffolders, helpers and supervisors) as listed in Section 2 for [describe the work, e.g. erection, alteration and dismantling of scaffolds] at [site].'],
+    ['1', 'Scope of Manpower Supply', '1.2', 'Direction of work', 'Our workers carry out the tasks given by the client\'s site representative. The client, or its engineer, remains responsible for the scaffold design, the method of work and the inspection of the completed scaffold, unless we have agreed otherwise in writing.'],
+    ['1', 'Scope of Manpower Supply', '1.3', 'Workers', 'Our workers are trained, carry our company identity card and report to site on time. We may replace a worker for sickness or absence. The client may ask in writing for a worker who is not suitable to be replaced.'],
+    ['1', 'Scope of Manpower Supply', '1.4', 'Tools, equipment and PPE', 'Tools, equipment, scaffold materials, lifting gear and all personal protective equipment (helmet, safety harness, safety shoes, gloves) are supplied by the client at its own cost, in good and safe condition.'],
+    ['1', 'Scope of Manpower Supply', '1.5', 'Transport and welfare', 'Daily transport of our workers to and from site is by [us / the client]. Food and accommodation, if needed, are by [us / the client].'],
+    ['2', 'Prices and Rates', '2.1', 'Prices', 'All rates are in Bangladeshi Taka and exclusive of VAT. VAT is added at the rate in force on the invoice date.'],
+    ['2', 'Prices and Rates', '2.2', 'Daily rate', 'The rate per man-day in Section 2 covers {{DayHours}} paid hours per worker per day. Hourly work is charged at {{HourRate}} per worker-hour.'],
+    ['2', 'Prices and Rates', '2.3', 'Minimum hours', 'Each worker is charged for at least {{DayHours}} hours (one full day) for every day he is on site or held at the client\'s disposal, including time lost because there is no work, no access, no materials or the weather stops work.'],
+    ['2', 'Prices and Rates', '2.4', 'Overtime', 'Hours worked beyond {{DayHours}} hours in a day are overtime, charged at {{OTMult}} × the hourly rate, that is {{OTRate}} per worker-hour.'],
+    ['2', 'Prices and Rates', '2.5', 'Attendance record', 'Days and hours worked are recorded on a daily attendance sheet signed by the client\'s site representative. The signed sheets are the basis of our invoices.'],
+    ['3', 'Programme', '3.1', 'Start', 'Our workers report to site within [__] working days of receipt of the signed work order (and the advance, if any), subject to the site being ready.'],
+    ['3', 'Programme', '3.2', 'Duration and notice', 'This offer is for [__] workers for [__] days / months. The client shall give [3] days\' written notice to reduce or end the supply; days worked until then are charged.']
+  ].concat(common4('4', '{{BillCycle}} Invoices are made from the signed attendance sheets.')).concat([
+    ['5', 'Client Obligations', '', '', 'The client shall, at its own cost:'],
+    ['5', 'Client Obligations', 'a', '', 'supply all tools, equipment, materials and personal protective equipment, in good and safe condition;'],
+    ['5', 'Client Obligations', 'b', '', 'provide safe access to the work areas, a site safety induction and the permits our workers need;'],
+    ['5', 'Client Obligations', 'c', '', 'name a site representative who directs the work and signs the daily attendance sheets;'],
+    ['5', 'Client Obligations', 'd', '', 'provide drinking water, toilets and a place to rest on site; and'],
+    ['5', 'Client Obligations', 'e', '', 'stop work and make safe any scaffold or work area that we report as unsafe.']
+  ]).concat(general('6', 'Our workers follow the client\'s site safety rules and permit-to-work system. We may withdraw our workers from any task we reasonably consider unsafe, without liability, and the time lost is charged. The client is responsible for the safe condition of the work areas and for the design, inspection and tagging of the scaffolds our workers work on.'));
+  if (type === 'Subcontract') return [
+    ['1', 'Scope of Work', '1.1', 'Works', '[Erection, alteration and dismantling] of [external / internal / mobile / tower] scaffold at [site], measured in cubic metres (m³) of scaffold as set out in Section 2.'],
+    ['1', 'Scope of Work', '1.2', 'Manpower only', 'This is a labour-only subcontract. We supply trained scaffolders, helpers and supervision. We erect and dismantle to the client\'s design, drawings and instructions.'],
+    ['1', 'Scope of Work', '1.3', 'Materials, tools and PPE', 'Scaffold materials, tools, equipment, lifting gear and all personal protective equipment (helmet, safety harness, safety shoes, gloves) are supplied by the client at its own cost, in good and safe condition, and delivered to the work front.'],
+    ['1', 'Scope of Work', '1.4', 'Shifting of materials', 'Materials delivered within {{MobFeet}} ft of the work front on the same floor are included in the m³ rate. Shifting, carrying or hoisting materials over more than {{MobFeet}} ft, or to a different floor, is charged by the hour at {{HourRate}} per worker-hour, as recorded on the daily sheet signed by the client\'s site representative.'],
+    ['1', 'Scope of Work', '1.5', 'Waiting time', 'Time lost because of the client (no materials, no access, work stopped or changed) is charged at {{HourRate}} per worker-hour.'],
+    ['2', 'Prices and Rates', '2.1', 'Prices', 'All rates are in Bangladeshi Taka and exclusive of VAT. VAT is added at the rate in force on the invoice date.'],
+    ['2', 'Prices and Rates', '2.2', 'Measurement', 'Quantity in m³ is the length × width × height of the scaffold in metres, measured on site and agreed by both parties\' representatives before each invoice.'],
+    ['2', 'Prices and Rates', '2.3', 'Rate', 'The rate per m³ in Section 2 covers the labour for the work described against it. It does not include materials, tools, equipment or PPE.'],
+    ['2', 'Prices and Rates', '2.4', 'Overtime and night work', 'Overtime, night and holiday work is by prior written agreement and is charged as agreed.'],
+    ['3', 'Programme', '3.1', 'Start', 'We start within [__] working days of receipt of the signed work order (and the advance, if any), subject to the site and materials being ready.'],
+    ['3', 'Programme', '3.2', 'Client delay', 'Time lost because the site, materials, drawings or access are not ready is charged as waiting time under clause 1.5.']
+  ].concat(common4('4', '{{BillCycle}} Each invoice is for the quantity measured and agreed up to its date, plus the extra hours recorded.')).concat([
+    ['5', 'Client Obligations', '', '', 'The client shall, at its own cost:'],
+    ['5', 'Client Obligations', 'a', '', 'supply all scaffold materials, tools, equipment and personal protective equipment, in good and safe condition, at the work front;'],
+    ['5', 'Client Obligations', 'b', '', 'provide the scaffold design or layout drawing and approve the tie and anchor points in writing;'],
+    ['5', 'Client Obligations', 'c', '', 'provide safe access, a site safety induction and the permits our workers need;'],
+    ['5', 'Client Obligations', 'd', '', 'name a site representative who agrees the measurements and signs the daily sheets; and'],
+    ['5', 'Client Obligations', 'e', '', 'provide drinking water, toilets, a place to rest and secure storage on site.']
+  ]).concat(general('6', 'Our workers follow the client\'s site safety rules and permit-to-work system. We may stop work on any task we reasonably consider unsafe, without liability, and the time lost is charged. The client is responsible for the design, inspection and tagging of the scaffold and for its safe use after handover.'));
+  return [];
+}
+var QT_MPITEMS_ = [ // [code, name, category, unit, default rate kind] — rate kinds are filled by the quote editor from Settings: day = hourly rate × paid hours, hour, ot, m3
+  ['MP-SCF', 'Scaffolder', 'Manpower scope', 'man-day', 'day'], ['MP-HLP', 'Helper / rigger', 'Manpower scope', 'man-day', 'day'], ['MP-SUP', 'Supervisor / foreman', 'Manpower scope', 'man-day', ''],
+  ['MP-HR', 'Labour by the hour', 'Manpower scope', 'man-hour', 'hour'], ['MP-OT', 'Overtime (beyond the paid hours of the day)', 'Manpower scope', 'man-hour', 'ot'],
+  ['SC-EXT', 'External scaffold, manpower only', 'Subcontract scope', 'm³', 'm3'], ['SC-INT', 'Internal scaffold, manpower only', 'Subcontract scope', 'm³', 'm3'], ['SC-MOB', 'Mobile scaffold, manpower only', 'Subcontract scope', 'm³', 'm3'],
+  ['SC-TWR', 'Tower scaffold, manpower only', 'Subcontract scope', 'm³', 'm3'], ['SC-SHIFT', 'Extra shifting (beyond the free distance, or to another floor)', 'Subcontract scope', 'man-hour', 'hour'],
+  ['SC-WAIT', 'Waiting time caused by the client', 'Subcontract scope', 'man-hour', 'hour']];
+var QT_MPUNITS_ = ['man-day', 'man-hour', 'man-month'];
+function qtMpRateKind_(code) { var r = QT_MPITEMS_.filter(function (x) { return x[0] === String(code); })[0]; return r ? r[4] : ''; }
+// one time, safe to repeat: the term columns, the two clause sets, the scope items, the units and the Settings defaults
+function upgradeMP(db) {
+  var done = [], n = qtEnsure2_(db);
+  if (n) done.push('Quotes + ' + n + ' term columns');
+  var has = function (type) { return db.rows('Terms').some(function (t) { return String(t.QuoteType).split(',').map(function (x) { return x.trim(); }).indexOf(type) >= 0; }); };
+  if (!has('Manpower')) done.push(insertTerms_(db, 'Manpower', qtMpClauses_('Manpower'), 5000) + ' Manpower clauses');
+  if (!has('Subcontract')) done.push(insertTerms_(db, 'Subcontract', qtMpClauses_('Subcontract'), 6000) + ' Subcontract clauses');
+  var h = db.headers('Items'), have = {}, add = [];
+  db.rows('Items').forEach(function (i) { have[String(i.ItemCode)] = 1; });
+  QT_MPITEMS_.forEach(function (s) {
+    if (have[s[0]]) return;
+    var r = {}, v = { ItemCode: s[0], Name: s[1], Category: s[2], Unit: s[3], StockTracked: 'No', ForSale: 'No', ForHire: 'No', IsSet: 'No', Status: 'Active' };
+    Object.keys(v).forEach(function (k) { if (h.indexOf(k) >= 0) r[k] = v[k]; });
+    add.push(r);
+  });
+  if (add.length) { db.insert('Items', add); done.push(add.length + ' scope items'); }
+  var def = [['ManHourRate', '150', 'Manpower / subcontract: hourly rate in BDT (overtime base, standby, extra shifting). Day rate = this × paid hours.'], ['ManDayHours', '10', 'Manpower: paid hours in a day (minimum).'],
+    ['ManOTMult', '1.5', 'Manpower: overtime = this × the hourly rate.'], ['ManBillCycle', 'Monthly', 'Manpower / subcontract bills: Monthly, Twice a month or On completion.'],
+    ['SubMobFeet', '50', 'Subcontract: materials shifted over more than this many feet (or to another floor) are charged by the hour.'], ['SubM3Rate', '150', 'Subcontract: default rate in BDT per m³ (labour only).']];
+  def.forEach(function (r) { if (!find(db.rows('Settings'), 'Key', r[0])) { db.insert('Settings', { Key: r[0], Value: r[1], Notes: r[2] }); done.push('Settings.' + r[0]); } });
+  var miss = QT_MPUNITS_.filter(function (u) { return uiList_(db, 'Unit').indexOf(u) < 0; });
+  if (miss.length && db.hasTab('Lists') && db.headers('Lists').indexOf('Unit') >= 0 && db.ss) { // the live Units list: added below the last unit
+    var sh = db.sheet('Lists'), j = db.headers('Lists').indexOf('Unit') + 1, v = sh.getRange(2, j, Math.max(sh.getLastRow() - 1, 1), 1).getValues(), k = 0;
+    for (var i = v.length - 1; i >= 0; i--) if (!blank(v[i][0])) { k = i + 1; break; }
+    sh.getRange(2 + k, j, miss.length, 1).setValues(miss.map(function (u) { return [u]; }));
+    done.push('units ' + miss.join(', '));
+  }
+  if (db.ss && typeof ensureAllowed_ === 'function') { // the sheet's own drop-down lists accept the two new types (a script write never needed it; the sheet's red marks do)
+    try { ['Quotes:QuoteType', 'Jobs:JobType', 'QuoteReq:WorkType'].forEach(function (x) { var t = x.split(':'); if (db.hasTab(t[0])) { var a = ensureAllowed_(db, t[0], t[1], QT_MPTYPES_); if (a.length) done.push(t[0] + '.' + t[1] + ' + ' + a.join(', ')); } }); } catch (e) { /* convenience only */ }
+  }
+  log_(db, 'Upgrade MP', '', done.join('; ') || 'up to date');
+  return done;
+}
 
 // ======================================================================= set-up (one time, safe to repeat)
 function upgradeQT(db) {
@@ -79,8 +201,20 @@ quoteTokens = function (db, q) {
   if (qtHas_(q, 'NoticeDays')) t.NoticeDays = String(num(q.NoticeDays));
   if (qtHas_(q, 'LateInterestPct')) t.LateInterest = pctTxt(q.LateInterestPct);
   if (qtHas_(q, 'PartPeriodRule')) t.PartPeriod = qtRuleTxt_(String(q.PartPeriodRule));
+  if (qtMp_(String(q.QuoteType || ''))) qtMpTokens_(db, q, t);
   return t;
 };
+function qtBdt_(n) { return 'BDT ' + String(tk(n)).replace(/\.00$/, ''); }
+function qtCycleTxt_(c) {
+  return c === 'Twice a month' ? 'Invoices are raised twice a month: on the 16th for work done from the 1st to the 15th, and on the 1st of the next month for work done from the 16th to the end of the month.'
+    : c === 'On completion' ? 'The balance is invoiced on completion.' : 'Invoices are raised monthly, after the end of each month, for the work done in it.';
+}
+function qtMpTokens_(db, q, t) { // Manpower / Subcontract tokens: the quote's own value, else the company default
+  var std = qtStd_(db, q), v = function (k) { return qtHas_(q, k) ? q[k] : std[k][0]; }, hr = num(v('HourRate')), dh = num(v('DayHours')), om = num(v('OTMult'));
+  t.HourRate = qtBdt_(hr); t.DayHours = String(dh); t.OTMult = String(om); t.OTRate = qtBdt_(r2(hr * om)); t.DayRate = qtBdt_(r2(hr * dh));
+  t.BillCycle = qtCycleTxt_(String(v('BillCycle'))); t.MobFeet = String(num(v('MobFeet')));
+  t.BillingSchedule = t.BillCycle;
+}
 function qtApply_(base, ov) {
   if (!ov.length) return base;
   var by = {}, out = [];
@@ -173,14 +307,19 @@ function qtStd_(db, q) {
     PaymentDays: [own ? num(cu.PaymentDays) : num(S(db, 'PaymentDaysDefault', 7)), own ? 'customer ' + (cu.Name || q.CustID) : 'company default'],
     ValidityDays: [num(S(db, 'QuoteValidityDays', 30)), 'company default'], LateInterestPct: [num(S(db, 'LateInterestPctMonth', 0.02)), 'company default'],
     NoticeDays: [num(S(db, 'OffHireNoticeDays', 7)), 'company default'], PartPeriodRule: [String(S(db, 'PartPeriodRule', 'Full period')), 'company default'],
+    HourRate: [num(S(db, 'ManHourRate', 150)), 'company default'], DayHours: [num(S(db, 'ManDayHours', 10)), 'company default'], OTMult: [num(S(db, 'ManOTMult', 1.5)), 'company default'],
+    BillCycle: [String(S(db, 'ManBillCycle', 'Monthly')), 'company default'], MobFeet: [num(S(db, 'SubMobFeet', 50)), 'company default'],
   };
 }
 // [key, label, unit, kind] — kind: pct (stored 0–1, shown 0–100), int, rule
 var QT_FIELDS_ = [['AdvancePct', 'Advance with the order', '%', 'pct'], ['PaymentDays', 'Invoices payable within', 'days', 'int'], ['ValidityDays', 'Quotation valid for', 'days', 'int'],
-  ['LateInterestPct', 'Late payment interest', '% a month', 'pct'], ['MinMonths', 'Minimum hire', 'months', 'int', 1], ['NoticeDays', 'Off-hire notice', 'days', 'int', 1], ['PartPeriodRule', 'Part month', '', 'rule', 1]];
-function qtFieldsFor_(type) { return QT_FIELDS_.filter(function (f) { return !f[4] || qtHire_(type); }); }
-function qtShow_(f, v) { return f[3] === 'pct' ? r2(num(v) * 100) : f[3] === 'rule' ? String(v) : num(v); }
-function qtStdTxt_(f, v) { return f[3] === 'rule' ? (v === 'Pro rata' ? 'pro rata by days' : 'full month') : qtShow_(f, v) + (f[2] === '%' || f[2] === '% a month' ? f[2] : ' ' + f[2]); }
+  ['LateInterestPct', 'Late payment interest', '% a month', 'pct'], ['MinMonths', 'Minimum hire', 'months', 'int', 1], ['NoticeDays', 'Off-hire notice', 'days', 'int', 1], ['PartPeriodRule', 'Part month', '', 'rule', 1],
+  // f[4]: 1 = hire quotes only; a list = those quote types only (B39)
+  ['HourRate', 'Hourly rate (overtime, standby, extra shifting)', 'BDT / hour', 'dec', ['Manpower', 'Subcontract']], ['DayHours', 'Paid hours in a day (minimum)', 'hours', 'int', ['Manpower']],
+  ['OTMult', 'Overtime rate', '× hourly rate', 'dec', ['Manpower']], ['MobFeet', 'Free shifting distance (same floor)', 'ft', 'int', ['Subcontract']], ['BillCycle', 'Bills and payments', '', 'cycle', ['Manpower', 'Subcontract']]];
+function qtFieldsFor_(type) { return QT_FIELDS_.filter(function (f) { return !f[4] || (f[4] === 1 ? qtHire_(type) : f[4].indexOf(type) >= 0); }); }
+function qtShow_(f, v) { return f[3] === 'pct' ? r2(num(v) * 100) : f[3] === 'rule' || f[3] === 'cycle' ? String(v) : num(v); }
+function qtStdTxt_(f, v) { return f[3] === 'rule' ? (v === 'Pro rata' ? 'pro rata by days' : 'full month') : f[3] === 'cycle' ? String(v).toLowerCase() : qtShow_(f, v) + (f[2] === '%' || f[2] === '% a month' ? f[2] : ' ' + f[2]); }
 // value set for this quote, or '' when it is the standard
 function qtCustom_(f, q, std) {
   var k = f[0], v = q[k];
@@ -217,7 +356,7 @@ function qtView_(db, no) {
   var sec = qtSections_(base, ov), lock = qtLock_(db, q);
   return {
     no: no, rev: num(q.Rev), type: type, status: q.Status, custName: cu.Name || q.CustID, ready: ready, locked: !!lock, lockMsg: lock, tokens: quoteTokens(db, q),
-    fields: qtFieldsFor_(type).map(function (f) { return { key: f[0], label: f[1], unit: f[2], kind: f[3], value: ready || f[0] === 'AdvancePct' || f[0] === 'MinMonths' ? qtCustom_(f, q, std) : '', stdTxt: qtStdTxt_(f, std[f[0]][0]), src: std[f[0]][1] }; }),
+    fields: qtFieldsFor_(type).map(function (f) { return { key: f[0], label: f[1], unit: f[2], kind: f[3], value: ready || f[0] === 'AdvancePct' || f[0] === 'MinMonths' ? qtCustom_(f, q, std) : '', stdTxt: qtStdTxt_(f, std[f[0]][0]), src: std[f[0]][1], opts: qtOpts_(f) || undefined }; }),
     clauses: base.map(function (r) {
       var o = by[r.ClauseID], mode = !o ? 'std' : o.Action === 'Remove' ? 'remove' : 'edit', eff = mode === 'edit' ? o.Text : r.Text;
       return { id: r.ClauseID, sec: String(r.Section), secTitle: r.SectionTitle, no: String(r.ClauseNo), title: r.Title, std: String(r.Text), mode: mode, text: mode === 'edit' ? String(o.Text) : '', ph: mode !== 'remove' && qtPh_(eff) };
@@ -240,11 +379,13 @@ function qtSave_(db, a) {
   var q = must(db, 'Quotes', 'QuoteNo', a.quoteNo), lock = qtLock_(db, q);
   if (lock) throw new Error(lock);
   if (!qtReady_(db)) { upgradeQT(db); q = must(db, 'Quotes', 'QuoteNo', a.quoteNo); }
+  if (qtMp_(String(q.QuoteType || '')) && qtEnsure2_(db)) q = must(db, 'Quotes', 'QuoteNo', a.quoteNo); // B39: the 5 Manpower / Subcontract term columns, on first use
   var type = q.QuoteType || 'Rental', std = qtStd_(db, q), s = a.settings || {}, p = {}, n = 0;
-  var lim = { AdvancePct: [0, 100, 'Advance %'], PaymentDays: [1, 365, 'Payment days'], ValidityDays: [1, 365, 'Validity days'], LateInterestPct: [0, 10, 'Late interest % a month'], MinMonths: [1, 60, 'Minimum hire months'], NoticeDays: [0, 90, 'Off-hire notice days'] };
+  var lim = QT_LIM_;
   qtFieldsFor_(type).forEach(function (f) {
     var k = f[0], v;
     if (f[3] === 'rule') { v = String(s[k] || ''); if (v && QT_RULES_.indexOf(v) < 0) throw new Error('Part month must be Full period or Pro rata'); if (v === std[k][0]) v = ''; }
+    else if (f[3] === 'cycle') { v = String(s[k] || ''); if (v && QT_CYCLES_.indexOf(v) < 0) throw new Error('Bills and payments must be ' + QT_CYCLES_.join(', ')); if (v === std[k][0]) v = ''; }
     else { v = qtNum_(s[k], f[3], lim[k][0], lim[k][1], lim[k][2]); if (v !== '' && Math.abs(v - num(std[k][0])) < 1e-9) v = ''; }
     if (k === 'AdvancePct' || k === 'MinMonths') { p[k] = v === '' ? num(std[k][0]) : v; if (v !== '') n++; } else { p[k] = v; if (v !== '') n++; }
   });
@@ -301,7 +442,7 @@ function termsView(r){var lock=r.locked,back=function(){go('quotes',r.no);};
   add(out,el('p',{cls:'muted',text:'Leave a box empty = standard. Fill only what is different for this client or job.'}));
   var F={};add(out,el('h3',{text:'Payment and hire'}));
   var g=el('div',{cls:'g'});
-  r.fields.forEach(function(f){var x=f.kind==='rule'?sel([['','Standard ('+f.stdTxt+')'],['Full period','Full month'],['Pro rata','Pro rata by days']],f.value||''):inp(f.value,'number','standard '+f.stdTxt);
+  r.fields.forEach(function(f){var x=f.kind==='rule'?sel([['','Standard ('+f.stdTxt+')'],['Full period','Full month'],['Pro rata','Pro rata by days']],f.value||''):f.kind==='cycle'?sel([['','Standard ('+f.stdTxt+')']].concat(f.opts.map(function(o){return [o,o];})),f.value||''):inp(f.value,'number','standard '+f.stdTxt);
     x.disabled=lock;F[f.key]=x;add(g,el('div',null,el('label',{text:f.label+(f.unit?' ('+f.unit+')':'')}),x,el('span',{cls:'muted',text:'standard: '+f.stdTxt+' · '+f.src})));});
   add(out,g);
   var only=chk(false,'Show only clauses to fill or changed'),C=[],list=el('div');

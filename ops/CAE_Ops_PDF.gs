@@ -141,9 +141,9 @@ function specQuote(db, quoteNo) {
     return r;
   });
   var valid = !blank(q.ValidUntil) ? q.ValidUntil : (dayNum(q.QuoteDate) != null ? fromDay(dayNum(q.QuoteDate) + num(S(db, 'QuoteValidityDays', 30))) : '');
-  var typeTxt = { Sale: 'supply of scaffolding materials', Rental: 'hire of scaffolding / access equipment', Project: 'scaffolding / access works', Service: 'engineering services' }[type] || 'scaffolding';
+  var typeTxt = { Sale: 'supply of scaffolding materials', Rental: 'hire of scaffolding / access equipment', Project: 'scaffolding / access works', Service: 'engineering services', Manpower: 'supply of scaffolding manpower', Subcontract: 'scaffolding works (manpower only)' }[type] || 'scaffolding';
   var site = siteTxt_(db, q.SiteID), b = [];
-  b.push({ t: 'title', text: 'QUOTATION', sub: type === 'Rental' ? 'Hire' : type });
+  b.push({ t: 'title', text: 'QUOTATION', sub: type === 'Rental' ? 'Hire' : type === 'Manpower' ? 'Manpower supply' : type === 'Subcontract' ? 'Subcontract · manpower only' : type });
   if (!blank(S(db, 'YardAddress', ''))) b.push({ t: 'p', text: [['Warehouse & Workshop:  ', { bold: true }], [String(S(db, 'YardAddress', '')), {}]], size: 8.5, color: 'grey', before: 2, after: 4 }); // 6 Dec 2026: workshop address on quotations
   b.push({ t: 'pairs', rows: [['To', cu.Name, 'Quotation No.', no], ['Attention', q.Attention, 'Date', longDate(q.QuoteDate)], ['Address', cu.Address, 'Valid until', longDate(valid)],
     ['Phone / Email', phoneMail_(cu), 'Your reference', q.YourRef], ['Client BIN', cu.BIN, 'Project / Site', site]] });
@@ -152,6 +152,8 @@ function specQuote(db, quoteNo) {
   b.push({ t: 'p', text: 'Dear Sir / Madam,', after: 6 });
   b.push({ t: 'p', text: type === 'Sale'
     ? 'Thank you for your enquiry. We are pleased to submit our offer for the supply of the goods below. This quotation, once accepted, forms a binding contract on the terms set out in it.'
+    : type === 'Manpower'
+    ? 'Thank you for your enquiry. We are pleased to submit our offer for the supply of trained scaffolding manpower below. This quotation, once accepted, forms a binding contract on the terms set out in it.'
     : 'Thank you for your enquiry. Our first advice is always whether work at height can be avoided or done by a safer method; scaffolding is engineered only where it cannot. We are pleased to submit our offer below. This quotation, once accepted, forms a binding contract on the terms set out in it.', after: 2 });
   // commercial block
   var com = [{ t: 'p', text: 'Amount = Quantity × ' + (withDur ? 'Duration × ' : '') + 'Rate. ' + vatWord_(q.VATPct, t.incl) + (unsel ? ' Optional items in brackets are not included in the total.' : ''), size: 8.5, italic: true, color: 'grey', after: 6 },
@@ -183,7 +185,7 @@ function specQuote(db, quoteNo) {
   b.push(ourSig_(db, q.PreparedBy));
   // acceptance page
   var accNo = secs.length && /^\d+$/.test(secs[secs.length - 1].no) ? (num(secs[secs.length - 1].no) + 1) + '.  ' : '';
-  var encl = type === 'Sale' ? 'Our purchase order and advance payment are enclosed.' : type === 'Service' ? 'Our work order and advance payment are enclosed.' : 'Our work order, advance payment and security deposit are enclosed.';
+  var encl = type === 'Sale' ? 'Our purchase order and advance payment are enclosed.' : (type === 'Service' || type === 'Manpower' || type === 'Subcontract') ? 'Our work order and advance payment are enclosed.' : 'Our work order, advance payment and security deposit are enclosed.';
   b.push({ t: 'page' });
   b.push({ t: 'h', text: accNo + 'ACCEPTANCE' });
   b.push({ t: 'p', text: 'We accept Quotation No. ' + no + ' dated ' + longDate(q.QuoteDate) + ', including all its terms and conditions, and authorise Core Access Engineering Ltd. to proceed. ' + encl, size: 9, after: 6 });

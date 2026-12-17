@@ -42,5 +42,6 @@
 | B36 daily / weekly rental units + generic set names | B36.md | **LIVE** V169 (`9d45c3f`); server 1953 / 0; Daily / Weekly lines invoiced by hand |
 | B37 editable per-line Size on aluminium / tower set lines (SizeText) | B37.md | **LIVE** V172 (`d07bb2a` incl. B37b; rollback V171); server 1967 / 0; pg_b37 7 |
 | B38 Alu mobile tower single / double width + Size "2.0 mL x W mW x 6.0 mH" prefill | B38.md | **LIVE** V175 (`edabc4d`; rollback V172); page only; pg_b37 9 |
+| B39 Manpower supply + Subcontract (manpower only) quote types, editable rates / terms | B39.md | BUILT, not live; server 1997 / 0; pg_b39 11 |
 
 Rhythm: one batch per chat. Each chat starts with the **previous batch's go-live** (the user's paste = the order), then builds its own batch up to the TEST install. Each batch file ends with the paste prompt for the next chat.

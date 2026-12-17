@@ -100,10 +100,10 @@ function uiPct_(v, def) {
   return String(v).indexOf('%') >= 0 ? n : (n > 1 ? n / 100 : n);
 }
 var UI_LISTS_DEFAULT_ = {
-  QuoteType: ['Sale', 'Rental', 'Project', 'Service'], HireBasis: ['Item', 'm²', 'm³', 'Set', 'Lump sum'], JobStatus: ['Awaiting order', 'Mobilising', 'On hire', 'Off-hire', 'Closed'],
+  QuoteType: ['Sale', 'Rental', 'Project', 'Service', 'Manpower', 'Subcontract'], HireBasis: ['Item', 'm²', 'm³', 'Set', 'Lump sum'], JobStatus: ['Awaiting order', 'Mobilising', 'On hire', 'Off-hire', 'Closed'],
   VOStatus: ['Draft', 'Sent', 'Approved', 'Rejected'], OffHireScope: ['Full', 'Partial'], ChallanKind: ['Delivery', 'Return', 'Transfer', 'Sale'],
   PayMethod: PAY_METHODS, ExpenseCategory: ['Transport', 'Labour', 'Fuel', 'Site expenses', 'Repairs', 'Office', 'Utilities', 'Other'],
-  Unit: ['pc', 'set', 'm', 'm²', 'm³', 'kg', 'trip', 'lot', 'visit', 'day', 'nos', 'tonne', 'ft', 'sheet', 'length', 'bundle'], SecDepStatus: ['None', 'Held', 'Returned'],
+  Unit: ['pc', 'set', 'm', 'm²', 'm³', 'kg', 'trip', 'lot', 'visit', 'day', 'nos', 'tonne', 'ft', 'sheet', 'length', 'bundle', 'man-day', 'man-hour', 'man-month'], SecDepStatus: ['None', 'Held', 'Returned'],
 };
 function uiLists_(db) {
   var out = {};
