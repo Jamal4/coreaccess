@@ -4873,8 +4873,9 @@ function officeInvCancel(token, no, ev, why) {
   return oStW_(token, oArHead_, function (env, db, L) {
     oArDb_(db); oArSetup_(env, db);
     var i = oArInv_(db, no), n = String(i.InvNo), left = function () { return i.Kind === 'Milestone' && db.hasTab('Milestones') ? db.rows('Milestones').filter(function (s) { return String(s.InvNo) === n && s.Status === 'Invoiced'; }) : []; };
-    var back = function () { left().forEach(function (s) { db.update('Milestones', s, { Status: 'Reached', InvNo: '' }); }); oTsBack_(db, n); }; // can be invoiced again (B40: its timesheet entries are open again)
-    if (String(i.Status) === 'Cancelled' && left().length) { back(); return { no: n, again: true }; } // CR AC2 F9: a cancel that stopped half-way: its stages finished now
+    var back = function () { left().forEach(function (s) { db.update('Milestones', s, { Status: 'Reached', InvNo: '' }); }); }; // can be invoiced again
+    var tsLeft = function () { return db.hasTab('Timesheet') && db.rows('Timesheet').some(function (t) { return String(t.InvNo) === n && String(t.Status) === 'Billed'; }); }; // B40: entries still locked to this invoice
+    if (String(i.Status) === 'Cancelled' && (left().length || tsLeft())) { back(); oTsBack_(db, n); return { no: n, again: true }; } // CR AC2 F9: a cancel that stopped half-way: its stages finished now
     oArInvHold_(db, i, ev);
     var paid = r2(oArNet_(db)['INV|' + n] || 0); if (paid > 0.005) oFail_('INVPAID|' + paid);
     if (i.Kind === 'Advance') { var sets = db.rows('Invoices').filter(function (r) { return String(r.JobNo) === String(i.JobNo) && String(r.InvNo) !== n && r.Status !== 'Cancelled' && num(r.AdvanceAdjusted) > 0.005; })[0]; if (sets) oFail_('INVADV|' + String(sets.InvNo)); } // a later invoice already sets this advance off
@@ -4887,6 +4888,7 @@ function officeInvCancel(token, no, ev, why) {
     }
     var r = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
     back(); db.update('Invoices', i, { Status: 'Cancelled', CancelReason: oCell_(r) }); // CR AC2 F9: the stages first
+    oTsBack_(db, n); // B40 CR: the timesheet entries open only once the invoice is Cancelled (a cancel that stops before this finishes on the next try)
     var w = oCtLog_(db, 'Invoice cancelled', n, r); return w ? { no: n, warn: w } : { no: n };
   });
 }
@@ -7850,7 +7852,10 @@ function officeTsBill(token, x) {
     var date = oCtDay_(x.date, env, 'date'); if (!date || oQDn_(date) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|date');
     var prior = oTsRows_(db, jn).filter(function (r) { return String(r.Nonce) === x.nonce && !blank(r.InvNo); })[0];
     if (prior) { // a retry of a bill that was made: that invoice, never a second one (entries it left Open are finished)
-      var pn = String(prior.InvNo), ids0 = Array.isArray(x.ids) ? x.ids : []; oTsRows_(db, jn).forEach(function (r) { if (String(r.Status) === 'Open' && ids0.indexOf(String(r.EntryID)) >= 0) db.update('Timesheet', r, { Status: 'Billed', InvNo: pn, Nonce: x.nonce }); });
+      var pn = String(prior.InvNo), ids0 = Array.isArray(x.ids) ? x.ids : [], rs = oTsRows_(db, jn);
+      var fin = rs.filter(function (r) { return String(r.Status) === 'Open' && ids0.indexOf(String(r.EntryID)) >= 0; }), got = rs.filter(function (r) { return String(r.Nonce) === x.nonce && String(r.InvNo) === pn; });
+      var isum = r2(sum(db.rows('InvoiceLines').filter(function (l) { return String(l.InvNo) === pn; }), lineAmt)), esum = r2(sum(got.concat(fin), function (r) { return r2(num(r.Amount)); }));
+      if (fin.length && Math.abs(isum - esum) < 0.005) fin.forEach(function (r) { db.update('Timesheet', r, { Status: 'Billed', InvNo: pn, Nonce: x.nonce }); }); // CR: only entries that the invoice's lines account for (a retry with other entries never attaches them)
       return { no: pn, again: true, view: oTsView_(db, j, L) };
     }
     oQeRate_(env, L); var p = oTsPlan_(db, j, x, env), inv;

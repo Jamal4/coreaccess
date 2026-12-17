@@ -9,7 +9,7 @@
           rc(); var m1 = officeQuoteSave(tH, base('Manpower', [{ desc: 'Scaffolder', qty: 5, unit: 'man-day', rate: 1500 }])), j1 = mkJob(m1.no);
           rc(); var s1 = officeQuoteSave(tH, base('Subcontract', [{ desc: 'External scaffold', qty: 10, unit: 'm³', rate: 150 }])), j2 = mkJob(s1.no);
           var billTxt = function (j) { return JSON.stringify(oB14Set_(db, j, '2026-12-20', true)); };
-          EQ('B39cr-1 an uninvoiced Manpower and an uninvoiced Subcontract job each show "quote not invoiced yet" in the settlement', [/not invoiced yet/.test(billTxt(j1)), /not invoiced yet/.test(billTxt(j2))].join(), 'true,true');
+          EQ('B39cr-1 (B40) an unbilled Manpower and an unbilled Subcontract job with no timesheet entries each show "no timesheet entries billed yet" in the settlement (never "quote not invoiced")', [/no timesheet entries billed yet/.test(billTxt(j1)), /no timesheet entries billed yet/.test(billTxt(j2)), /quote .* not invoiced yet/.test(billTxt(j1))].join(), 'true,true,false');
           // CR-2: the server refuses a Manpower / Subcontract save while the set-up has not run (the picker alone is not enough)
           var k2 = oQeMpReady_; oQeMpReady_ = function () { return false; };
           try { rc(); var r2 = E(function () { officeQuoteSave(tH, base('Subcontract', [{ desc: 'x', qty: 1, unit: 'm³', rate: 1 }])); }), r3 = E(function () { officeQuoteSave(tH, base('Project', [{ desc: 'x', qty: 1, unit: 'm² / month', rate: 1 }])); }); } finally { oQeMpReady_ = k2; }
