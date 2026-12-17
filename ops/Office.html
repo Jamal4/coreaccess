@@ -3071,7 +3071,7 @@ function tsNorm(r){r=chObj(r);var j=chObj(r.job),d=chObj(r.defs),c=chObj(r.can),
     entries:cuArr(r.entries).map(function(e){e=chObj(e);return {id:cuS(e.id),d:isDay(e.d)?e.d:'',w:cuS(e.w),t:cuS(e.t),q:chN(e.q),r:chN(e.r),a:chN(e.a),n:cuS(e.n),st:cuS(e.st)||'Open',inv:cuS(e.inv),v:cuS(e.v)};}).filter(function(e){return e.id;})};}
 function tsPlanNorm(r){r=chObj(r);return {lines:cuArr(r.lines).map(function(l){l=chObj(l);return {desc:cuS(l.desc),unit:cuS(l.unit),qty:chN(l.qty),rate:chN(l.rate),amt:chN(l.amt)};}),sub:chN(r.sub),vatPct:chN(r.vatPct),incl:r.incl===true,vat:chN(r.vat),total:chN(r.total),adv:chN(r.adv),due:chN(r.due),n:chN(r.n)};}
 function tsNew(from){var v=TS.v,last=TS.rows[TS.rows.length-1],t=from?from.t:v.job.type==='Subcontract'?'m3':'Normal';
-  return {id:'',d:from?from.d:(last&&last.d)||v.today,w:from?from.w:'',t:t,q:'',r:num2(tsRate(t,from?from.w:'')),n:'',st:'Open',inv:'',v:'',a:0,dirty:true,nw:true,rt:false};}
+  return {id:'',cid:acNonce(),d:from?from.d:(last&&last.d)||v.today,w:from?from.w:'',t:t,q:'',r:num2(tsRate(t,from?from.w:'')),n:'',st:'Open',inv:'',v:'',a:0,dirty:true,nw:true,rt:false};}
 function tsLoadView(v){var keep=TS.sel;TS.v=v;TS.sel={};
   TS.rows=v.entries.map(function(e){if(e.st==='Open'&&keep[e.id])TS.sel[e.id]=true;return {id:e.id,d:e.d,w:e.w,t:e.t,q:num2(e.q),r:num2(e.r),n:e.n,st:e.st,inv:e.inv,v:e.v,a:e.a,dirty:false,nw:false,rt:true};});
   if(v.can.write)TS.rows.push(tsNew(null));}
@@ -3127,7 +3127,7 @@ function tsPage(){var B=document.getElementById('tsbody');if(!B||!TS.v)return;va
 }
 function tsOpts(sel){return TS_T.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===sel?' selected':'')+'>'+esc(x[1])+'</option>';}).join('');}
 function tsRowH(r,i){var W=TS.v.can.write;
-  if(r.st==='Billed'||!W)return '<tr class="tsr'+(r.st==='Billed'?' tsb':'')+'" data-i="'+i+'"><td>'+(r.st==='Billed'?'<span class="pill ok-k">Billed</span>':'')+'</td><td>'+fmtDay(r.d)+'</td><td>'+esc(r.w)+'</td><td>'+esc(tsLbl(r.t))+'</td><td class="r">'+stQ(tsN(r.q))+(r.t==='m3'?' m³':' h')+'</td><td class="r">'+tk(tsN(r.r))+'</td><td class="r">'+tk(tsAmt(r))+'</td><td>'+esc(r.n)+'</td><td>'+(r.st==='Billed'?'<span class="qno" title="Locked: this entry is on this invoice">'+esc(r.inv)+'</span>':'')+'</td></tr>';
+  if(r.st!=='Open'||!W)return '<tr class="tsr'+(r.st==='Billed'?' tsb':'')+'" data-i="'+i+'"><td>'+(r.st==='Billed'?'<span class="pill ok-k">Billed</span>':r.st==='Billing'?'<span class="pill" title="A bill was interrupted; reload the job to finish it">Billing…</span>':'')+'</td><td>'+fmtDay(r.d)+'</td><td>'+esc(r.w)+'</td><td>'+esc(tsLbl(r.t))+'</td><td class="r">'+stQ(tsN(r.q))+(r.t==='m3'?' m³':' h')+'</td><td class="r">'+tk(tsN(r.r))+'</td><td class="r">'+tk(tsAmt(r))+'</td><td>'+esc(r.n)+'</td><td>'+(r.st==='Billed'?'<span class="qno" title="Locked: this entry is on this invoice">'+esc(r.inv)+'</span>':'')+'</td></tr>';
   var f=function(k,x,cls,at){return '<input class="inp np tsf'+(cls?' '+cls:'')+'" data-f="'+k+'" data-i="'+i+'" value="'+esc(x)+'" autocomplete="off"'+(at||'')+'>';};
   return '<tr class="tsr" data-i="'+i+'"><td>'+(r.nw?'':'<input type="checkbox" class="tsck" data-i="'+i+'"'+(TS.sel[r.id]?' checked':'')+(r.dirty?' disabled':'')+' aria-label="Put this entry on the invoice">')+'</td>'+
     '<td>'+f('d',r.d,'',' type="date" aria-label="Date"')+'</td><td>'+f('w',r.w,'',' list="tstr" maxlength="80" placeholder="Name or trade" aria-label="Worker or trade"')+'</td>'+
@@ -3137,7 +3137,7 @@ function tsRowH(r,i){var W=TS.v.can.write;
     '<td><button type="button" class="btn btn-ghost btn-sm tsdel" data-i="'+i+'" aria-label="Delete this entry" title="Delete this entry">'+ic('ban')+'</button></td></tr>';}
 function tsRowsDraw(){var R=document.getElementById('tsrows');if(!R)return;
   R.innerHTML=TS.rows.length?TS.rows.map(tsRowH).join(''):'<tr><td colspan="9"><div class="empty">No entries yet.</div></td></tr>';tsSave();tsHint();tsSum();tsBillDraw(true);}
-function tsEdit(t){var i=+t.getAttribute('data-i'),f=t.getAttribute('data-f'),r=TS.rows[i];if(!r||r.st==='Billed')return;r[f]=t.value;r.dirty=true;
+function tsEdit(t){var i=+t.getAttribute('data-i'),f=t.getAttribute('data-f'),r=TS.rows[i];if(!r||r.st!=='Open')return;r[f]=t.value;r.dirty=true;
   var rate=document.querySelector('#tsrows [data-f="r"][data-i="'+i+'"]');
   if((f==='t'||f==='w')&&!r.rt){r.r=num2(tsRate(r.t,r.w));if(rate)rate.value=r.r;}
   if(f==='r')r.rt=true;
@@ -3150,7 +3150,7 @@ function tsSave(){var S0=document.getElementById('tssave');if(!S0)return;var n=T
 function tsErr(h){var e=document.getElementById('tserr');if(e)e.innerHTML=h?'<div class="msg err">'+ic('alert')+'<div>'+h+'</div></div>':'';}
 function tsSaveGo(){if(TS.saving)return;var no=TS.v.job.no,rows=[],bad=0,b=document.getElementById('tsgo');
   TS.rows.forEach(function(r,i){if(!r.dirty||(r.nw&&String(r.w).trim()===''&&tsN(r.q)<=0))return;if(!tsOk(r)){bad=i+1;return;}
-    var o={date:r.d,worker:r.w.trim(),type:r.t,qty:tsN(r.q),rate:tsN(r.r),note:r.n.trim()};if(r.id){o.id=r.id;o.ver=r.v;}rows.push(o);});
+    var o={date:r.d,worker:r.w.trim(),type:r.t,qty:tsN(r.q),rate:tsN(r.r),note:r.n.trim()};if(r.id){o.id=r.id;o.ver=r.v;}else o.cid=r.cid;rows.push(o);});
   if(bad)return tsErr('Row <b>'+bad+'</b>: fill the date, the worker or trade, the hours (or m³) and the rate.');
   if(!rows.length)return;tsErr('');TS.saving=true;busyBtn(b,true,'Saving…');var my=TS.seq;
   call('officeTsSave',S.token,no,rows).then(function(r){TS.saving=false;if(my!==TS.seq)return;tsLoadView(tsNorm(r));tsRowsDraw();toast('Saved '+rows.length+' row'+(rows.length===1?'':'s')+'.');},
