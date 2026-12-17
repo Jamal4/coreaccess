@@ -3495,6 +3495,7 @@ function oQeArgs_(db, d, q, env) {
   var units = uiList_(db, 'Unit').map(String), items = {}, mine = {};
   db.rows('Items').forEach(function (i) { items[String(i.ItemCode)] = i; });
   if (q) oQLines_(db, q.QuoteNo).forEach(function (l) { mine[String(l.ItemCode)] = 1; });
+  if (qtMp_(type) && !oQeMpReady_(db)) oFail_('BADINPUT|manpower set-up not run'); // B39 CR: the server needs the clause sets too, not only the quote picker
   var lines = d.lines.map(function (l, i) {
     var n = 'line ' + (i + 1) + ' ';
     if (!l || typeof l !== 'object' || Array.isArray(l)) oFail_('BADINPUT|' + n.trim());
@@ -3787,7 +3788,8 @@ function oQeScopeAdd_(db) {
   return add.length;
 }
 // B39 (editor only, run once after install, safe to repeat): Manpower / Subcontract set-up = 5 Quotes columns, the two standard clause sets, the scope items, units, Settings defaults.
-function officeManpowerSetup() { var env = oEnv_(), r = env.lock(function () { return upgradeMP(env.db()); }); Logger.log('B39 manpower set-up: ' + (r.join('; ') || 'up to date')); return r; }
+function officeManpowerSetup() { var au = String(Session.getActiveUser().getEmail() || ''); if (!au || au !== String(Session.getEffectiveUser().getEmail() || '')) throw new Error('EDITOR_ONLY'); // B39 CR: run from the editor by the person running the script, never from the web app
+  var env = oEnv_(), r = env.lock(function () { return upgradeMP(env.db()); }); Logger.log('B39 manpower set-up: ' + (r.join('; ') || 'up to date')); return r; }
 function officeScopeItemsAdd() { var env = oEnv_(), n = env.lock(function () { return oQeScopeAdd_(env.db()); }); Logger.log('Project scope items added: ' + n); return n; }
 
 // ----------------------------------------------------------------- D2 (18 Nov): signatures + company stamp on every system PDF
@@ -6577,7 +6579,7 @@ function oB14Set_(db, j, day, M) { // settlement -> {items: [{k, t, open, d: [te
   add('drafts', dc.concat(di), false, false);
   var b = [], h = oB14Hire_(db, j, day); if (h) b.push(h);
   oArStages_(db, j).forEach(function (s) { if (s.st === 'Pending' || s.st === 'Reached') b.push('stage ' + s.n + ' ' + s.name + ' (' + s.pct + ' %) ' + s.st.toLowerCase() + ', not invoiced'); });
-  if ((j.JobType === 'Sale' || j.JobType === 'Service') && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
+  if ((j.JobType === 'Sale' || j.JobType === 'Service' || qtMp_(String(j.JobType))) && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
   add('bill', b, true, true);
   var O = oB14Out_(db, jn), ii = Object.keys(O.own).sort().map(function (k) { return it(k) + ' × ' + O.own[k] + ' (ours)'; });
   Object.keys(O.ven).sort().forEach(function (s) { Object.keys(O.ven[s]).sort().forEach(function (k) { ii.push(it(k) + ' × ' + O.ven[s][k] + ' (' + oUncell_((X.sups[s] || {}).Name || s) + ', rented)'); }); });

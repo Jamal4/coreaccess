@@ -183,7 +183,7 @@ function qfDim(c,l,F,upd){var t=F.QuoteType.value,fresh=!l.LineID&&!l.Descriptio
       txt.textContent=q?'L '+L+' m × '+(m==='V'?'W '+W+' m × ':'')+'H '+H+' m'+(N>1?' × '+N+' sets':'')+' = '+q+' '+c.un.value:'Enter the sizes — Qty is worked out.';}
     else c.qt.disabled=false;upd();}
   [M,RB,c.it].forEach(function(e){e.addEventListener('change',calc);});[dL,dW,dH,dN].forEach(function(e){e.addEventListener('input',calc);});
-  if(fresh){c.bi.value=t==='Sale'?'One-off':'Monthly';if(c.bi.value==='Monthly'&&!c.mo.value)c.mo.value=F.HireMonths.value||1;}
+  if(fresh){c.bi.value=(t==='Sale'||t==='Manpower'||t==='Subcontract')?'One-off':'Monthly';if(c.bi.value==='Monthly'&&!c.mo.value)c.mo.value=F.HireMonths.value||1;}
   c.bi.addEventListener('change',function(){if(c.bi.value==='One-off')c.mo.value='';else if(c.bi.value==='Monthly'&&!c.mo.value)c.mo.value=F.HireMonths.value||1;upd();});
   c.card.insertBefore(box,c.card.children[2]||null);
   var g0=c.get;c.get=function(){var o=g0(),m=RB.value==='Lump sum'?'':M.value;o.RateBasis=RB.value;o.DimL=m?dL.value:'';o.DimW=m==='V'?dW.value:'';o.DimH=m?dH.value:'';o.DimN=m?dN.value:'';return o;};

@@ -315,6 +315,7 @@ function uiQuoteLines_(db, lines, type) {
     if ((bill === 'Daily' || bill === 'Weekly') && (num(l.Months) > 0 || type === 'Sale')) throw new Error(n + 'a Daily / Weekly line is a rental / project line priced per day / week — leave months blank');
     if (bill === 'Monthly' && !(num(l.Months) > 0)) throw new Error(n + 'a Monthly line needs months');
     if (bill === 'Milestone' && num(l.Months) > 0) throw new Error(n + 'a Milestone line is a lump sum — leave months blank');
+    if (qtMp_(type) && bill !== 'One-off') throw new Error(n + 'a Manpower / Subcontract line is billed One-off (from entered timesheet lines), not ' + bill);
     if (bill === 'Milestone' && type === 'Sale') throw new Error(n + 'milestone billing is for Project / Service / Rental quotes');
     var opt = l.Optional === 'Yes' ? 'Yes' : 'No';
     return { LineNo: i + 1, ItemCode: l.ItemCode || '', Description: desc, Unit: unit || '', Qty: num(l.Qty), Months: blank(l.Months) || num(l.Months) === 0 ? '' : num(l.Months), Billing: bill, Rate: num(l.Rate), Optional: opt, Selected: opt === 'Yes' ? (l.Selected === 'Yes' ? 'Yes' : 'No') : 'Yes' };

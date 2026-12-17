@@ -6103,14 +6103,14 @@ function qeUseItem(i,code){
 }
 /* project measure: L × H = m², L × W × H = m³, × sets (same as QF1b qfDim_; the server works it out again) */
 function qeDimDlg(i){
-  var l=QE.q.lines[i];if(!l)return;var d=l.dim||{L:'',W:'',H:'',N:''};
+  var l=QE.q.lines[i];if(!l)return;var d=l.dim||{L:'',W:'',H:'',N:''},mp=QE.q.type==='Manpower'||QE.q.type==='Subcontract'; // B39 CR: these two are One-off only
   var my=openDlg('<h3 id="dlgt">Measure line '+(i+1)+'</h3><p class="sub">Length + height = m² · add a width = m³ · sets multiply. Qty and unit are worked out (the server checks it again).</p><div id="derr"></div>'+
     '<div class="qe-dims"><label class="fld"><span>Length (m)</span><input class="inp np" id="dl" inputmode="decimal" value="'+esc(d.L)+'"></label>'+
     '<label class="fld"><span>Width (m) — m³ only</span><input class="inp np" id="dw" inputmode="decimal" value="'+esc(d.W)+'"></label>'+
     '<label class="fld"><span>Height (m)</span><input class="inp np" id="dh" inputmode="decimal" value="'+esc(d.H)+'"></label>'+
     '<label class="fld"><span>Sets (optional)</span><input class="inp np" id="dn" inputmode="numeric" value="'+esc(d.N)+'"></label></div>'+
     '<div class="qe-dimout" id="dout"></div>'+
-    '<label class="fld"><span>Priced per</span><select class="inp" id="dmo"><option value="m"'+(qeMonthly(l.unit)||!l.unit?' selected':'')+'>Month (unit “… / month”)</option><option value="w"'+(qeWeekly(l.unit)?' selected':'')+'>Week (unit “… / week”)</option><option value="d"'+(qeDaily(l.unit)?' selected':'')+'>Day (unit “… / day”)</option><option value=""'+(l.unit&&!qeMonthly(l.unit)&&!qeWeekly(l.unit)&&!qeDaily(l.unit)?' selected':'')+'>One-off</option></select></label>'+
+    '<label class="fld"><span>Priced per</span><select class="inp" id="dmo"><option value="m"'+(!mp&&(qeMonthly(l.unit)||!l.unit)?' selected':'')+(mp?' disabled':'')+'>Month (unit “… / month”)</option><option value="w"'+(qeWeekly(l.unit)?' selected':'')+(mp?' disabled':'')+'>Week (unit “… / week”)</option><option value="d"'+(qeDaily(l.unit)?' selected':'')+(mp?' disabled':'')+'>Day (unit “… / day”)</option><option value=""'+(mp||(l.unit&&!qeMonthly(l.unit)&&!qeWeekly(l.unit)&&!qeDaily(l.unit))?' selected':'')+'>One-off</option></select></label>'+
     '<div class="dfoot">'+(l.dim?'<button type="button" class="btn btn-ghost" id="dclr">No measure</button>':'')+'<button type="button" class="btn btn-ghost" id="dno">Cancel</button><button type="button" class="btn btn-primary" id="dyes">Use this size</button></div>');
   var g=function(k){return document.getElementById(k).value.trim();};
   var calc=function(){var L=qeNum(g('dl')),W=qeNum(g('dw')),H=qeNum(g('dh')),N=qeNum(g('dn'));
