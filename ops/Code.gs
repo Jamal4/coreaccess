@@ -566,7 +566,7 @@ function makeInvoice_(db, job, kind, date, a, b, lines, extra) { // extra = fiel
     PeriodFrom: a != null ? fromDay(a) : '', PeriodTo: b != null ? fromDay(b) : '', VATPct: vatPct, AdvanceAdjusted: adv, Status: 'Draft',
   };
   if (inc) { if (db.headers('Invoices').indexOf('VATIncl') < 0) db.ensureColumn('Invoices', 'VATIncl'); inv.VATIncl = 'Yes'; }
-  if (extra) Object.keys(extra).forEach(function (k) { inv[k] = extra[k]; });
+  if (extra) Object.keys(extra).forEach(function (k) { if (!Object.prototype.hasOwnProperty.call(inv, k)) inv[k] = extra[k]; }); // CR (B41 #5): only fields the header does not set itself
   db.insert('Invoices', inv);
   var ids = nextIds(db, 'IL', lines.length);
   lines.forEach(function (l, i) { l.LineID = ids[i]; l.InvNo = inv.InvNo; });

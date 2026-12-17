@@ -41,10 +41,27 @@
             ['PAID', 'TSBILLED|' + a.no + '|PAID', 'TSBILLED|' + a.no + '|PAID'].join('|'));
           db.update('Invoices', inv(a.no), { Status: 'Draft' });
           // an invoice corrected by hand is not rewritten by the entries
-          var l0 = lines(a.no)[0]; db.update('InvoiceLines', l0, { Rate: num(l0.Rate) + 1 });
+          var l0 = lines(a.no)[0], r0 = num(l0.Rate); db.update('InvoiceLines', l0, { Rate: r0 + 1 });
           var e0d = byId(id[0]);
           EQ('B41-7 an invoice whose lines were changed by hand (Correct invoice) is refused TSINVMOD; nothing changes', [W(function () { return E(function () { officeTsSave(tH, jx, [{ id: id[0], ver: e0d.v, date: D(1), worker: 'Ali', type: 'Normal', qty: 3, rate: 150, note: '' }]); }); }), byId(id[0]).q].join('|'), 'TSINVMOD|' + a.no + '|12');
-          db.update('InvoiceLines', lines(a.no)[0], { Rate: num(l0.Rate) });
+          db.update('InvoiceLines', lines(a.no)[0], { Rate: r0 }); // the update changes the row object itself: restore from the value read before
+          // ---- CodeRabbit on B41 (local, --base-commit 1192b42, 8 findings): #2 Months, #1 checked before writing, (c) paid after the page loaded, #4 bump
+          var sv = function (q, ver) { return W(function () { return E(function () { officeTsSave(tH, jx, [{ id: id[0], ver: ver, date: D(1), worker: 'Ali', type: 'Normal', qty: q, rate: 150, note: '' }]); }); }); };
+          var m0 = lines(a.no)[0]; db.update('InvoiceLines', m0, { Months: 2 }); var e0e = byId(id[0]);
+          EQ('B41-13 #2 a hand-corrected Months on an invoice line counts as a hand correction: edit refused TSINVMOD, nothing changes', [sv(3, e0e.v), byId(id[0]).q].join('|'), 'TSINVMOD|' + a.no + '|12');
+          db.update('InvoiceLines', lines(a.no)[0], { Months: '' });
+          var adv0 = inv(a.no).AdvanceAdjusted, t0 = invTotal(db, a.no); db.update('Invoices', inv(a.no), { AdvanceAdjusted: 50000 }); var e0f = byId(id[0]);
+          EQ('B41-14 #1 a save that would push the invoice below the advance set off is refused TSADV before any entry is written (entry unchanged, invoice unchanged)', [sv(1, e0f.v), byId(id[0]).q, invTotal(db, a.no)].join('|'), 'TSADV|' + a.no + '|12|' + t0);
+          db.update('Invoices', inv(a.no), { AdvanceAdjusted: adv0 });
+          var e0g = byId(id[0]);
+          db.update('Invoices', inv(a.no), { Status: 'Part paid' });
+          EQ('B41-15 (c) an invoice that became paid after the page loaded (its copy still says editable): save and delete are refused TSBILLED PAID, entry unchanged', [e0g.lk === '', sv(2, e0g.v), W(function () { return E(function () { officeTsDel(tH, jx, id[0], e0g.v); }); }), byId(id[0]).q].join('|'), ['true', 'TSBILLED|' + a.no + '|PAID', 'TSBILLED|' + a.no + '|PAID', 12].join('|'));
+          db.update('Invoices', inv(a.no), { Status: 'Draft' });
+          var pb0 = oPeBump_, seen = []; oPeBump_ = function (env, nos) { seen.push((nos || []).join()); return pb0.apply(this, arguments); };
+          try { var e0h = byId(id[0]); W(function () { return officeTsSave(tH, jx, [{ id: id[0], ver: e0h.v, date: D(1), worker: 'Ali', type: 'Normal', qty: 11, rate: 150, note: '' }]); }); var s1 = seen.join('+'); seen = [];
+            var e0i = byId(id[0]); W(function () { return officeTsSave(tH, jx, [{ id: id[0], ver: e0i.v, date: D(1), worker: 'Ali', type: 'Normal', qty: 11, rate: 150, note: 'again' }]); }); }
+          finally { oPeBump_ = pb0; }
+          EQ('B41-16 #4 the invoice is counted for the panel PDF before its lines are written; a save that changes nothing in the invoice counts nothing', [s1.indexOf(a.no) >= 0, seen.length].join('|'), 'true|0');
           // the PDF ends with the usual totals block
           var spec = PDF_SPECS.Timesheet(db, jx), bl = spec.blocks, tx = JSON.stringify(bl), sm = bl.filter(function (b) { return b.t === 'sums'; })[0], grid = bl.filter(function (b) { return b.t === 'grid'; })[0];
           EQ('B41-8 timesheet PDF: no total row inside the entries table; a Subtotal / VAT / Total block follows (as on invoices)', [!!sm, sm && /Subtotal/.test(JSON.stringify(sm.rows)), sm && /VAT/.test(JSON.stringify(sm.rows)), sm && /Total \(BDT\)/.test(JSON.stringify(sm.rows)), /Total \(BDT, before VAT\)/.test(tx), grid.rows.some(function (r) { return /^Total/.test(String(r[2])); })].join('|'), 'true|true|true|true|false|false');
@@ -70,4 +87,13 @@
           EQ('B41-11 F1 an incomplete invoice (no lines) is cancelled on recovery; its entry is Open again', [String(inv(i3).Status), byId(dv).st, liveInv() === n1 - 1].join('|'), 'Cancelled|Open|true');
           var b4 = W(function () { return officeTsBill(tH, { nonce: 'b41nonce00000004', job: jx, ids: [dv], group: 'worker', date: TD }); });
           EQ('B41-12 the next bill makes the one live invoice for it', [b4.no !== i3, byId(dv).inv === b4.no, liveInv() === n1].join('|'), 'true|true|true');
+          // #3 recovery: the invoice a pending entry carries is cancelled -> the entry is freed (Open), not linked to it
+          W(function () { return officeTsSave(tH, jx, [R('Eve', 3, 100)]); }); var ev = ents().filter(function (e) { return e.w === 'Eve'; })[0].id;
+          var b5 = W(function () { return officeTsBill(tH, { nonce: 'b41nonce00000005', job: jx, ids: [ev], group: 'worker', date: TD }); });
+          db.update('Invoices', inv(b5.no), { Status: 'Cancelled' }); u0.call(db, 'Timesheet', find(db.rows('Timesheet'), 'EntryID', ev), { Status: 'Billing', Op: 'worker|' + TD });
+          W(function () { return officeTsGet(tH, jx); });
+          EQ('B41-17 #3 an entry pending on a cancelled invoice (its own InvNo) is freed on recovery: Open, no invoice, not linked', [byId(ev).st, String(find(db.rows('Timesheet'), 'EntryID', ev).InvNo), String(inv(b5.no).Status)].join('|'), 'Open||Cancelled');
+          // #5 makeInvoice_ extra: only fields the header does not set; the bill ensures the TsOp column first
+          var mk = makeInvoice_(db, J(), 'Service', oDayCell_(TD), null, null, [{ ItemCode: '', Description: 'B41 x', Unit: 'lot', Qty: 1, Months: '', Rate: 10 }], { InvNo: 'HACK', Kind: 'Final', TsOp: 'zz' });
+          EQ('B41-18 #5 extra cannot override InvNo / Kind of the header (TsOp is taken); the bill made TsOp exist before it wrote', [mk.no !== 'HACK', String(inv(mk.no).Kind), String(inv(mk.no).TsOp), db.headers('Invoices').indexOf('TsOp') >= 0].join('|'), 'true|Service|zz|true');
         } catch (e) { eq('B41 block ran: ' + LAST, String(e && e.stack || e).slice(0, 300), 'ok'); } })();
