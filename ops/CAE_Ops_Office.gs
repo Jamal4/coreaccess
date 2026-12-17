@@ -4785,7 +4785,7 @@ function officeArList(token) {
   var jobs = Object.keys(X.jobs).sort().filter(function (n) { return oArJobOk_(X.jobs[n]); }).map(function (n) {
     var j = X.jobs[n], o = { no: n, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: String(j.CustID || ''), name: X.cust(j), type: String(j.JobType || ''), basis: oUncell_(j.HireBasis), st: String(j.Status || '') };
     var hb = oArHireBilled_(db, n), qd = oArQuoteDone_(db, n); // no delivery needed for the advance (PI) or the whole quote; hire and whole-quote billing exclude each other
-    o.hire = oArHireJob_(j) && !!hs[n] && !qd; o.stages = oArStages_(db, j); o.quoteInv = !blank(j.QuoteNo) && !qd && !(oArHireJob_(j) && hb); o.pis = oArPis_(db, j); return o;
+    o.hire = oArHireJob_(j) && !!hs[n] && !qd; o.stages = oArStages_(db, j); o.quoteInv = !blank(j.QuoteNo) && !qd && !(oArHireJob_(j) && hb) && !qtMp_(String(j.JobType || '')); o.pis = oArPis_(db, j); return o; // B40: Manpower / Subcontract are billed from Timesheets (no invoice from the quote)
   }).filter(function (o) { return o.hire || o.quoteInv || o.pis.length || o.stages.some(function (s) { return s.st === 'Pending' || s.st === 'Reached'; }); });
   return { can: { make: oArCan_(a), head: oArHead_(a) }, today: oDayOf_(env.now()), invs: invs, rcs: rcs, rfs: rfs, pis: pis, dns: dns, nts: oB12Nts_(db, NET), dmg: oB12Dmg_(db, X), custs: custs, jobs: jobs, methods: OAR_METHODS_.slice() };
 }
@@ -4838,6 +4838,7 @@ function officeInvMake(token, x) {
       if (!pr) oFail_(pn && find(db.rows('Proformas'), 'PINo', pn) && piInvoiced_(db, pn) ? 'NOTHING' : 'BADINPUT|pi');
       made = [run(function () { return invoiceFromPI(db, jn, pn, { date: date }); }).no];
     } else {
+      if (qtMp_(String(j.JobType || ''))) oFail_('TSONLY'); // B40: billed from the entered timesheet lines
       if (blank(j.QuoteNo) || (oArHireJob_(j) && oArHireBilled_(db, jn))) oFail_('BADINPUT|kind');
       if (oArQuoteDone_(db, String(j.JobNo))) oFail_('NOTHING');
       made = [run(function () { return invoiceFromQuote(db, String(j.JobNo), { date: date }); }).no];
@@ -4873,7 +4874,8 @@ function officeInvCancel(token, no, ev, why) {
     oArDb_(db); oArSetup_(env, db);
     var i = oArInv_(db, no), n = String(i.InvNo), left = function () { return i.Kind === 'Milestone' && db.hasTab('Milestones') ? db.rows('Milestones').filter(function (s) { return String(s.InvNo) === n && s.Status === 'Invoiced'; }) : []; };
     var back = function () { left().forEach(function (s) { db.update('Milestones', s, { Status: 'Reached', InvNo: '' }); }); }; // can be invoiced again
-    if (String(i.Status) === 'Cancelled' && left().length) { back(); return { no: n, again: true }; } // CR AC2 F9: a cancel that stopped half-way: its stages finished now
+    var tsLeft = function () { return db.hasTab('Timesheet') && db.rows('Timesheet').some(function (t) { return String(t.InvNo) === n && String(t.Status) === 'Billed'; }); }; // B40: entries still locked to this invoice
+    if (String(i.Status) === 'Cancelled' && (left().length || tsLeft())) { back(); oTsBack_(db, n); return { no: n, again: true }; } // CR AC2 F9: a cancel that stopped half-way: its stages finished now
     oArInvHold_(db, i, ev);
     var paid = r2(oArNet_(db)['INV|' + n] || 0); if (paid > 0.005) oFail_('INVPAID|' + paid);
     if (i.Kind === 'Advance') { var sets = db.rows('Invoices').filter(function (r) { return String(r.JobNo) === String(i.JobNo) && String(r.InvNo) !== n && r.Status !== 'Cancelled' && num(r.AdvanceAdjusted) > 0.005; })[0]; if (sets) oFail_('INVADV|' + String(sets.InvNo)); } // a later invoice already sets this advance off
@@ -4886,6 +4888,7 @@ function officeInvCancel(token, no, ev, why) {
     }
     var r = oQeTxt_(why, 200, 'reason', true); oQeRate_(env, L);
     back(); db.update('Invoices', i, { Status: 'Cancelled', CancelReason: oCell_(r) }); // CR AC2 F9: the stages first
+    oTsBack_(db, n); // B40 CR: the timesheet entries open only once the invoice is Cancelled (a cancel that stops before this finishes on the next try)
     var w = oCtLog_(db, 'Invoice cancelled', n, r); return w ? { no: n, warn: w } : { no: n };
   });
 }
@@ -6579,7 +6582,10 @@ function oB14Set_(db, j, day, M) { // settlement -> {items: [{k, t, open, d: [te
   add('drafts', dc.concat(di), false, false);
   var b = [], h = oB14Hire_(db, j, day); if (h) b.push(h);
   oArStages_(db, j).forEach(function (s) { if (s.st === 'Pending' || s.st === 'Reached') b.push('stage ' + s.n + ' ' + s.name + ' (' + s.pct + ' %) ' + s.st.toLowerCase() + ', not invoiced'); });
-  if ((j.JobType === 'Sale' || j.JobType === 'Service' || qtMp_(String(j.JobType))) && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
+  if (qtMp_(String(j.JobType || ''))) { // B40: Manpower / Subcontract are billed from the entered timesheet lines, never from the quote
+    var tse = oTsRows_(db, jn), tso = tse.filter(function (r) { return String(r.Status) !== 'Billed'; });
+    if (tso.length) b.push(tso.length + ' timesheet ' + (tso.length === 1 ? 'entry' : 'entries') + ' not billed'); else if (!tse.length && !oArQuoteDone_(db, jn)) b.push('no timesheet entries billed yet');
+  } else if ((j.JobType === 'Sale' || j.JobType === 'Service') && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
   add('bill', b, true, true);
   var O = oB14Out_(db, jn), ii = Object.keys(O.own).sort().map(function (k) { return it(k) + ' × ' + O.own[k] + ' (ours)'; });
   Object.keys(O.ven).sort().forEach(function (s) { Object.keys(O.ven[s]).sort().forEach(function (k) { ii.push(it(k) + ' × ' + O.ven[s][k] + ' (' + oUncell_((X.sups[s] || {}).Name || s) + ', rented)'); }); });
@@ -7694,6 +7700,261 @@ function officeEmailText(token, what, no) {
 }
 OFFICE_WEB_API_.push('officeEmailText');
 OB21_EM_.forEach(function (e) { OB15_F_.push([e[0], 'mail', e[1], 'm', 0, 2000, e[0].indexOf('EmailScope') === 0 ? 'Used as {{Scope}} in the quote texts.' : /Vat$|NoVat|VatOn|VatIncl/.test(e[0]) ? 'Used as {{Vat}}.' : /Cash$/.test(e[0]) ? 'Used as {{Pay}}.' : 'Blank = the standard text. Fields: ' + OB21_TOK_.filter(function (t) { return t !== 'VatPct'; }).map(function (t) { return '{{' + t + '}}'; }).join(' ') + '.']); });
+
+// ----------------------------------------------------------------- B40 (17 Dec 2026): Timesheets — Manpower / Subcontract work is billed from entered lines, never from the quote
+// A Manpower / Subcontract job is never invoiced whole from its quote (Code.gs invoiceFromQuote and Make invoice refuse it). The office enters one row per entry
+// (date, worker / trade, hours or m³, rate, type, note); the invoice is made from the entries picked for a period. Tab Timesheet (made on the first write, RF-style); numbers TS-00001.
+// Status: Open (editable) · Billing (a bill is under way: the operation record, Nonce + Op = group|invoice date; finished or released by the next write on the job) · Billed (locked, shows the invoice) · Deleted (kept for the audit, never shown).
+// Cid = the id the page gave a new row: a Save sent again (lost reply, half-done insert) never adds that row twice. A cancelled invoice sets its entries Open again (oTsBack_, called by officeInvCancel).
+// See: AC 1+ / SC 1+ / Director. Enter, edit, delete: SC 2+ / AC 2+. Create the invoice: AC 2+ (as Make invoice).
+// officeTsList(token)                  -> {can, jobs: [{no, quote, cust, name, project, type, st, n, open, billed}]}
+// officeTsGet(token, job)              -> {job, defs, cycle, trades, types, today, can, vat, entries}   (entries: id, d, w, t, q, r, a, n, st, inv)
+// officeTsSave(token, job, rows)       rows = [{id?, date, worker, type, qty, rate, note}] (no id = new; an id = an Open entry changed) -> the same view
+// officeTsDel(token, job, id)          an Open entry -> Deleted -> the view
+// officeTsPlan(token, x)               x = {job, ids, group: worker | date, from?, to?} -> {lines, sub, vatPct, incl, vat, total, adv, due, n}  (nothing written)
+// officeTsBill(token, x)               x = {nonce, job, ids, group, date, from?, to?} -> {no, total, again?, view}  one Service invoice (Draft), the entries Billed
+// officeTsPdf(token, o)                o = {job, from?, to?} -> {url, doc}  the timesheet of the period for the client to sign (billed + open entries)
+// Codes: NOACCESS, BUSY, SLOW, NOTFOUND, BADINPUT|field, NOTHING, STALE, TSBILLED|invoice, BILLERR|text.
+var OTS_H_ = ['EntryID', 'JobNo', 'QuoteNo', 'WorkDate', 'Worker', 'WType', 'Qty', 'Rate', 'Amount', 'Note', 'Status', 'InvNo', 'MadeBy', 'Nonce', 'Cid', 'Op'];
+var OTS_TYPES_ = [['Normal', 'Normal'], ['Overtime', 'Overtime'], ['Waiting', 'Waiting'], ['Shifting', 'Shifting'], ['m3', 'm³ measured']];
+var OTS_LBL_ = { Normal: 'Normal hours', Overtime: 'Overtime hours', Waiting: 'Waiting time', Shifting: 'Shifting', m3: 'Measured work' };
+var OTS_MAX_ = 5000, OTS_ROWS_ = 200, OTS_ID_ = /^TS-\d{5,}$/, OTS_OPT_ = null; // OTS_OPT_ = {from, to} of the timesheet PDF being made
+function oTsSee_(a) { return oArSee_(a) || (a.SC || 0) >= 1; }
+function oTsCan_(a) { return oArCan_(a) || (a.SC || 0) >= 2; }
+function oTsType_(db, j) { var q = qtQuote_(db, j.QuoteNo); return String(j.JobType || (q ? oQType_(q) : '')); }
+function oTsJob_(db, no) { var j = typeof no === 'string' && no.length <= 40 ? find(db.rows('Jobs'), 'JobNo', no) : null; if (!j || blank(j.JobNo) || !qtMp_(oTsType_(db, j))) oFail_('NOTFOUND'); return j; }
+function oTsUp_(db) { // once, inside the lock: the tab + its number series
+  if (!db.hasTab('Timesheet')) db.ensureTab('Timesheet', OTS_H_); else OTS_H_.forEach(function (c) { if (db.headers('Timesheet').indexOf(c) < 0) db.ensureColumn('Timesheet', c); });
+  if (!find(db.rows('Sequences'), 'SeqKey', 'TS')) db.insert('Sequences', { SeqKey: 'TS', Prefix: 'TS-', Year: '', Pad: 5, LastNo: 0 });
+}
+function oTsRows_(db, jn) { return db.hasTab('Timesheet') ? db.rows('Timesheet').filter(function (r) { return !blank(r.EntryID) && String(r.JobNo) === jn && String(r.Status) !== 'Deleted'; }) : []; }
+function oTsCmp_(a, b) { return (oQDn_(a.WorkDate) || 0) - (oQDn_(b.WorkDate) || 0) || (String(a.EntryID) < String(b.EntryID) ? -1 : String(a.EntryID) > String(b.EntryID) ? 1 : 0); }
+function oTsVer_(r) { return [oDay_(r.WorkDate), oUncell_(r.Worker), String(r.WType), num(r.Qty), num(r.Rate), oUncell_(r.Note)].join('\u0001'); } // CR: what an editor loaded; a save / delete of an older copy is refused
+function oTsOut_(r) { return { v: oTsVer_(r), id: String(r.EntryID), d: oDay_(r.WorkDate), w: oUncell_(r.Worker), t: String(r.WType), q: num(r.Qty), r: num(r.Rate), a: r2(num(r.Amount)), n: oUncell_(r.Note), st: String(r.Status || 'Open'), inv: oUncell_(r.InvNo) }; }
+function oTsDefs_(db, j) { // what a new row starts from: the quote's own terms, else the company's (Settings); every field stays editable on the row
+  var q = qtQuote_(db, j.QuoteNo), R = oQeMpRates_(db, q), dh = num(q && !blank(q.DayHours) ? q.DayHours : S(db, 'ManDayHours', 10)), om = num(q && !blank(q.OTMult) ? q.OTMult : S(db, 'ManOTMult', 1.5)), m3 = R.m3, trades = [], seen = oStMap_(), got = false;
+  var cyc = q && !blank(q.BillCycle) ? String(q.BillCycle) : String(S(db, 'ManBillCycle', 'Monthly'));
+  if (q) quoteLines(db, q.QuoteNo).forEach(function (l) {
+    var u = String(l.Unit), rt = num(l.Rate), nm = oUncell_(l.Description).trim(), k = nm.toLowerCase();
+    if (!(rt > 0) || !nm) return;
+    if (u === 'm³') { if (!got) { m3 = r2(rt); got = true; } return; }
+    if (qtMpRateKind_(l.ItemCode) === 'ot' || seen[k] || trades.length >= 40) return;
+    if (u === 'man-day') { seen[k] = 1; trades.push({ name: nm, hour: r2(rt / (dh || 1)) }); } else if (u === 'man-hour') { seen[k] = 1; trades.push({ name: nm, hour: r2(rt) }); }
+  });
+  if (QT_CYCLES_.indexOf(cyc) < 0) cyc = 'Monthly';
+  return { defs: { hour: R.hour, dayHours: dh, otMult: om, ot: r2(R.hour * om), shift: R.hour, m3: m3, day: r2(R.hour * dh) }, cycle: cyc, trades: trades };
+}
+function oTsView_(db, j, L) {
+  var a = oAcc_(L), jn = String(j.JobNo), q = qtQuote_(db, j.QuoteNo), cu = find(db.rows('Customers'), 'CustID', j.CustID) || {}, si = find(db.rows('Sites'), 'SiteID', j.SiteID) || {}, D = oTsDefs_(db, j), ok = oArJobOk_(j);
+  return { job: { no: jn, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: String(j.CustID || ''), name: oUncell_(cu.Name || j.CustID || ''), project: oUncell_(si.Project || (q ? q.Subject : '') || ''), type: oTsType_(db, j), st: String(j.Status || ''), wo: oUncell_(j.ClientWONo) },
+    defs: D.defs, cycle: D.cycle, trades: D.trades, types: OTS_TYPES_.map(function (t) { return t.slice(); }), today: oDayOf_(Date.now()),
+    can: { write: oTsCan_(a) && ok, bill: oArCan_(a) && ok }, vat: { pct: r2(jobVAT_(db, j) * 100), incl: jobVATIncl_(db, j) },
+    entries: oTsRows_(db, jn).sort(oTsCmp_).map(oTsOut_) };
+}
+function oTsDb_(env) { var db = env.db(); if (!db) oFail_('BUSY'); return db; }
+function officeTsList(token) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oTsSee_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oTsDb_(env), cus = oStMap_(), sites = oStMap_(), by = oStMap_();
+  db.rows('Customers').forEach(function (c) { cus[String(c.CustID)] = c; }); db.rows('Sites').forEach(function (s) { sites[String(s.SiteID)] = s; });
+  if (db.hasTab('Timesheet')) db.rows('Timesheet').forEach(function (r) { if (blank(r.EntryID) || String(r.Status) === 'Deleted') return; var o = by[String(r.JobNo)] = by[String(r.JobNo)] || { n: 0, open: 0, billed: 0 }; o.n++; if (String(r.Status) === 'Billed') o.billed = r2(o.billed + num(r.Amount)); else o.open = r2(o.open + num(r.Amount)); });
+  var jobs = db.rows('Jobs').filter(function (j) { return !blank(j.JobNo) && String(j.Status) !== 'Cancelled' && qtMp_(oTsType_(db, j)); }).sort(function (x, y) { return String(x.JobNo) < String(y.JobNo) ? 1 : -1; }).map(function (j) {
+    var n = String(j.JobNo), o = by[n] || { n: 0, open: 0, billed: 0 }, c = cus[String(j.CustID)] || {}, s = sites[String(j.SiteID)] || {};
+    return { no: n, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: String(j.CustID || ''), name: oUncell_(c.Name || j.CustID || ''), project: oUncell_(s.Project || ''), type: oTsType_(db, j), st: String(j.Status || ''), n: o.n, open: o.open, billed: o.billed };
+  });
+  return { can: { write: oTsCan_(a), bill: oArCan_(a) }, jobs: jobs };
+}
+function officeTsGet(token, jobNo) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oTsSee_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oTsDb_(env), j = oTsJob_(db, jobNo);
+  if (oTsCan_(a) && oTsRows_(db, String(j.JobNo)).some(function (r) { return String(r.Status) === 'Billing'; })) // an interrupted bill: finished or released now (a write, so inside the lock)
+    return oStW_(token, oTsCan_, function (env2, db2, L2) { var j2 = oTsJob_(db2, jobNo); oTsResolve_(env2, db2, j2); return oTsView_(db2, j2, L2); });
+  return oTsView_(db, j, L);
+}
+function oTsRow_(env, r, k, type) { // one row of a save, checked
+  r = oAcObj_(r); var n = 'row ' + (k + 1) + ' ', t = OTS_TYPES_.map(function (x) { return x[0]; });
+  var id = r.id == null || r.id === '' ? '' : typeof r.id === 'string' && OTS_ID_.test(r.id) ? r.id : oFail_('BADINPUT|' + n + 'entry');
+  var date = oCtDay_(r.date, env, n + 'date'); if (!date || oQDn_(date) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|' + n + 'date');
+  var ty = typeof r.type === 'string' && t.indexOf(r.type) >= 0 ? r.type : oFail_('BADINPUT|' + n + 'type'), w = oQeTxt_(r.worker, 80, n + 'worker', true);
+  var qty = oQeNum_(r.qty, 0.01, ty === 'm3' ? 1e6 : 2000, 2, n + (ty === 'm3' ? 'm³' : 'hours')), rate = oQeNum_(r.rate, 0.01, 1e6, 2, n + 'rate'), note = oQeTxt_(r.note == null ? '' : r.note, 200, n + 'note');
+  var cid = id || r.cid == null || r.cid === '' ? '' : typeof r.cid === 'string' && OAC_NONCE_.test(r.cid) ? r.cid : oFail_('BADINPUT|' + n + 'entry');
+  return { id: id, cid: cid, ver: typeof r.ver === 'string' ? r.ver : '', date: date, w: w, ty: ty, qty: qty, rate: rate, note: note };
+}
+function officeTsSave(token, jobNo, rows) {
+  officeGate_(token, null);
+  return oStW_(token, oTsCan_, function (env, db, L) {
+    var j = oTsJob_(db, jobNo), jn = String(j.JobNo); if (!oArJobOk_(j)) oFail_('BADINPUT|job');
+    if (!Array.isArray(rows) || !rows.length || rows.length > OTS_ROWS_) oFail_('BADINPUT|rows');
+    var recs = rows.map(function (r, k) { return oTsRow_(env, r, k); }), seen = oStMap_();
+    recs.forEach(function (r, k) { var key = r.id || r.cid; if (key) { if (seen[key]) oFail_('BADINPUT|row ' + (k + 1) + ' entry'); seen[key] = 1; } });
+    oTsUp_(db); oQeRate_(env, L); oTsResolve_(env, db, j);
+    var mine = oTsRows_(db, jn), by = oStMap_(), cids = oStMap_(); mine.forEach(function (r) { by[String(r.EntryID)] = r; });
+    db.rows('Timesheet').forEach(function (r) { if (!blank(r.Cid) && !blank(r.EntryID)) cids[String(r.Cid)] = r; }); // CR: a new row the page sent before is known by its Cid
+    recs.forEach(function (r, k) { if (r.cid && cids[r.cid] && String(cids[r.cid].JobNo) !== jn) oFail_('BADINPUT|row ' + (k + 1) + ' entry'); });
+    var fresh = recs.filter(function (r) { return !r.id && !(r.cid && cids[r.cid]); }).length; if (mine.length + fresh > OTS_MAX_) oFail_('BADINPUT|rows (too many entries on this job)');
+    recs.forEach(function (r) { if (!r.id) return; var o = by[r.id]; if (!o) oFail_('NOTFOUND'); if (String(o.Status) === 'Billed') oFail_('TSBILLED|' + oUncell_(o.InvNo)); if (r.ver && r.ver !== oTsVer_(o)) oFail_('STALE'); });
+    var who = oCell_(String(L.name || L.email)), add = [], ed = 0;
+    recs.forEach(function (r) {
+      var f = { WorkDate: r.date, Worker: oCell_(r.w), WType: r.ty, Qty: r.qty, Rate: r.rate, Amount: r2(r.qty * r.rate), Note: oCell_(r.note) };
+      if (r.id) { db.update('Timesheet', by[r.id], f); ed++; return; }
+      if (r.cid && cids[r.cid]) return; // CR: this row is already in the sheet (an earlier try of the same Save went through): not added again, not touched
+      var no = oChFree_(db, 'Timesheet', 'EntryID', function () { return nextId(db, 'TS'); }); // a counter behind the sheet never reuses a number
+      f.EntryID = no; f.JobNo = jn; f.QuoteNo = blank(j.QuoteNo) ? '' : String(j.QuoteNo); f.Status = 'Open'; f.InvNo = ''; f.MadeBy = who; f.Nonce = ''; f.Cid = r.cid; f.Op = ''; add.push(f);
+      db.insert('Timesheet', f);
+    });
+    oCtLog_(db, 'Timesheet saved', jn, add.length + ' added, ' + ed + ' changed');
+    return oTsView_(db, j, L);
+  });
+}
+function officeTsDel(token, jobNo, id, ver) {
+  officeGate_(token, null);
+  return oStW_(token, oTsCan_, function (env, db, L) {
+    var j = oTsJob_(db, jobNo), jn = String(j.JobNo); if (!oArJobOk_(j)) oFail_('BADINPUT|job');
+    oTsResolve_(env, db, j);
+    var r = typeof id === 'string' && OTS_ID_.test(id) ? oTsRows_(db, jn).filter(function (x) { return String(x.EntryID) === id; })[0] : null; if (!r) oFail_('NOTFOUND');
+    if (String(r.Status) === 'Billed') oFail_('TSBILLED|' + oUncell_(r.InvNo)); if (typeof ver === 'string' && ver && ver !== oTsVer_(r)) oFail_('STALE');
+    oQeRate_(env, L); db.update('Timesheet', r, { Status: 'Deleted' });
+    oCtLog_(db, 'Timesheet entry deleted', jn, id + ' · ' + oUncell_(r.Worker) + ' · ' + oDay_(r.WorkDate) + ' · Tk ' + r2(num(r.Amount)));
+    return oTsView_(db, j, L);
+  });
+}
+// The invoice lines of the picked entries. One line per (worker | date) + type + rate; a line is Qty × Rate, so a group whose total is not exactly Qty × Rate to the paisa
+// is split into one line per entry: the invoice always equals the entered totals.
+function oTsPlan_(db, j, x, env, op) { // op = the nonce of an interrupted bill: its entries are in Billing, not Open
+  x = oAcObj_(x); var jn = String(j.JobNo), group = x.group === 'date' ? 'date' : x.group === 'worker' ? 'worker' : oFail_('BADINPUT|grouping');
+  var ids = Array.isArray(x.ids) ? x.ids : []; if (!ids.length) oFail_('NOTHING'); if (ids.length > OTS_MAX_) oFail_('BADINPUT|entries');
+  var from = oCtDay_(x.from, env, 'from'), to = oCtDay_(x.to, env, 'to'), fd = from ? oQDn_(from) : null, td = to ? oQDn_(to) : null;
+  if (fd != null && td != null && fd > td) oFail_('BADINPUT|period');
+  var by = oStMap_(), seen = oStMap_(); oTsRows_(db, jn).forEach(function (r) { by[String(r.EntryID)] = r; });
+  var ents = ids.map(function (id, k) {
+    var r = typeof id === 'string' ? by[id] : null; if (!r || seen[id]) oFail_('BADINPUT|entry ' + (k + 1)); seen[id] = 1;
+    if (String(r.Status) !== (op ? 'Billing' : 'Open') || (op && String(r.Nonce) !== op)) oFail_('STALE'); var d = oQDn_(r.WorkDate);
+    if ((fd != null && d < fd) || (td != null && d > td)) oFail_('BADINPUT|period'); return r; }).sort(function (p, q) { return group === 'worker' ? (String(p.Worker).toLowerCase() < String(q.Worker).toLowerCase() ? -1 : String(p.Worker).toLowerCase() > String(q.Worker).toLowerCase() ? 1 : oTsCmp_(p, q)) : oTsCmp_(p, q); });
+  var span = function (a, b) { return a === b ? longDate(oDayCell_(a)) : longDate(oDayCell_(a)) + ' – ' + longDate(oDayCell_(b)); };
+  var bk = [], idx = oStMap_();
+  ents.forEach(function (r) { var ty = String(r.WType), k = (group === 'worker' ? oUncell_(r.Worker).toLowerCase() : oDay_(r.WorkDate)) + '\u0001' + ty + '\u0001' + num(r.Rate), b = idx[k];
+    if (!b) { b = idx[k] = { ty: ty, rate: num(r.Rate), rows: [] }; bk.push(b); } b.rows.push(r); });
+  var lines = [];
+  var one = function (r, nm) { lines.push({ ItemCode: '', Description: nm || oUncell_(r.Worker) + ' — ' + OTS_LBL_[String(r.WType)] + ', ' + longDate(oDayCell_(oDay_(r.WorkDate))), Unit: String(r.WType) === 'm3' ? 'm³' : 'man-hour', Qty: num(r.Qty), Months: '', Rate: num(r.Rate) }); };
+  bk.forEach(function (b) {
+    var q = r2(sum(b.rows, function (r) { return num(r.Qty); })), amt = r2(sum(b.rows, function (r) { return r2(num(r.Amount)); })), ds = b.rows.map(function (r) { return oDay_(r.WorkDate); }).sort();
+    if (b.rows.length > 1 && r2(q * b.rate) === amt) {
+      var ws = []; b.rows.forEach(function (r) { var w = oUncell_(r.Worker); if (ws.indexOf(w) < 0) ws.push(w); });
+      lines.push({ ItemCode: '', Description: group === 'worker' ? ws[0] + ' — ' + OTS_LBL_[b.ty] + ', ' + span(ds[0], ds[ds.length - 1]) : longDate(oDayCell_(ds[0])) + ' — ' + (ws.length === 1 ? ws[0] : ws.length + ' workers') + ' — ' + OTS_LBL_[b.ty], Unit: b.ty === 'm3' ? 'm³' : 'man-hour', Qty: q, Months: '', Rate: b.rate });
+    } else b.rows.forEach(function (r) { one(r); });
+  });
+  var sub = r2(sum(lines, lineAmt)), want = r2(sum(ents, function (r) { return r2(num(r.Amount)); }));
+  if (Math.abs(sub - want) > 0.005 || sub <= 0) oFail_('BILLERR|the invoice lines do not add up to the entries');
+  var vp = jobVAT_(db, j), inc = jobVATIncl_(db, j), tot = grossOf_(sub, vp, inc), adv = Math.min(Math.max(tot, 0), unadjustedAdvance(db, j, false)), ds2 = ents.map(function (r) { return oQDn_(r.WorkDate); });
+  return { ents: ents, lines: lines, sub: sub, vatPct: r2(vp * 100), incl: inc, vat: vatOf_(sub, vp, inc), total: tot, adv: adv, due: r2(tot - adv), n: ents.length,
+    a: fd != null ? fd : Math.min.apply(null, ds2), b: td != null ? td : Math.max.apply(null, ds2) };
+}
+function oTsPlanOut_(p) { return { lines: p.lines.map(function (l) { return { desc: l.Description, unit: l.Unit, qty: l.Qty, rate: l.Rate, amt: lineAmt(l) }; }), sub: p.sub, vatPct: p.vatPct, incl: p.incl, vat: p.vat, total: p.total, adv: p.adv, due: p.due, n: p.n }; }
+function officeTsPlan(token, x) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oTsSee_(a)) oFail_('NOACCESS');
+  var env = oEnv_(), db = oTsDb_(env); x = oAcObj_(x); return oTsPlanOut_(oTsPlan_(db, oTsJob_(db, x.job), x, env));
+}
+function oTsInvKey_(l) { return [oUncell_(String(l.Description)), String(l.Unit), num(l.Qty), num(l.Rate)].join('\u0001'); }
+function oTsInvIs_(db, no, lines) { // the stored lines of invoice `no` are exactly these lines (description names worker / date, so this is the bill's own invoice, not one of equal value)
+  var got = db.rows('InvoiceLines').filter(function (l) { return String(l.InvNo) === no; }).map(oTsInvKey_).sort(), want = lines.map(oTsInvKey_).sort();
+  return got.length === want.length && got.every(function (g, i) { return g === want[i]; });
+}
+function oTsLink_(db, rows, no, nonce) { rows.forEach(function (r) { db.update('Timesheet', r, { Status: 'Billed', InvNo: no, Nonce: nonce, Op: '' }); }); }
+function oTsFree_(db, rows) { rows.forEach(function (r) { db.update('Timesheet', r, { Status: 'Open', InvNo: '', Nonce: '', Op: '' }); }); }
+// A bill that stopped half-way leaves its entries in Billing (the operation record). Inside the lock, before any write on the job: an operation whose invoice is known
+// (one of its entries already carries it) or found (an invoice of this job that no entry carries and whose lines are exactly the operation's) is finished; any other is released (entries Open).
+function oTsResolve_(env, db, j) {
+  if (!db.hasTab('Timesheet') || db.headers('Timesheet').indexOf('Op') < 0) return 0;
+  var jn = String(j.JobNo), rs = oTsRows_(db, jn), ops = oStMap_(), n = 0;
+  rs.forEach(function (r) { if (String(r.Status) === 'Billing') ops[String(r.Nonce)] = 1; });
+  Object.keys(ops).forEach(function (nc) {
+    var mine = rs.filter(function (r) { return String(r.Nonce) === nc; }), pend = mine.filter(function (r) { return String(r.Status) === 'Billing'; }), done = mine.filter(function (r) { return String(r.Status) === 'Billed' && !blank(r.InvNo); });
+    var no = nc && done.length ? String(done[0].InvNo) : '';
+    if (!no && nc) {
+      var op = String(pend[0].Op).split('|'), p = null;
+      try { p = oTsPlan_(db, j, { ids: pend.map(function (r) { return String(r.EntryID); }), group: op[0] }, env, nc); } catch (e) { p = null; }
+      if (p) {
+        var used = oStMap_(); db.rows('Timesheet').forEach(function (r) { if (!blank(r.InvNo)) used[String(r.InvNo)] = 1; });
+        var hit = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && String(i.Kind) === 'Service' && String(i.Status) !== 'Cancelled' && !used[String(i.InvNo)] && oDay_(i.InvDate) === op[1] && oTsInvIs_(db, String(i.InvNo), p.lines); })[0];
+        if (hit) no = String(hit.InvNo);
+      }
+    }
+    if (no) oTsLink_(db, pend, no, nc); else oTsFree_(db, pend);
+    n++;
+  });
+  if (n) oCtLog_(db, 'Timesheet bill recovered', jn, n + ' interrupted bill' + (n === 1 ? '' : 's'));
+  return n;
+}
+function officeTsBill(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oArCan_, function (env, db, L) {
+    x = oAcObj_(x); oArDb_(db); oArSetup_(env, db);
+    if (typeof x.nonce !== 'string' || !OAC_NONCE_.test(x.nonce)) oFail_('BADINPUT|nonce');
+    var j = oTsJob_(db, x.job), jn = String(j.JobNo); if (!oArJobOk_(j)) oFail_('BADINPUT|job');
+    var date = oCtDay_(x.date, env, 'date'); if (!date || oQDn_(date) > oQDn_(new Date(env.now()))) oFail_('BADINPUT|date');
+    if (db.hasTab('Timesheet')) { oTsUp_(db); oTsResolve_(env, db, j); } // an interrupted bill (this one or an earlier one) is finished or released first
+    var prior = oTsRows_(db, jn).filter(function (r) { return String(r.Nonce) === x.nonce && String(r.Status) === 'Billed' && !blank(r.InvNo); });
+    if (prior.length) { // CR: a retry of a bill that was made: the same entries, the same invoice — never a second invoice, never another entry
+      var have = prior.map(function (r) { return String(r.EntryID); }).sort().join(), want = (Array.isArray(x.ids) ? x.ids : []).map(String).filter(function (v, i, a) { return a.indexOf(v) === i; }).sort().join();
+      if (have !== want) oFail_('STALE');
+      return { no: String(prior[0].InvNo), again: true, view: oTsView_(db, j, L) };
+    }
+    oQeRate_(env, L); var p = oTsPlan_(db, j, x, env), inv, warn = '';
+    if (x.expect != null) { var ex = oAcObj_(x.expect); if (Math.abs(num(ex.sub) - p.sub) > 0.005 || Math.abs(num(ex.total) - p.total) > 0.005 || Math.abs(num(ex.adv) - p.adv) > 0.005) oFail_('STALE'); } // CR: the invoice must still be the one the user previewed
+    var before = oStMap_(); db.rows('Invoices').forEach(function (i) { if (String(i.JobNo) === jn) before[String(i.InvNo)] = 1; });
+    p.ents.forEach(function (r) { db.update('Timesheet', r, { Status: 'Billing', Nonce: x.nonce, Op: (x.group === 'date' ? 'date' : 'worker') + '|' + oDay_(date) }); }); // CR: the operation is recorded before the invoice is written
+    try { inv = makeInvoice_(db, j, 'Service', date, p.a, p.b, p.lines); }
+    catch (e) {
+      var m = String(e && e.message || e), made = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && !before[String(i.InvNo)] && String(i.Status) !== 'Cancelled'; })[0];
+      if (made && oTsInvIs_(db, String(made.InvNo), p.lines)) { inv = { no: String(made.InvNo), subtotal: p.sub, total: p.total, advance: num(made.AdvanceAdjusted) }; warn = 'LOG'; } // the invoice was written, only its log line failed: that invoice
+      else { if (made) db.update('Invoices', made, { Status: 'Cancelled', CancelReason: 'Timesheet bill failed' }); oTsFree_(db, p.ents); if (/^(BADINPUT|NOTHING|BUSY|SLOW|NOACCESS|STALE)\b/.test(m)) throw e; oFail_('BILLERR|' + m.replace(/[\r\n|]+/g, ' ').slice(0, 160)); }
+    }
+    oTsLink_(db, p.ents, inv.no, x.nonce);
+    var o = { no: inv.no, total: inv.total, sub: inv.subtotal, adv: inv.advance }; if (warn) o.warn = warn;
+    try { oArMadeBy_(db, [inv.no], L); } catch (e) { o.warn = 'LOG'; }
+    oCtLog_(db, 'Timesheet billed', jn, inv.no + ' · ' + p.n + ' entries · Tk ' + p.sub);
+    o.view = oTsView_(db, j, L); return o;
+  });
+}
+function oTsBack_(db, invNo) { // a cancelled invoice: its entries are open again (called inside officeInvCancel's lock)
+  if (!db.hasTab('Timesheet')) return 0; var n = 0;
+  db.rows('Timesheet').forEach(function (r) { if (String(r.InvNo) === String(invNo) && String(r.Status) === 'Billed') { db.update('Timesheet', r, db.headers('Timesheet').indexOf('Op') >= 0 ? { Status: 'Open', InvNo: '', Nonce: '', Op: '' } : { Status: 'Open', InvNo: '', Nonce: '' }); n++; } });
+  return n;
+}
+function oTsIn_(r, o) { var d = oQDn_(r.WorkDate); return (o.from == null || d >= o.from) && (o.to == null || d <= o.to); }
+function specTimesheet_(db, no) {
+  var o = OTS_OPT_ || {}, j = oTsJob_(db, String(no)), jn = String(j.JobNo), vp0 = jobVAT_(db, j), vi0 = jobVATIncl_(db, j), cu = party_(db, j.CustID) || {}, ty = oTsType_(db, j), W = oTsDefs_(db, j);
+  var fd = o.from ? oQDn_(oDayCell_(o.from)) : null, td = o.to ? oQDn_(oDayCell_(o.to)) : null, f = { from: fd, to: td };
+  var rows = oTsRows_(db, jn).filter(function (r) { return oTsIn_(r, f); }).sort(oTsCmp_), tl = function (t) { return (OTS_TYPES_.filter(function (x) { return x[0] === t; })[0] || ['', t])[1]; };
+  var per = fd == null && td == null ? 'All entries' : (fd != null ? longDate(fromDay(fd)) : 'start') + ' to ' + (td != null ? longDate(fromDay(td)) : 'date');
+  var b = [{ t: 'title', text: 'TIMESHEET', sub: (ty === 'Subcontract' ? 'Subcontract — manpower only' : 'Manpower supply') + ' · ' + per },
+    { t: 'pairs', rows: [['Client', cu.Name, 'Job no.', jn], ['Project / Site', siteTxt_(db, j.SiteID), 'Work order', j.ClientWONo], ['Period', per, 'Quotation ref.', j.QuoteNo]] }, { t: 'p', text: '', after: 6 }];
+  var tot = 0, ws = [], wm = oStMap_();
+  var det = rows.map(function (r, i) { var t = String(r.WType), a = r2(num(r.Amount)); tot = r2(tot + a); var k = oUncell_(r.Worker).toLowerCase(), w = wm[k];
+    if (!w) { w = wm[k] = { name: oUncell_(r.Worker), Normal: 0, Overtime: 0, Waiting: 0, Shifting: 0, m3: 0, amt: 0 }; ws.push(w); } w[t] = r2(w[t] + num(r.Qty)); w.amt = r2(w.amt + a);
+    return [String(i + 1), longDate(r.WorkDate), oUncell_(r.Worker) + (blank(r.Note) ? '' : ' — ' + oUncell_(r.Note)), tl(t), qtyTxt(r.Qty) + (t === 'm3' ? ' m³' : ' h'), tk(r.Rate), tk(a)]; });
+  b.push({ t: 'h', text: 'Entries · ' + rows.length });
+  b.push(rows.length ? { t: 'grid', size: 8, cols: [{ h: 'No.', w: 26, al: 'C' }, { h: 'Date', w: 62 }, { h: 'Worker / trade', w: 148 }, { h: 'Type', w: 66 }, { h: 'Hours / m³', w: 60, al: 'R' }, { h: 'Rate', w: 50, al: 'R' }, { h: 'Amount', w: 70, al: 'R' }], rows: det.concat([['', '', 'Total (BDT' + (vi0 ? ', VAT included' : vp0 > 0 ? ', before VAT' : '') + ')', '', '', '', tk(tot)]]) } : { t: 'p', text: 'No entries in this period.', size: 9 });
+  if (ws.length) {
+    var n2 = function (x) { return x ? qtyTxt(x) : '—'; };
+    b.push({ t: 'h', text: 'By worker' });
+    b.push({ t: 'grid', size: 8, cols: [{ h: 'Worker / trade', w: 142 }, { h: 'Normal h', w: 52, al: 'R' }, { h: 'Overtime h', w: 54, al: 'R' }, { h: 'Waiting h', w: 52, al: 'R' }, { h: 'Shifting h', w: 52, al: 'R' }, { h: 'm³', w: 44, al: 'R' }, { h: 'Amount', w: 86, al: 'R' }],
+      rows: ws.map(function (w) { return [w.name, n2(w.Normal), n2(w.Overtime), n2(w.Waiting), n2(w.Shifting), n2(w.m3), tk(w.amt)]; }) });
+  }
+  b.push({ t: 'p', text: 'The days, hours and measurements above are certified correct by the client\u2019s representative. ' + (vi0 ? 'Amounts include VAT.' : vp0 > 0 ? 'Amounts are before VAT; VAT is added on the invoice.' : 'No VAT applies to these amounts.'), size: 8.5, before: 8, after: 8 });
+  b.push({ t: 'sig', cols: [{ head: 'For Core Access Engineering Ltd.', rows: [['Prepared by', ''], ['Signature', ''], ['Date', '']] }, { head: 'For the client (certified correct)', rows: [['Name', ''], ['Designation', ''], ['Signature', ''], ['Date', ''], ['Stamp', '']] }] });
+  return { kind: 'Jobs', key: 'JobNo', id: jn, folder: 'Timesheets', file: fileName_(jn, 'Timesheet ' + (fd == null && td == null ? 'all' : oQDay_(fd) + (td != null ? ' to ' + oQDay_(td) : ''))), docTitle: 'Timesheet', docNo: 'TS-' + jn.replace(/^.*\//, ''), blocks: b };
+}
+if (typeof PDF_SPECS === 'object' && PDF_SPECS) PDF_SPECS.Timesheet = (function () { var w = function () { return specTimesheet_.apply(this, arguments); }; w.officeSg_ = specTimesheet_; w.officeCtl_ = specTimesheet_; return w; })(); // marked as wrapped (O314) but with no oSgWrap_ layer: this copy is signed by the client, not "computer-generated, no signature required"
+function officeTsPdf(token, o) {
+  var L = officeGate_(token, null), a = oAcc_(L); if (!oTsSee_(a)) oFail_('NOACCESS');
+  o = oAcObj_(o); var env = oEnv_(), db = oTsDb_(env), j = oTsJob_(db, o.job), from = oCtDay_(o.from, env, 'from'), to = oCtDay_(o.to, env, 'to');
+  var f = { from: from ? oQDn_(from) : null, to: to ? oQDn_(to) : null }; if (f.from != null && f.to != null && f.from > f.to) oFail_('BADINPUT|period');
+  if (!oTsRows_(db, String(j.JobNo)).some(function (r) { return oTsIn_(r, f); })) oFail_('NOTHING');
+  var st = QF5_STUB_ || {}, prev = OQ_ACT_, k = OTS_OPT_, r; OTS_OPT_ = { from: from ? oDay_(from) : '', to: to ? oDay_(to) : '' }; OQ_ACT_ = 'office:' + L.email;
+  try { r = (st.make || makePdf)(db, 'Timesheet', String(j.JobNo), { noLink: true }); } finally { OTS_OPT_ = k; OQ_ACT_ = prev; }
+  return { url: String(r && r.url || ''), doc: String(r && r.doc || '') };
+}
+OFFICE_WEB_API_.push('officeTsList', 'officeTsGet', 'officeTsSave', 'officeTsDel', 'officeTsPlan', 'officeTsBill', 'officeTsPdf');
 
 // ----------------------------------------------------------------- self-test (in memory; real logins untouched)
 if (typeof selfTestAllParts_ === 'function') {

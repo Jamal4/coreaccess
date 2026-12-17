@@ -79,8 +79,7 @@
           // ---- a job from a Manpower quote is a one-off service job (no hire billing, no minimum months), invoiced as Service
           var jb = quoteToJob(db, r.no, {}), job = must(db, 'Jobs', 'JobNo', jb.JobNo || jb);
           EQ('B39-27 Manpower job: type kept, no hire basis, one-off billing, no minimum months', [job.JobType, String(job.HireBasis || ''), job.BillingCycle, String(job.MinMonths || '')].join('|'), 'Manpower||One-off|');
-          var iv = invoiceFromQuote(db, job.JobNo, {}), inv = find(db.rows('Invoices'), 'InvNo', iv.no || iv.InvNo || iv);
-          EQ('B39-28 invoiced as a Service invoice for the selected lines (34 000 = 30 000 days + 4 000 overtime, as quoted)', [inv.Kind, db.rows('InvoiceLines').filter(function (l) { return l.InvNo === inv.InvNo; }).reduce(function (a, l) { return a + num(l.Amount || (num(l.Qty) * num(l.Rate))); }, 0)].join('|'), 'Service|34000');
+          EQ('B39-28 (B40) no invoice from the quote: Manpower / Subcontract work is billed from the entered timesheet lines (see b40_block)', /billed from its timesheet entries/.test(E(function () { invoiceFromQuote(db, job.JobNo, {}); })), true);
           // ---- quote list filter by the new types
           EQ('B39-29 list shows the new types as they are', officeQuoteList(tH).rows.filter(function (x) { return x.no === r.no || x.no === r2.no; }).map(function (x) { return x.type; }).sort().join(), 'Manpower,Project');
           EQ('B39-30 old data untouched: Rental / Sale / Service sets and the Service quote count as before', [termsFor(db, 'Service').every(function (t) { return !/Manpower|Subcontract/.test(t.QuoteType); }), termsFor(db, 'Sale').every(function (t) { return !/Manpower|Subcontract/.test(t.QuoteType); })].join(), 'true,true');

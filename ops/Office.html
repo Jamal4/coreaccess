@@ -237,6 +237,11 @@ textarea.inp{height:auto;min-height:84px;padding:10px 14px;resize:vertical;line-
 .box{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px}
 .box h4{margin:0 0 10px;font-size:12px;font-weight:800;letter-spacing:1.2px;text-transform:uppercase;color:var(--dim)}
 .ltab{width:100%;border-collapse:collapse;font-size:14px}
+.tscard{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;margin-bottom:14px} .tshead{display:flex;flex-wrap:wrap;gap:8px 24px;justify-content:space-between} .tshead small,.tsdef small{display:block;color:var(--muted);font-size:12px;margin-top:3px} .tsdef{max-width:640px}
+.tsh{margin:20px 0 8px;font-size:15px} .tstab input.inp{height:34px;padding:0 8px;font-size:13px} .tstab td{vertical-align:middle;padding:6px 6px} .tsb td{color:var(--muted)} .tsun{color:var(--muted);font-size:13px;margin-right:8px}
+.tssumbar{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:12px} .tssumbar>div{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;min-width:130px} .tssumbar small{display:block;color:var(--muted);font-size:12px} .tssumbar b{font-size:16px}
+.tsgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px} .tsgrid h4{margin:6px 0} .tshints ul{margin:6px 0 0;padding-left:18px} .tshints li{margin:5px 0}
+.tsper{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin:10px 0} .tsper label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);font-size:13px} .tsplt{display:flex;flex-wrap:wrap;gap:6px 22px;margin:10px 0;font-size:14px} .tsfoot{margin-top:10px}
 .trcol{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:4px 0 10px;font-size:13px;color:var(--dim)} .trcol label{display:inline-flex;align-items:center;gap:6px;color:var(--muted);cursor:pointer} .trtab td{white-space:normal} .trph{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px} .trpin{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:400;color:var(--muted);cursor:pointer} .trtab .pill{white-space:nowrap}
 .sct{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;vertical-align:middle} .sct img{width:28px;height:28px;border-radius:5px;background:#fff;border:1px solid var(--line);object-fit:contain;flex:none} .sct.sm img{width:22px;height:22px} .pill.sct{padding-left:3px} .sctpick{min-height:30px;margin:-4px 0 8px}
 .ltab th{text-align:left;font-size:12px;color:var(--dim);font-weight:700;padding:6px 8px;border-bottom:1px solid var(--line2)}
@@ -547,7 +552,7 @@ var LIVE = (typeof google!=='undefined' && google.script && google.script.run);
    itself, so no screen can leave it out. "No" = nothing is sent: the first box comes back as it was. */
 var C2={officeChallanReopen:'reopen for editing',officeBillCancel:1,officeChallanCancel:1,officeContractCancel:1,officeExpCancel:1,officeFaCancel:1,officeInvCancel:1,officeNoteCancel:1,officePayCancel:1,officePoCancel:1,
   officeProdCancel:1,officeQuoteCancel:1,officeRcCancel:1,officeRfCancel:1,officeRepairCancel:1,officeRfqCancel:1,officeScrapSaleCancel:1,officeStockInCancel:1,
-  officeFaUndo:'undo the depreciation run',officeFaUndispose:'undo the disposal of',officeJobClose:'close and settle',officeTrackDel:'remove',officeSigRemove:'remove the signature',officeSealRemove:'remove the seal',
+  officeFaUndo:'undo the depreciation run',officeFaUndispose:'undo the disposal of',officeJobClose:'close and settle',officeTrackDel:'remove',officeTsDel:'delete the entry',officeSigRemove:'remove the signature',officeSealRemove:'remove the seal',
   officeRcCheque:function(a){return a[2]==='Dishonoured'?'mark as dishonoured':'';},officeExpClaim:function(a){return a[2]&&a[2].ok===false?'reject':'';}};
 function c2Verb(fn,a){var v=Object.prototype.hasOwnProperty.call(C2,fn)?C2[fn]:'';if(typeof v==='function')v=v(a);return v===1?'cancel':v||'';}
 function c2No(a){var s='';(function f(v,d){if(s||d>2)return;if(typeof v==='string'){if(/^(CAE\/[A-Z]+\/|[A-Z]{2,5}-)[A-Za-z0-9\/-]*\d/.test(v))s=v;}
@@ -853,6 +858,7 @@ var TILES=[
   {d:'SC',k:'customers',t:'Customers & projects',x:'Contacts, sites, history',ic:'building',l:1,r:1},
   {d:'SC',k:'contracts',t:'Contracts (PO / WO)',x:'Client orders, advance',ic:'contract',l:1,r:1},
   {d:'SC',k:'track',t:'Track record',x:'Our projects + partner, PDF',ic:'chart',l:1,r:1}, /* Batch 3 */
+  {d:'SC',k:'timesheets',t:'Timesheets',x:'Manpower / subcontract entries, billing',ic:'users',l:1,r:1,o:['AC']}, /* B40 */
   {d:'PS',k:'jobs',t:'Jobs',x:'Status, close + settlement',ic:'brief',l:1,r:1,o:['SC','AC']}, /* Batch 14 */
   {d:'PS',k:'dos',t:'Delivery orders',x:'Prepare, dispatch, confirm',ic:'truck',l:1,s:1,r:1},
   {d:'PS',k:'returns',t:'Returns',x:'Count good / damaged / lost',ic:'ret',l:1,s:1,r:1},
@@ -949,6 +955,7 @@ function viewHome(f){
     if(k==='customers') return viewCusts();
     if(k==='contracts') return viewContracts();
     if(k==='track') return viewTrack();
+    if(k==='timesheets') return viewTs();
     if(k==='stock') return viewStock();
     if(k==='dos'||k==='returns') return viewCh(k);
     if(k==='bills') return viewAc('bills');
@@ -3043,6 +3050,190 @@ function trPdfDlg(){
   };
 }
 
+/* ======================= SC / AC › Timesheets (B40) =======================
+   Manpower / Subcontract jobs are billed from entered lines, never from the quote: one row per entry (date, worker, hours or m³, rate, type, note);
+   the invoice is made from the entries picked for a period. Billed entries are locked (they show the invoice); the rest stay open. */
+var TS={seq:0,pseq:0,list:null,lq:'',v:null,rows:[],sel:{},from:'',to:'',group:'worker',mon:'',plan:null,nonce:''};
+var TS_T=[['Normal','Normal'],['Overtime','Overtime'],['Waiting','Waiting'],['Shifting','Shifting'],['m3','m³ measured']];
+function tsN(v){var n=acNum(v);return isFinite(n)?n:0;}
+function tsR(x){return Math.round(x*100+1e-7)/100;}
+function tsAmt(r){return tsR(tsN(r.q)*tsN(r.r));}
+function tsOk(r){return isDay(r.d)&&String(r.w).trim()!==''&&tsN(r.q)>0&&tsN(r.r)>0;}
+function tsLbl(t){var l=t;TS_T.forEach(function(x){if(x[0]===t)l=x[1];});return l;}
+function tsRate(t,w){var D=TS.v.defs,k=String(w||'').trim().toLowerCase(),tr=null;
+  if(t==='Normal'||t==='Waiting')TS.v.trades.forEach(function(x){if(x.name.toLowerCase()===k)tr=x;});
+  return t==='Overtime'?D.ot:t==='m3'?D.m3:t==='Shifting'?D.shift:tr?tr.hour:D.hour;}
+function tsNorm(r){r=chObj(r);var j=chObj(r.job),d=chObj(r.defs),c=chObj(r.can),v=chObj(r.vat);
+  return {job:{no:cuS(j.no),quote:cuS(j.quote),cust:cuS(j.cust),name:cuS(j.name),project:cuS(j.project),type:cuS(j.type),st:cuS(j.st),wo:cuS(j.wo)},
+    defs:{hour:chN(d.hour),dayHours:chN(d.dayHours)||10,otMult:chN(d.otMult)||1.5,ot:chN(d.ot),shift:chN(d.shift),m3:chN(d.m3),day:chN(d.day)},cycle:cuS(r.cycle)||'Monthly',
+    trades:cuArr(r.trades).map(function(t){t=chObj(t);return {name:cuS(t.name),hour:chN(t.hour)};}).filter(function(t){return t.name;}),
+    today:isDay(r.today)?r.today:'',can:{write:c.write===true,bill:c.bill===true},vat:{pct:chN(v.pct),incl:v.incl===true},
+    entries:cuArr(r.entries).map(function(e){e=chObj(e);return {id:cuS(e.id),d:isDay(e.d)?e.d:'',w:cuS(e.w),t:cuS(e.t),q:chN(e.q),r:chN(e.r),a:chN(e.a),n:cuS(e.n),st:cuS(e.st)||'Open',inv:cuS(e.inv),v:cuS(e.v)};}).filter(function(e){return e.id;})};}
+function tsPlanNorm(r){r=chObj(r);return {lines:cuArr(r.lines).map(function(l){l=chObj(l);return {desc:cuS(l.desc),unit:cuS(l.unit),qty:chN(l.qty),rate:chN(l.rate),amt:chN(l.amt)};}),sub:chN(r.sub),vatPct:chN(r.vatPct),incl:r.incl===true,vat:chN(r.vat),total:chN(r.total),adv:chN(r.adv),due:chN(r.due),n:chN(r.n)};}
+function tsNew(from){var v=TS.v,last=TS.rows[TS.rows.length-1],t=from?from.t:v.job.type==='Subcontract'?'m3':'Normal';
+  return {id:'',cid:acNonce(),d:from?from.d:(last&&last.d)||v.today,w:from?from.w:'',t:t,q:'',r:num2(tsRate(t,from?from.w:'')),n:'',st:'Open',inv:'',v:'',a:0,dirty:true,nw:true,rt:false};}
+function tsLoadView(v){var keep=TS.sel;TS.v=v;TS.sel={};
+  TS.rows=v.entries.map(function(e){if(e.st==='Open'&&keep[e.id])TS.sel[e.id]=true;return {id:e.id,d:e.d,w:e.w,t:e.t,q:num2(e.q),r:num2(e.r),n:e.n,st:e.st,inv:e.inv,v:e.v,a:e.a,dirty:false,nw:false,rt:true};});
+  if(v.can.write)TS.rows.push(tsNew(null));}
+function tsDirty(){return TS.rows.some(function(r){return r.dirty&&(!r.nw||String(r.w).trim()!==''||tsN(r.q)>0);});}
+
+/* ---- the job list ---- */
+function viewTs(){
+  document.title='Core Access · Timesheets';TS.list=null;TS.lq='';TS.v=null;
+  shell('Sales · Timesheets (manpower / subcontract)','<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="back">'+ic('back')+' Home</button>'+
+    '<div class="inwrap grow">'+ic('search')+'<input class="inp sm" id="tq" type="search" placeholder="Search job, client or project" autocomplete="off" aria-label="Search jobs"></div></div>'+
+    '<p class="cnt" id="tcnt">&nbsp;</p><div id="tlist"><div class="empty">Loading jobs…</div></div>');
+  document.getElementById('back').onclick=function(){viewHome();};
+  document.getElementById('tq').oninput=function(){TS.lq=this.value.trim().toLowerCase();tsListDraw();};
+  var my=++TS.seq;
+  call('officeTsList',S.token).then(function(r){if(my!==TS.seq||!document.getElementById('tlist'))return;r=chObj(r);
+    TS.list=cuArr(r.jobs).map(function(j){j=chObj(j);return {no:cuS(j.no),quote:cuS(j.quote),name:cuS(j.name),project:cuS(j.project),type:cuS(j.type),st:cuS(j.st),n:chN(j.n),open:chN(j.open),billed:chN(j.billed)};}).filter(function(j){return j.no;});tsListDraw();},
+    function(m){if(my!==TS.seq||!document.getElementById('tlist'))return;if(srvGate(m))return;document.getElementById('tlist').innerHTML='<div class="msg err">'+ic('alert')+'<div>'+errText(m)+'</div></div>';});
+}
+function tsListDraw(){var L=document.getElementById('tlist');if(!L||!TS.list)return;
+  var show=TS.list.filter(function(j){return !TS.lq||(j.no+' '+j.name+' '+j.project+' '+j.quote+' '+j.type).toLowerCase().indexOf(TS.lq)>=0;});
+  document.getElementById('tcnt').textContent=show.length+' of '+TS.list.length+' job'+(TS.list.length===1?'':'s');
+  if(!TS.list.length){L.innerHTML='<div class="empty">No Manpower or Subcontract jobs yet. They appear here once such a quote becomes a contract. These jobs are billed from the entries you make here, not from the quote.</div>';return;}
+  L.innerHTML='<div class="tblw"><table class="ltab"><thead><tr><th>Job</th><th>Client / project</th><th>Type</th><th class="r">Entries</th><th class="r">Not billed</th><th class="r">Billed</th></tr></thead><tbody>'+
+    show.map(function(j){return '<tr class="go" data-k="'+esc(j.no)+'" tabindex="0"><td><span class="qno">'+esc(j.no)+'</span><small>'+esc(j.quote)+(j.st?' · '+esc(j.st):'')+'</small></td><td>'+esc(j.name)+'<small>'+esc(j.project)+'</small></td><td>'+esc(j.type)+'</td><td class="r">'+j.n+'</td><td class="r">'+tk(j.open)+'</td><td class="r">'+tk(j.billed)+'</td></tr>';}).join('')+'</tbody></table></div>';
+  [].forEach.call(L.querySelectorAll('tr.go'),function(t){var f=function(){viewTsJob(t.getAttribute('data-k'));};t.onclick=f;t.onkeydown=function(e){if(e.key==='Enter')f();};});
+}
+
+/* ---- one job ---- */
+function viewTsJob(no){
+  document.title='Core Access · Timesheet '+no;TS.v=null;TS.rows=[];TS.sel={};TS.from='';TS.to='';TS.plan=null;TS.nonce='';TS.idate='';TS.saving=false;var my=++TS.seq;
+  shell('Timesheet · '+no,'<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="back">'+ic('back')+' Timesheets</button><span class="grow"></span><span id="tssave"></span></div><div id="tsbody"><div class="empty">Loading entries…</div></div>');
+  document.getElementById('back').onclick=function(){viewTs();};
+  call('officeTsGet',S.token,no).then(function(r){if(my!==TS.seq||!document.getElementById('tsbody'))return;tsLoadView(tsNorm(r));tsMon();tsPage();},
+    function(m){if(my!==TS.seq||!document.getElementById('tsbody'))return;if(srvGate(m))return;document.getElementById('tsbody').innerHTML='<div class="msg err">'+ic('alert')+'<div>'+errText(m)+'</div></div>';});
+}
+function tsMon(){var m=TS.v.today.slice(0,7),open=TS.rows.filter(function(r){return r.st==='Open'&&!r.nw&&isDay(r.d);}).map(function(r){return r.d;}).sort();TS.mon=open.length?open[open.length-1].slice(0,7):m;}
+function tsMonths(){var o={};TS.rows.forEach(function(r){if(isDay(r.d))o[r.d.slice(0,7)]=1;});o[TS.v.today.slice(0,7)]=1;o[TS.mon]=1;return Object.keys(o).sort().reverse();}
+function tsMonTxt(m){var p=m.split('-');return MON[(+p[1]-1)%12]+' '+p[0];}
+function tsLast(m){var p=m.split('-'),d=new Date(Date.UTC(+p[0],+p[1],0)).getUTCDate();return m+'-'+(d<10?'0':'')+d;}
+function tsPage(){var B=document.getElementById('tsbody');if(!B||!TS.v)return;var v=TS.v,D=v.defs,w=v.can.write;
+  B.innerHTML='<div class="tscard tshead"><div><b>'+esc(v.job.name)+'</b><small>'+esc(v.job.project)+(v.job.wo?' · order '+esc(v.job.wo):'')+' · quote '+esc(v.job.quote)+'</small></div>'+
+    '<div class="tsdef"><span class="pill">'+esc(v.job.type)+'</span><small>Starts from the quote: Tk '+tk(D.hour)+' / hour · '+num(D.dayHours)+'-hour day (Tk '+tk(D.day)+') · overtime ×'+num(D.otMult)+' (Tk '+tk(D.ot)+') · m³ Tk '+tk(D.m3)+' · shifting Tk '+tk(D.shift)+' / hour. Every field can be changed on the row; overtime and the day minimum are only suggested.</small></div></div>'+
+    (v.job.st==='Closed'||v.job.st==='Cancelled'?'<div class="note">'+ic('alert')+'<div>This job is <b>'+esc(v.job.st)+'</b> — entries are read only.</div></div>':'')+
+    '<div id="tserr"></div><h3 class="tsh">Entries</h3><div class="tblw"><table class="ltab tstab"><thead><tr><th></th><th>Date</th><th>Worker / trade</th><th>Type</th><th class="r">Hours / m³</th><th class="r">Rate (Tk)</th><th class="r">Total</th><th>Note</th><th></th></tr></thead><tbody id="tsrows"></tbody></table></div>'+
+    (w?'<div class="bar"><button type="button" class="btn btn-ghost btn-sm" id="tsadd">'+ic('plus')+' Add row</button></div>':'')+
+    '<datalist id="tstr">'+v.trades.map(function(t){return '<option value="'+esc(t.name)+'">';}).join('')+'</datalist><div id="tshint"></div><div id="tssum"></div><div id="tsbill"></div>';
+  var add=document.getElementById('tsadd');if(add)add.onclick=function(){TS.rows.push(tsNew(TS.rows.length?TS.rows[TS.rows.length-1]:null));tsRowsDraw();var l=document.querySelectorAll('#tsrows tr.tsr');var f=l.length?l[l.length-1].querySelector('[data-f="w"]'):null;if(f)f.focus();};
+  var R=document.getElementById('tsrows');
+  R.oninput=R.onchange=function(e){var t=e.target;if(!t||!t.classList||!t.classList.contains('tsf'))return;tsEdit(t);};
+  R.onclick=function(e){var b=e.target.closest?e.target.closest('.tsdel'):null;if(b)return tsDel(+b.getAttribute('data-i'));};
+  R.addEventListener('change',function(e){var t=e.target;if(t&&t.classList&&t.classList.contains('tsck')){var r=TS.rows[+t.getAttribute('data-i')];if(t.checked)TS.sel[r.id]=true;else delete TS.sel[r.id];tsBillDraw(true);tsSum();}});
+  tsRowsDraw();
+}
+function tsOpts(sel){return TS_T.map(function(x){return '<option value="'+x[0]+'"'+(x[0]===sel?' selected':'')+'>'+esc(x[1])+'</option>';}).join('');}
+function tsRowH(r,i){var W=TS.v.can.write;
+  if(r.st!=='Open'||!W)return '<tr class="tsr'+(r.st==='Billed'?' tsb':'')+'" data-i="'+i+'"><td>'+(r.st==='Billed'?'<span class="pill ok-k">Billed</span>':r.st==='Billing'?'<span class="pill" title="A bill was interrupted; reload the job to finish it">Billing…</span>':'')+'</td><td>'+fmtDay(r.d)+'</td><td>'+esc(r.w)+'</td><td>'+esc(tsLbl(r.t))+'</td><td class="r">'+stQ(tsN(r.q))+(r.t==='m3'?' m³':' h')+'</td><td class="r">'+tk(tsN(r.r))+'</td><td class="r">'+tk(tsAmt(r))+'</td><td>'+esc(r.n)+'</td><td>'+(r.st==='Billed'?'<span class="qno" title="Locked: this entry is on this invoice">'+esc(r.inv)+'</span>':'')+'</td></tr>';
+  var f=function(k,x,cls,at){return '<input class="inp np tsf'+(cls?' '+cls:'')+'" data-f="'+k+'" data-i="'+i+'" value="'+esc(x)+'" autocomplete="off"'+(at||'')+'>';};
+  return '<tr class="tsr" data-i="'+i+'"><td>'+(r.nw?'':'<input type="checkbox" class="tsck" data-i="'+i+'"'+(TS.sel[r.id]?' checked':'')+(r.dirty?' disabled':'')+' aria-label="Put this entry on the invoice">')+'</td>'+
+    '<td>'+f('d',r.d,'',' type="date" aria-label="Date"')+'</td><td>'+f('w',r.w,'',' list="tstr" maxlength="80" placeholder="Name or trade" aria-label="Worker or trade"')+'</td>'+
+    '<td><select class="inp np tsf" data-f="t" data-i="'+i+'" aria-label="Type">'+tsOpts(r.t)+'</select></td>'+
+    '<td class="r">'+f('q',r.q,'tsq',' inputmode="decimal" style="width:84px;text-align:right" aria-label="Hours or m³"')+'</td><td class="r">'+f('r',r.r,'tsq',' inputmode="decimal" style="width:84px;text-align:right" aria-label="Rate"')+'</td>'+
+    '<td class="r tsa" data-i="'+i+'">'+(tsN(r.q)>0?tk(tsAmt(r)):'')+'</td><td>'+f('n',r.n,'',' maxlength="200" placeholder="Note" aria-label="Note"')+'</td>'+
+    '<td><button type="button" class="btn btn-ghost btn-sm tsdel" data-i="'+i+'" aria-label="Delete this entry" title="Delete this entry">'+ic('ban')+'</button></td></tr>';}
+function tsRowsDraw(){var R=document.getElementById('tsrows');if(!R)return;
+  R.innerHTML=TS.rows.length?TS.rows.map(tsRowH).join(''):'<tr><td colspan="9"><div class="empty">No entries yet.</div></td></tr>';tsSave();tsHint();tsSum();tsBillDraw(true);}
+function tsEdit(t){var i=+t.getAttribute('data-i'),f=t.getAttribute('data-f'),r=TS.rows[i];if(!r||r.st!=='Open')return;r[f]=t.value;r.dirty=true;
+  var rate=document.querySelector('#tsrows [data-f="r"][data-i="'+i+'"]');
+  if((f==='t'||f==='w')&&!r.rt){r.r=num2(tsRate(r.t,r.w));if(rate)rate.value=r.r;}
+  if(f==='r')r.rt=true;
+  var ck=document.querySelector('#tsrows .tsck[data-i="'+i+'"]');if(ck)ck.disabled=true;
+  var a=document.querySelector('#tsrows .tsa[data-i="'+i+'"]');if(a)a.textContent=tsN(r.q)>0?tk(tsAmt(r)):'';
+  if(f==='w'||f==='d'||f==='t'||f==='q'||f==='r'){tsSave();tsHint();tsSum();tsBillDraw(true);}else tsSave();}
+function tsSave(){var S0=document.getElementById('tssave');if(!S0)return;var n=TS.rows.filter(function(r){return r.dirty&&(!r.nw||String(r.w).trim()!==''||tsN(r.q)>0);}).length;
+  S0.innerHTML=n?'<span class="tsun">'+n+' unsaved row'+(n===1?'':'s')+'</span> <button type="button" class="btn btn-primary btn-sm" id="tsgo"'+(TS.saving?' disabled':'')+'>'+(TS.saving?'Saving…':'Save')+'</button>':'';
+  var g=document.getElementById('tsgo');if(g)g.onclick=tsSaveGo;}
+function tsErr(h){var e=document.getElementById('tserr');if(e)e.innerHTML=h?'<div class="msg err">'+ic('alert')+'<div>'+h+'</div></div>':'';}
+function tsSaveGo(){if(TS.saving)return;var no=TS.v.job.no,rows=[],bad=0,b=document.getElementById('tsgo');
+  TS.rows.forEach(function(r,i){if(!r.dirty||(r.nw&&String(r.w).trim()===''&&tsN(r.q)<=0))return;if(!tsOk(r)){bad=i+1;return;}
+    var o={date:r.d,worker:r.w.trim(),type:r.t,qty:tsN(r.q),rate:tsN(r.r),note:r.n.trim()};if(r.id){o.id=r.id;o.ver=r.v;}else o.cid=r.cid;rows.push(o);});
+  if(bad)return tsErr('Row <b>'+bad+'</b>: fill the date, the worker or trade, the hours (or m³) and the rate.');
+  if(!rows.length)return;tsErr('');TS.saving=true;busyBtn(b,true,'Saving…');var my=TS.seq;
+  call('officeTsSave',S.token,no,rows).then(function(r){TS.saving=false;if(my!==TS.seq)return;tsLoadView(tsNorm(r));tsRowsDraw();toast('Saved '+rows.length+' row'+(rows.length===1?'':'s')+'.');},
+    function(m){TS.saving=false;if(my!==TS.seq)return;tsSave();if(srvGate(m))return;tsErr(errText(m));if(/^(NOTFOUND|STALE|TSBILLED)/.test(code(m)))tsReload();});}
+function tsReload(){var no=TS.v.job.no,my=TS.seq;call('officeTsGet',S.token,no).then(function(r){if(my!==TS.seq)return;tsLoadView(tsNorm(r));tsRowsDraw();});}
+function tsDel(i){var r=TS.rows[i];if(!r)return;
+  if(r.nw||!r.id){TS.rows.splice(i,1);if(!TS.rows.length&&TS.v.can.write)TS.rows.push(tsNew(null));return tsRowsDraw();}
+  if(tsDirty())return tsErr('Save your changes first, then delete this entry.');tsErr('');
+  var my=TS.seq;call('officeTsDel',S.token,TS.v.job.no,r.id,r.v).then(function(v){if(my!==TS.seq)return;tsLoadView(tsNorm(v));tsRowsDraw();toast('Entry deleted.');},
+    function(m){if(my!==TS.seq)return;if(srvGate(m))return;tsErr(errText(m));if(/^(NOTFOUND|STALE|TSBILLED)/.test(code(m)))tsReload();});}
+
+/* ---- suggestions: overtime after the paid day, the minimum day — never forced ---- */
+function tsHints(){var D=TS.v.defs,g={},out=[];
+  TS.rows.forEach(function(r,i){if(r.t!=='Normal'||!isDay(r.d)||String(r.w).trim()==='')return;var k=r.w.trim().toLowerCase()+'|'+r.d,o=g[k]=g[k]||{w:r.w.trim(),d:r.d,h:0,ix:[],lock:false};o.h=tsR(o.h+tsN(r.q));o.ix.push(i);if(r.st==='Billed')o.lock=true;});
+  Object.keys(g).sort().forEach(function(k){var o=g[k];if(o.lock||o.h<=0)return;
+    if(o.h>D.dayHours+1e-9)out.push({k:'ot',o:o,x:tsR(o.h-D.dayHours)});else if(o.h<D.dayHours-1e-9)out.push({k:'min',o:o,x:tsR(D.dayHours-o.h)});});
+  return out.slice(0,12);}
+function tsHint(){var H=document.getElementById('tshint');if(!H||!TS.v)return;var D=TS.v.defs,W=TS.v.can.write,hs=tsHints();
+  if(!hs.length){H.innerHTML='';return;}
+  H.innerHTML='<div class="note tshints">'+ic('alert')+'<div><b>Suggestions</b> (never forced — change or ignore)<ul>'+hs.map(function(h,n){var one=h.o.ix.length===1&&W;
+    return '<li><b>'+esc(h.o.w)+'</b> on '+fmtDay(h.o.d)+': '+stQ(h.o.h)+' h normal. '+(h.k==='ot'?'Overtime (×'+num(D.otMult)+', Tk '+tk(D.ot)+' / hour) starts after '+num(D.dayHours)+' h — '+stQ(h.x)+' h could be overtime.':'The minimum paid day is '+num(D.dayHours)+' h — '+stQ(h.x)+' h short.')+
+      (one?' <button type="button" class="btn btn-ghost btn-sm tshk" data-n="'+n+'">'+(h.k==='ot'?'Move '+stQ(h.x)+' h to overtime':'Raise to '+num(D.dayHours)+' h')+'</button>':'')+'</li>';}).join('')+'</ul></div></div>';
+  [].forEach.call(H.querySelectorAll('.tshk'),function(b){b.onclick=function(){var h=hs[+b.getAttribute('data-n')],r=TS.rows[h.o.ix[0]];if(!r)return;
+    r.q=num2(D.dayHours);r.dirty=true;
+    if(h.k==='ot'){var o=tsNew({t:'Overtime',d:h.o.d,w:r.w});o.q=num2(h.x);o.r=num2(D.ot);TS.rows.splice(h.o.ix[0]+1,0,o);}
+    tsRowsDraw();};});}
+
+/* ---- totals: per worker, per date, per period, running grand total ---- */
+function tsSum(){var S1=document.getElementById('tssum');if(!S1||!TS.v)return;
+  var tot=0,bl=0,pe=0,sel=0,pw={},pd={},hp=!!(TS.from||TS.to);
+  TS.rows.filter(tsOk).forEach(function(r){var a=tsAmt(r),w=r.w.trim(),kw=w.toLowerCase(),o=pw[kw]=pw[kw]||{n:w,h:0,m:0,a:0},d=pd[r.d]=pd[r.d]||{d:r.d,h:0,m:0,a:0};
+    tot+=a;if(r.st==='Billed')bl+=a;if(r.id&&TS.sel[r.id]&&r.st==='Open')sel+=a;if(hp&&(!TS.from||r.d>=TS.from)&&(!TS.to||r.d<=TS.to))pe+=a;
+    if(r.t==='m3'){o.m+=tsN(r.q);d.m+=tsN(r.q);}else{o.h+=tsN(r.q);d.h+=tsN(r.q);}o.a+=a;d.a+=a;});
+  var tb=function(h,rows,k){return '<div class="tblw"><table class="ltab"><thead><tr><th>'+h+'</th><th class="r">Hours</th><th class="r">m³</th><th class="r">Total (Tk)</th></tr></thead><tbody>'+rows.map(function(x){return '<tr><td>'+(k==='d'?fmtDay(x.d):esc(x.n))+'</td><td class="r">'+(x.h?stQ(tsR(x.h)):'—')+'</td><td class="r">'+(x.m?stQ(tsR(x.m)):'—')+'</td><td class="r">'+tk(tsR(x.a))+'</td></tr>';}).join('')+'</tbody></table></div>';};
+  var ws=Object.keys(pw).sort().map(function(k){return pw[k];}),ds=Object.keys(pd).sort().map(function(k){return pd[k];});
+  S1.innerHTML='<h3 class="tsh">Totals</h3><div class="tssumbar"><div><small>Grand total</small><b id="tsgt">Tk '+tk(tsR(tot))+'</b></div><div><small>Billed</small><b>Tk '+tk(tsR(bl))+'</b></div><div><small>Not billed yet</small><b>Tk '+tk(tsR(tot-bl))+'</b></div>'+
+    (hp?'<div><small>Period '+(TS.from?fmtDay(TS.from):'start')+' – '+(TS.to?fmtDay(TS.to):'date')+'</small><b id="tspt">Tk '+tk(tsR(pe))+'</b></div>':'')+'<div><small>Ticked for the invoice</small><b>Tk '+tk(tsR(sel))+'</b></div></div>'+
+    (ws.length?'<div class="tsgrid"><div><h4>Per worker</h4>'+tb('Worker',ws,'w')+'</div><div><h4>Per date</h4>'+tb('Date',ds,'d')+'</div></div>':'');}
+
+/* ---- billing: the cycle decides the buttons, I pick the period, review, create ---- */
+function tsSelPeriod(from,to){TS.from=from;TS.to=to;TS.sel={};TS.rows.forEach(function(r){if(r.st==='Open'&&!r.nw&&!r.dirty&&(!from||r.d>=from)&&(!to||r.d<=to))TS.sel[r.id]=true;});}
+function tsSelIds(){return TS.rows.filter(function(r){return r.st==='Open'&&!r.nw&&TS.sel[r.id];}).map(function(r){return r.id;});}
+function tsArgs(){var ids=tsSelIds(),o={job:TS.v.job.no,ids:ids,group:TS.group};
+  var ok=TS.rows.every(function(r){return !TS.sel[r.id]||r.st!=='Open'||((!TS.from||r.d>=TS.from)&&(!TS.to||r.d<=TS.to));});if(ok){if(TS.from)o.from=TS.from;if(TS.to)o.to=TS.to;}return o;}
+function tsBillDraw(plan){var B=document.getElementById('tsbill');if(!B||!TS.v)return;var v=TS.v,m=TS.mon,cy=v.cycle,btn=[];
+  if(!v.can.bill&&!v.can.write&&!TS.rows.length){B.innerHTML='';return;}
+  if(cy==='Twice a month'){btn.push(['a','Bill 1st–15th',m+'-01',m+'-15'],['b','Bill 16th–end',m+'-16',tsLast(m)]);}else if(cy==='Monthly')btn.push(['c','Bill 1st–end',m+'-01',tsLast(m)]);
+  btn.push(['z','Bill all','','']);
+  var dirty=tsDirty(),n=tsSelIds().length,keep=document.getElementById('tsplan'),old=keep?keep.innerHTML:'';
+  B.innerHTML='<h3 class="tsh">Bill</h3><div class="tscard tsbc"><p class="sub">Billing cycle on the quote: <b>'+esc(cy)+'</b>. It only decides the buttons — pick the period, review the lines below, then create the invoice.</p>'+
+    (v.can.bill?'<div class="tsper">'+(cy==='On completion'?'':'<label>Month <select class="inp np" id="tsmon" aria-label="Month">'+tsMonths().map(function(x){return '<option value="'+x+'"'+(x===m?' selected':'')+'>'+tsMonTxt(x)+'</option>';}).join('')+'</select></label> ')+
+      btn.map(function(b){return '<button type="button" class="btn btn-ghost btn-sm tspb" data-k="'+b[0]+'" data-a="'+b[2]+'" data-b="'+b[3]+'">'+esc(b[1])+'</button>';}).join(' ')+'</div>':'')+
+    '<div class="tsper"><label>From <input class="inp np" id="tsfrom" type="date" value="'+esc(TS.from)+'"></label> <label>To <input class="inp np" id="tsto" type="date" value="'+esc(TS.to)+'"></label>'+
+      (v.can.bill?' <label>Invoice lines by <select class="inp np" id="tsgrp" aria-label="Group the invoice lines"><option value="worker"'+(TS.group==='worker'?' selected':'')+'>Worker</option><option value="date"'+(TS.group==='date'?' selected':'')+'>Date</option></select></label>'+
+      ' <label>Invoice date <input class="inp np" id="tsidate" type="date" value="'+esc(TS.idate||v.today)+'" max="'+esc(v.today)+'"></label>':'')+'</div>'+
+    (v.can.bill?'<div id="tsplan">'+(dirty?'<div class="note">'+ic('alert')+'<div>Save your changes first — the invoice is made from saved entries.</div></div>':n?old:'<div class="empty">Pick a period or tick entries to see the invoice lines.</div>')+'</div>':'')+
+    '<div class="dfoot tsfoot">'+(v.can.bill?'<button type="button" class="btn btn-primary" id="tsmk"'+(dirty||!n?' disabled':'')+'>Create invoice</button>':'')+'<button type="button" class="btn btn-ghost" id="tspdf">'+ic('doc')+' Timesheet PDF</button></div></div>';
+  [].forEach.call(B.querySelectorAll('.tspb'),function(b){b.onclick=function(){tsSelPeriod(b.getAttribute('data-a'),b.getAttribute('data-b'));tsRowsDraw();};});
+  var mn=document.getElementById('tsmon');if(mn)mn.onchange=function(){TS.mon=this.value;tsBillDraw(false);};
+  var fr=document.getElementById('tsfrom'),to=document.getElementById('tsto');
+  if(fr)fr.onchange=function(){tsSelPeriod(isDay(this.value)?this.value:'',TS.to);tsRowsDraw();};if(to)to.onchange=function(){tsSelPeriod(TS.from,isDay(this.value)?this.value:'');tsRowsDraw();};
+  var g=document.getElementById('tsgrp');if(g)g.onchange=function(){TS.group=this.value;tsPlan();};
+  var di=document.getElementById('tsidate');if(di)di.onchange=function(){TS.idate=this.value;};
+  var mk=document.getElementById('tsmk');if(mk)mk.onclick=tsMake;document.getElementById('tspdf').onclick=tsPdf;
+  if(plan&&v.can.bill)tsPlan();}
+function tsPlan(){var P=document.getElementById('tsplan');if(!P||!TS.v||!TS.v.can.bill)return;TS.plan=null;var mk0=document.getElementById('tsmk');if(mk0)mk0.disabled=true;if(tsDirty()||!tsSelIds().length){++TS.pseq;return;}
+  var my=++TS.pseq;call('officeTsPlan',S.token,tsArgs()).then(function(r){if(my!==TS.pseq||!document.getElementById('tsplan'))return;var p=TS.plan=tsPlanNorm(r),P2=document.getElementById('tsplan'),mk1=document.getElementById('tsmk');if(mk1&&!tsDirty())mk1.disabled=false;
+      P2.innerHTML='<div class="tblw"><table class="ltab"><thead><tr><th>Invoice line</th><th>Unit</th><th class="r">Qty</th><th class="r">Rate</th><th class="r">Amount</th></tr></thead><tbody>'+
+        p.lines.map(function(l){return '<tr><td>'+esc(l.desc)+'</td><td>'+esc(l.unit)+'</td><td class="r">'+stQ(l.qty)+'</td><td class="r">'+tk(l.rate)+'</td><td class="r">'+tk(l.amt)+'</td></tr>';}).join('')+
+        '</tbody></table></div><div class="tsplt"><span>'+p.n+' entr'+(p.n===1?'y':'ies')+' · subtotal <b>Tk '+tk(p.sub)+'</b></span><span>'+(p.incl?'VAT '+num(p.vatPct)+'% included (Tk '+tk(p.vat)+')':'VAT '+num(p.vatPct)+'% Tk '+tk(p.vat))+'</span><span>Total <b id="tsplt">Tk '+tk(p.total)+'</b></span>'+(p.adv>0.005?'<span>Advance adjusted Tk '+tk(p.adv)+' · due <b>Tk '+tk(p.due)+'</b></span>':'')+'</div>';},
+    function(m){if(my!==TS.pseq||!document.getElementById('tsplan'))return;if(srvGate(m))return;TS.plan=null;document.getElementById('tsplan').innerHTML='<div class="msg err">'+ic('alert')+'<div>'+errText(m)+'</div></div>';});}
+function tsMake(){if(tsDirty()||!TS.plan)return;var a=tsArgs(),d=TS.idate||TS.v.today,p=TS.plan;if(!TS.nonce)TS.nonce=acNonce();a.nonce=TS.nonce;a.date=d;a.expect={sub:p.sub,total:p.total,adv:p.adv};var no=TS.v.job.no;
+  askDlg('Create the invoice?',p.n+' entr'+(p.n===1?'y':'ies')+' of <b>'+esc(no)+'</b> → one invoice dated '+fmtDay(d)+', total <b>Tk '+tk(p.total)+'</b>'+(p.adv>0.005?' (advance Tk '+tk(p.adv)+' set off)':'')+'. The entries are locked on it; if you cancel the invoice they open again.','Create invoice',false,
+    function(){return call('officeTsBill',S.token,a);},
+    function(r){r=chObj(r);TS.nonce='';TS.plan=null;tsLoadView(tsNorm(r.view));tsRowsDraw();toast((r.again?'Already made: ':'Invoice ')+cuS(r.no)+' (Draft) — open it in Invoices & receipts.');},tsReload);}
+function tsPdf(){if(tsDirty()){toast('Save your changes first.');return;}
+  if(!TS.rows.some(function(r){return !r.nw&&(!TS.from||r.d>=TS.from)&&(!TS.to||r.d<=TS.to);})){toast('No entries in this period.');return;}
+  var w=null;if(LIVE)try{w=window.open('','_blank');}catch(e){}var o={job:TS.v.job.no};if(TS.from)o.from=TS.from;if(TS.to)o.to=TS.to;var my=TS.seq;
+  call('officeTsPdf',S.token,o).then(function(r){if(my!==TS.seq)return;var u=cuS(r&&r.url);
+    if(!/^https:\/\/(docs|drive)\.google\.com\//.test(u)){if(w)try{w.close();}catch(e){}toast(LIVE?'The PDF link looks wrong.':'Preview: the timesheet PDF would open from Drive.');return;}
+    if(w)docTab(w,u,false);else toast('PDF made — allow pop-ups to open it.');},
+    function(m){if(w)try{w.close();}catch(e){}if(my!==TS.seq)return;if(srvGate(m))return;tsErr(code(m)==='NOTHING'?'No entries in this period.':errText(m));});}
+
 /* ======================= AC › Invoices & receipts (AC2) ======================= */
 var AR={d:null,seq:0,tab:'inv',q:'',st:'open',cur:null};
 var AR_DT={PI:'Proforma (advance)',INV:'Invoice',DN:'Debit note',CN:'Credit note'},AR_KIND={Hire:'Hire',Final:'Final account',Advance:'Advance',Milestone:'Stage',Sale:'Sale',Service:'Service'};
@@ -4718,6 +4909,8 @@ function errText(m){
     case 'SAVEFAIL': return 'The sheet refused the save: '+esc(k.slice(1).join('|')||'unknown reason')+'. Nothing was saved.';
     case 'NOPDF': return 'There is no PDF of this quote yet. Sales staff make it.';
     case 'PDFLOCK': return 'A locked quote (job, or not Draft / Sent) gets no new PDF.';
+    case 'TSONLY': return 'Manpower and subcontract work is billed from its <b>Timesheets</b> entries, not from the quote. Open Timesheets, pick the period and create the invoice there.';
+    case 'TSBILLED': return 'This entry is already billed on invoice <b>'+esc(k[1]||'')+'</b> and is locked. Cancel that invoice first to open it again.';
     case 'SENTNOW': return 'This quote was emailed a moment ago. Check before sending it again.';
     case 'SENTNOREC': return 'The email went out, but the system could not record it (status / log). Do not send it again — reload in a minute and check the quote.';
     case 'LIMIT': return 'You have sent many emails today. Please try again tomorrow or ask a Director.';
