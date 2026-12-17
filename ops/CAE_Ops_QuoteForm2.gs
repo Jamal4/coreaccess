@@ -109,7 +109,7 @@ function qfComboList_(rows, q, fields, own, max) {
 // ======================================================================= panel (body of this function is injected)
 function QF1B_PANEL_() {
 document.head.appendChild(el('style',{text:'.qfc{position:relative}.qfl{display:none;position:absolute;left:0;right:0;top:100%;z-index:6;background:#fff;border:1px solid var(--line);border-radius:3px;max-height:240px;overflow:auto;box-shadow:0 2px 6px #0002}.qfi{padding:5px 7px;cursor:pointer;border-bottom:1px solid var(--band)}.qfi:hover,.qfi.on{background:var(--sky)}.qfi b{display:block;font-size:12px}.qfi span{font-size:10.5px;color:var(--grey)}.qfa{color:var(--teal);font-weight:600}.qfr{display:flex;gap:4px;align-items:center}.qfw{position:relative;flex:1;min-width:0}.qfw::after{content:"▾";position:absolute;right:8px;top:50%;transform:translateY(-50%);pointer-events:none;color:#555;font-size:13px}.qfw input{width:100%;padding-right:22px;box-sizing:border-box;cursor:pointer}'}));
-function qfTypes(cur){return D.lists.QuoteType.filter(function(t){return t!=='Service'||cur==='Service';});}
+function qfTypes(cur){return D.lists.QuoteType.filter(function(t){return (t!=='Service'&&t!=='Manpower'&&t!=='Subcontract')||cur===t;});}
 // o = { rows(), fields, own(r), label(r) → [main, sub], onPick(r|null), onAdd(text), ph, addWord }
 function qfCombo(o){var x=inp('','text',o.ph),list=el('div',{cls:'qfl'}),cur=null;
   function set(r){cur=r||null;x.value=cur?o.label(cur)[0]:'';}
@@ -183,7 +183,7 @@ function qfDim(c,l,F,upd){var t=F.QuoteType.value,fresh=!l.LineID&&!l.Descriptio
       txt.textContent=q?'L '+L+' m × '+(m==='V'?'W '+W+' m × ':'')+'H '+H+' m'+(N>1?' × '+N+' sets':'')+' = '+q+' '+c.un.value:'Enter the sizes — Qty is worked out.';}
     else c.qt.disabled=false;upd();}
   [M,RB,c.it].forEach(function(e){e.addEventListener('change',calc);});[dL,dW,dH,dN].forEach(function(e){e.addEventListener('input',calc);});
-  if(fresh){c.bi.value=t==='Sale'?'One-off':'Monthly';if(c.bi.value==='Monthly'&&!c.mo.value)c.mo.value=F.HireMonths.value||1;}
+  if(fresh){c.bi.value=(t==='Sale'||t==='Manpower'||t==='Subcontract')?'One-off':'Monthly';if(c.bi.value==='Monthly'&&!c.mo.value)c.mo.value=F.HireMonths.value||1;}
   c.bi.addEventListener('change',function(){if(c.bi.value==='One-off')c.mo.value='';else if(c.bi.value==='Monthly'&&!c.mo.value)c.mo.value=F.HireMonths.value||1;upd();});
   c.card.insertBefore(box,c.card.children[2]||null);
   var g0=c.get;c.get=function(){var o=g0(),m=RB.value==='Lump sum'?'':M.value;o.RateBasis=RB.value;o.DimL=m?dL.value:'';o.DimW=m==='V'?dW.value:'';o.DimH=m?dH.value:'';o.DimN=m?dN.value:'';return o;};

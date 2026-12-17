@@ -1126,9 +1126,10 @@ function menuOfficePdfApply() { var ui = SpreadsheetApp.getUi(); if (ui.alert('M
 // version (hash of everything the terms view shows) -> STALE when it changed meanwhile. Clause text: {{Token}} in the sheet
 // = {Token} on the page. Codes: QLOCKED (job / not Draft-Sent), QSTATE|status, TOFILL|n, STALE, NOTFOUND, BADINPUT|field, BUSY.
 var OQ_NEED_ = { dept: 'SC', level: 1 }, OQ_WRITE_ = { dept: 'SC', level: 2 };
-var OQ_TOK_ = { AdvancePct: 'AdvancePct', PaymentDays: 'PaymentDays', ValidityDays: 'ValidityDays', LateInterestPct: 'LateInterest', MinMonths: 'MinMonths', NoticeDays: 'NoticeDays', PartPeriodRule: 'PartPeriod' };
-var OQ_LIM_ = { AdvancePct: [0, 100], PaymentDays: [1, 365], ValidityDays: [1, 365], LateInterestPct: [0, 10], MinMonths: [1, 60], NoticeDays: [0, 90] };
-var OQ_FIXED_ = { PeriodDays: 'Hire month (days)', BillingSchedule: 'Billing schedule' };
+var OQ_TOK_ = { AdvancePct: 'AdvancePct', PaymentDays: 'PaymentDays', ValidityDays: 'ValidityDays', LateInterestPct: 'LateInterest', MinMonths: 'MinMonths', NoticeDays: 'NoticeDays', PartPeriodRule: 'PartPeriod',
+  HourRate: 'HourRate', DayHours: 'DayHours', OTMult: 'OTMult', MobFeet: 'MobFeet', BillCycle: 'BillCycle' }; // B39: the last five = Manpower / Subcontract quotes
+var OQ_LIM_ = { AdvancePct: [0, 100], PaymentDays: [1, 365], ValidityDays: [1, 365], LateInterestPct: [0, 10], MinMonths: [1, 60], NoticeDays: [0, 90], HourRate: [1, 100000], DayHours: [1, 24], OTMult: [1, 5], MobFeet: [0, 5000] };
+var OQ_FIXED_ = { PeriodDays: 'Hire month (days)', BillingSchedule: 'Billing schedule', OTRate: 'Overtime rate per hour (worked out)', DayRate: 'Day rate (hourly rate × paid hours, worked out)' };
 var OQ_PH_ = /\[(?!to fill in Settings\]|verify with accountant\])[^\]"]*\]/g; // as makePdf counts them (any length, newlines, empty too)
 var OQ_CLOSED_ = ['Lost', 'Expired', 'Cancelled'];
 var OQ_ACT_ = ''; // the office login acting now (log + UpdatedBy), else the Google user
@@ -1146,8 +1147,8 @@ function oQLocked_(db, q) { if (OB33_QOPEN_) return ''; return oQJob_(db, q.Quot
 function oQLines_(db, no) { return db.rows('QuoteLines').filter(function (l) { return String(l.QuoteNo) === String(no); }).sort(function (a, b) { return num(a.LineNo) - num(b.LineNo); }); }
 function oQTv_(db, q) { // everything the terms view + email depend on (not the PDF link)
   var no = q.QuoteNo, cu = find(db.rows('Customers'), 'CustID', q.CustID) || {}, type = oQType_(q), j = oQJob_(db, no);
-  var st = ['AdvancePct', 'MinHireMonths', 'PaymentDaysDefault', 'QuoteValidityDays', 'LateInterestPctMonth', 'OffHireNoticeDays', 'PartPeriodRule', 'HirePeriodDays'].map(function (k) { return String(S(db, k, '')); });
-  var f = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'PreparedBy', 'AdvancePct', 'MinMonths', 'PaymentDays', 'ValidityDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule', 'VATPct', 'ATPct', 'AITPct'].map(function (k) { var v = q[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); });
+  var st = ['AdvancePct', 'MinHireMonths', 'PaymentDaysDefault', 'QuoteValidityDays', 'LateInterestPctMonth', 'OffHireNoticeDays', 'PartPeriodRule', 'HirePeriodDays', 'ManHourRate', 'ManDayHours', 'ManOTMult', 'ManBillCycle', 'SubMobFeet'].map(function (k) { return String(S(db, k, '')); });
+  var f = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'PreparedBy', 'AdvancePct', 'MinMonths', 'PaymentDays', 'ValidityDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule', 'HourRate', 'DayHours', 'OTMult', 'BillCycle', 'MobFeet', 'VATPct', 'ATPct', 'AITPct'].map(function (k) { var v = q[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); });
   var ov = oQOv_(db, no).map(function (o) { return [o.Action, o.ClauseID, o.Section, o.ClauseNo, o.Title, o.Text, o.SortOrder].map(String).join('\u0001'); });
   var base = QT_termsFor0_(db, type).map(function (r) { return [r.ClauseID, r.Section, r.ClauseNo, r.Title, r.Text, r.SortOrder].map(String).join('\u0001'); });
   var ln = oQLines_(db, no).map(function (l) { return [l.LineNo, l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected].map(String).join('\u0001'); });
@@ -1176,9 +1177,9 @@ function oQTerms_(db, q, C) { // C (list only): {base: {type: rows}, ov: {no: ro
   ov.forEach(function (o) { if (o.Action !== 'Add' && !blank(o.ClauseID)) by[String(o.ClauseID)] = o; });
   var vars = qtFieldsFor_(type).map(function (f) {
     var k = f[0], cur = qtCustom_(f, q, std), lim = OQ_LIM_[k];
-    var v = { k: OQ_TOK_[k], field: k, label: f[1], unit: f[3] === 'rule' ? '' : f[2].trim(), kind: f[3] === 'rule' ? 'pick' : 'num', std: qtShow_(f, std[k][0]),
+    var pk = !!qtOpts_(f), v = { k: OQ_TOK_[k], field: k, label: f[1], unit: pk ? '' : f[2].trim(), kind: pk ? 'pick' : 'num', std: qtShow_(f, std[k][0]),
       from: /^customer/.test(std[k][1]) ? 'Customer' : 'Company settings', value: cur === '' ? null : cur, tok: String(tok[OQ_TOK_[k]] == null ? '' : tok[OQ_TOK_[k]]) };
-    if (v.kind === 'pick') v.opts = QT_RULES_.slice(); else { v.min = lim[0]; v.max = lim[1]; }
+    if (v.kind === 'pick') v.opts = qtOpts_(f).slice(); else { v.min = lim[0]; v.max = lim[1]; }
     return v;
   });
   var keys = vars.map(function (v) { return v.k; }), seen = {};
@@ -1351,7 +1352,7 @@ function oQTermApply_(env, db, q, no, ops, L, noView) {
     if (op.k === 'var') {
       var f = fields.filter(function (x) { return OQ_TOK_[x[0]] === op.key; })[0]; if (!f) oFail_('BADINPUT|field');
       if (op.value === null) set[f[0]] = '';
-      else if (f[3] === 'rule') { if (QT_RULES_.indexOf(op.value) < 0) oFail_('BADINPUT|' + f[1]); set[f[0]] = op.value; }
+      else if (qtOpts_(f)) { if (qtOpts_(f).indexOf(op.value) < 0) oFail_('BADINPUT|' + f[1]); set[f[0]] = op.value; }
       else { var lim = OQ_LIM_[f[0]], n = op.value; if (typeof n !== 'number' || !isFinite(n) || n < lim[0] || n > lim[1] || (f[3] === 'int' && n !== Math.floor(n)) || Math.abs(Math.round(n * 100) - n * 100) > 1e-6) oFail_('BADINPUT|' + f[1]); set[f[0]] = String(n); }
     } else if (op.k === 'clause') {
       var w = cid(), i = w.base ? mine(w.base) : -1, cur = w.base ? (i < 0 ? 'std' : cls[i].mode) : 'added';
@@ -1516,7 +1517,7 @@ function officeQuoteEmail(token, no, tv, o) {
 //                              row on an edit: VAT / AT / AIT, YourRef, Notes, hire months. PDF (if asked) after the lock.
 // Quote PDF: the price grid prints the same 7 columns; Size = the QF1b measure, else Items.Size.
 // officeScopeItemsAdd (editor only, run once after install): the 5 Project scope Items rows (user OK 18 Nov).
-var OQE_TYPES_ = ['Rental', 'Sale', 'Project'];
+var OQE_TYPES_ = ['Rental', 'Sale', 'Project', 'Manpower', 'Subcontract']; // B39: the last two
 var OQE_MAXL_ = 200; // lines on one quote
 var OQE_SCOPES_ = [['SV-EXT', 'External scaffold'], ['SV-INT', 'Internal scaffold'], ['SV-MOB', 'Mobile scaffold'], ['SV-ALU', 'Aluminium mobile scaffold'], ['SV-TWR', 'Tower scaffold']];
 var OQE_SCOPE_CAT_ = 'Project scope';
@@ -1595,6 +1596,14 @@ function upgradeB37Live() {
   var env = oEnv_(), o = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oSzUp_(db); });
   SpreadsheetApp.flush(); Logger.log('B37: ' + JSON.stringify(o));
 }
+function oQeMpReady_(db) { // B39: the Manpower / Subcontract set-up (officeManpowerSetup) has run: units + both clause sets
+  var u = uiList_(db, 'Unit'), t = db.rows('Terms');
+  return QT_MPUNITS_.every(function (x) { return u.indexOf(x) >= 0; }) && QT_MPTYPES_.every(function (ty) { return t.some(function (r) { return String(r.QuoteType).split(',').map(function (x) { return x.trim(); }).indexOf(ty) >= 0; }); });
+}
+function oQeMpRates_(db, q) { // B39: default rates offered on a new Manpower / Subcontract line (BDT): the quote's own hourly terms, else the company's
+  var n = function (k, sk, d) { return num(q && !blank(q[k]) ? q[k] : S(db, sk, d)); }, hr = n('HourRate', 'ManHourRate', 150), dh = n('DayHours', 'ManDayHours', 10), om = n('OTMult', 'ManOTMult', 1.5);
+  return { hour: r2(hr), day: r2(hr * dh), ot: r2(hr * om), m3: r2(num(S(db, 'SubM3Rate', 150))) };
+}
 function oQeSet_(db, q) { // company rates (a new quote) or the quote's own (an edit), in %
   var p = function (k, d) { return r2(num(q && !blank(q[k]) ? q[k] : S(db, k, d)) * 100); };
   return { vat: p('VATPct', 0.15), vatStd: r2(num(S(db, 'VATPct', 0.15)) * 100), at: p('ATPct', 0), ait: p('AITPct', 0), adv: r2(num(S(db, 'AdvancePct', 0.5)) * 100), validDays: num(S(db, 'QuoteValidityDays', 30)) };
@@ -1609,6 +1618,7 @@ function officeQuoteForm(token, no, cor) {
   var list = db.rows('Items').filter(function (i) { return !blank(i.ItemCode) && oQeActive_(i); }).map(function (i) {
     var o = { code: String(i.ItemCode), name: oUncell_(i.Name || i.ItemCode), cat: String(i.Category == null ? '' : i.Category).trim() || 'Other', size: blank(i.Size) ? '' : String(i.Size),
       unit: String(i.Unit || 'pc'), forSale: oQeYes_(i.ForSale), forHire: oQeYes_(i.ForHire), isSet: oQeYes_(i.IsSet) };
+    var rk = qtMpRateKind_(i.ItemCode); if (rk) o.rk = rk; // B39: which default rate a Manpower / Subcontract scope item gets
     if (oIPicOf_(db, i)) o.pic = true; // B2: a photo on the quote line
     if (M) { o.sale = num(i.SalePrice) > 0 ? num(i.SalePrice) : null; o.hire = num(i.HireRateMonth) > 0 ? num(i.HireRateMonth) : null; }
     return o;
@@ -1616,7 +1626,7 @@ function officeQuoteForm(token, no, cor) {
   var kits = {};
   list.forEach(function (i) { if (i.isSet && typeof kitParts_ === 'function') { try { kits[i.code] = kitParts_(db, i.code).map(function (p) { return [p.item, p.qty]; }); } catch (e) { /* a set without parts: no kit */ } } });
   var units = uiList_(db, 'Unit').map(String);
-  var out = { sectors: oD10List_(db), secDef: oD10Def_(db), scTypes: OB9_SC_.slice(), picOk: db.headers('Quotes').indexOf('PicID') >= 0, money: M, today: oDayOf_(env.now()), myStaff: String(L.staff || ''), set: oQeSet_(db, q), units: units, items: list, kits: kits,
+  var out = { sectors: oD10List_(db), secDef: oD10Def_(db), scTypes: OB9_SC_.slice(), picOk: db.headers('Quotes').indexOf('PicID') >= 0, money: M, today: oDayOf_(env.now()), myStaff: String(L.staff || ''), set: oQeSet_(db, q), mpReady: oQeMpReady_(db), mp: M ? oQeMpRates_(db, q) : null, units: units, items: list, kits: kits,
     customers: db.rows('Customers').filter(function (c) { return !blank(c.CustID) && (oCuSt_(c) === 'Active' || (q && String(c.CustID) === String(q.CustID))); }).map(oQeCustOut_), // M1: Inactive ones are not offered (an edit keeps its own)
     sites: db.rows('Sites').filter(function (s) { return !blank(s.SiteID); }).map(oQeSiteOut_),
     staff: db.rows('Staff').filter(function (s) { return !blank(s.StaffID) && !blank(s.Name); }).map(function (s) { return { id: String(s.StaffID), name: oUncell_(s.Name) }; }), quote: null, last: q ? {} : oB22Last_(db, '') }; // B22: a new quote follows the customer's last one
@@ -3485,6 +3495,7 @@ function oQeArgs_(db, d, q, env) {
   var units = uiList_(db, 'Unit').map(String), items = {}, mine = {};
   db.rows('Items').forEach(function (i) { items[String(i.ItemCode)] = i; });
   if (q) oQLines_(db, q.QuoteNo).forEach(function (l) { mine[String(l.ItemCode)] = 1; });
+  if (qtMp_(type) && !oQeMpReady_(db)) oFail_('BADINPUT|manpower set-up not run'); // B39 CR: the server needs the clause sets too, not only the quote picker
   var lines = d.lines.map(function (l, i) {
     var n = 'line ' + (i + 1) + ' ';
     if (!l || typeof l !== 'object' || Array.isArray(l)) oFail_('BADINPUT|' + n.trim());
@@ -3493,7 +3504,7 @@ function oQeArgs_(db, d, q, env) {
     if (l.basis != null && l.basis !== 'lump' && l.basis !== 'unit') oFail_('BADINPUT|' + n + 'rate basis');
     var u = typeof l.unit === 'string' && l.unit.length <= 40 ? oQeUnit_(l.unit) : oFail_('BADINPUT|' + n + 'unit');
     if (lump) u.u = 'lot';
-    if (units.indexOf(u.u) < 0 || ((u.mo || u.dy || u.wk) && (type === 'Sale' || type === 'Service'))) oFail_('BADINPUT|' + n + 'unit');
+    if (units.indexOf(u.u) < 0 || ((u.mo || u.dy || u.wk) && (type === 'Sale' || type === 'Service' || qtMp_(type)))) oFail_('BADINPUT|' + n + 'unit');
     var qty = lump ? 1 : oQeNum_(l.qty, 0.001, 1e7, 3, n + 'qty'); if (!(qty > 0)) oFail_('BADINPUT|' + n + 'qty');
     var rate = oQeNum_(l.rate, 0, 1e9, 2, n + 'rate');
     if (l.opt != null && typeof l.opt !== 'boolean') oFail_('BADINPUT|' + n + 'optional');
@@ -3710,7 +3721,7 @@ function oQSave_(token, d, cor) { // cor = {why} (B33: Correct quote on an accep
     if (q && changed) oQPdfStale_(env, d2, ref, true); else if (rk) env.del(rk); // CR7 first, before any other write; CR10 record kept only for a change
     if (q && ty0 !== String(x.a.header.QuoteType)) { // CR11: another type = its standard terms (this quote's changes dropped)
       uiDelRows_(d2, 'QuoteTerms', qtRows_(d2, ref));
-      ['PaymentDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule'].forEach(function (k) { if (d2.headers('Quotes').indexOf(k) >= 0 && !blank(q2[k])) p[k] = ''; });
+      ['PaymentDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule'].concat(QT_COLS2_).forEach(function (k) { if (d2.headers('Quotes').indexOf(k) >= 0 && !blank(q2[k])) p[k] = ''; });
     }
     if (was === 'Sent' && changed && !cor) { p.Rev = num(q2.Rev) + 1; p.Status = 'Draft'; } // CR10
     if (cor && changed) { p.Rev = num(q2.Rev) + 1; if (['Sent', 'Accepted'].indexOf(was) >= 0 || String(q2.AfterSent) === 'Yes' || oB31Emailed_(d2, ref)) p.AfterSent = 'Yes'; } // the OQRV record above is kept until this is written
@@ -3776,6 +3787,9 @@ function oQeScopeAdd_(db) {
   if (add.length) { db.insert('Items', add); log_(db, 'Items added', add.map(function (r) { return r.ItemCode; }).join(', '), 'W4 project scopes'); }
   return add.length;
 }
+// B39 (editor only, run once after install, safe to repeat): Manpower / Subcontract set-up = 5 Quotes columns, the two standard clause sets, the scope items, units, Settings defaults.
+function officeManpowerSetup() { var au = String(Session.getActiveUser().getEmail() || ''); if (!au || au !== String(Session.getEffectiveUser().getEmail() || '')) throw new Error('EDITOR_ONLY'); // B39 CR: run from the editor by the person running the script, never from the web app
+  var env = oEnv_(), r = env.lock(function () { return upgradeMP(env.db()); }); Logger.log('B39 manpower set-up: ' + (r.join('; ') || 'up to date')); return r; }
 function officeScopeItemsAdd() { var env = oEnv_(), n = env.lock(function () { return oQeScopeAdd_(env.db()); }); Logger.log('Project scope items added: ' + n); return n; }
 
 // ----------------------------------------------------------------- D2 (18 Nov): signatures + company stamp on every system PDF
@@ -6565,7 +6579,7 @@ function oB14Set_(db, j, day, M) { // settlement -> {items: [{k, t, open, d: [te
   add('drafts', dc.concat(di), false, false);
   var b = [], h = oB14Hire_(db, j, day); if (h) b.push(h);
   oArStages_(db, j).forEach(function (s) { if (s.st === 'Pending' || s.st === 'Reached') b.push('stage ' + s.n + ' ' + s.name + ' (' + s.pct + ' %) ' + s.st.toLowerCase() + ', not invoiced'); });
-  if ((j.JobType === 'Sale' || j.JobType === 'Service') && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
+  if ((j.JobType === 'Sale' || j.JobType === 'Service' || qtMp_(String(j.JobType))) && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
   add('bill', b, true, true);
   var O = oB14Out_(db, jn), ii = Object.keys(O.own).sort().map(function (k) { return it(k) + ' × ' + O.own[k] + ' (ours)'; });
   Object.keys(O.ven).sort().forEach(function (s) { Object.keys(O.ven[s]).sort().forEach(function (k) { ii.push(it(k) + ' × ' + O.ven[s][k] + ' (' + oUncell_((X.sups[s] || {}).Name || s) + ', rented)'); }); });
@@ -6699,10 +6713,13 @@ var OB15_F_ = [ // [key, group, label, type, min, max, note] — types: t text, 
   ['PaymentDaysDefault', 'tax', 'Payment days', 'i', 0, 365, 'Invoice due date = invoice date + these days, unless the customer / quote has its own.'],
   ['LateInterestPctMonth', 'tax', 'Late interest % per month', 'p', 0, 100, 'Printed in the terms (clause 4.4).'], ['QuoteValidityDays', 'tax', 'Quote valid for (days)', 'i', 1, 365, 'Unless the quote has its own.'],
   ['HirePeriodDays', 'hire', 'Days in one hire period', 'i', 1, 365, 'Hire billing period (a month = 30).'], ['PartPeriodRule', 'hire', 'Part period charged as', 'l', ['Full period', 'Pro rata']],
+  ['ManHourRate', 'hire', 'Manpower: hourly rate (BDT)', 'n', 1, 100000, 'Manpower / subcontract quotes: overtime base, waiting time, extra shifting. Day rate = this × paid hours.'], ['ManDayHours', 'hire', 'Manpower: paid hours in a day', 'i', 1, 24, 'Minimum paid hours per worker per day; overtime starts after them.'],
+  ['ManOTMult', 'hire', 'Manpower: overtime × hourly rate', 'n', 1, 5, 'Unless the quote has its own.'], ['ManBillCycle', 'hire', 'Manpower / subcontract: bills and payments', 'l', ['Monthly', 'Twice a month', 'On completion']],
+  ['SubMobFeet', 'hire', 'Subcontract: free shifting distance (ft)', 'i', 0, 5000, 'Materials shifted further than this, or to another floor, are charged by the hour.'], ['SubM3Rate', 'hire', 'Subcontract: default rate per m³ (BDT)', 'n', 1, 100000, 'Labour-only rate offered on a new line; each line stays editable.'],
   ['MinHireMonths', 'hire', 'Minimum hire (months)', 'n', 0, 60, 'Unless the quote has its own.'], ['OffHireNoticeDays', 'hire', 'Off-hire notice (days)', 'i', 0, 365, 'Unless the quote has its own.'],
   ['MilestoneStages', 'hire', 'Default payment stages', 'ms', 0, 0, 'name:% | name:% … adding up to 100 (lump-sum lines billed by stage).'],
   ['InspectionDays', 'hire', 'Scaffold inspection every (days)', 'i', 1, 365, 'Site app › Inspections.']];
-var OB15_TOK_ = ['AdvancePct', 'MinMonths', 'PeriodDays', 'PartPeriod', 'PaymentDays', 'ValidityDays', 'NoticeDays', 'LateInterest', 'BillingSchedule'];
+var OB15_TOK_ = ['AdvancePct', 'MinMonths', 'PeriodDays', 'PartPeriod', 'PaymentDays', 'ValidityDays', 'NoticeDays', 'LateInterest', 'BillingSchedule', 'HourRate', 'DayHours', 'OTMult', 'OTRate', 'DayRate', 'BillCycle', 'MobFeet'];
 var OB15_SEQ_ = { Q: 'Quotes', PI: 'Proforma invoices (advance)', J: 'Jobs', VO: 'Variation orders', OHN: 'Off-hire notices', DC: 'Challans', INV: 'Invoices', CN: 'Credit notes', DN: 'Debit notes',
   PO: 'Purchase orders', MR: 'Money receipts', PV: 'Payment vouchers', CV: 'Conversions / repairs', GRN: 'Goods received (raw material)', PRD: 'Production orders', SS: 'Scrap sales', RFQ: 'Requests for quotation',
   CUST: 'Customers', SITE: 'Sites', SUP: 'Suppliers', LOC: 'Site locations', STF: 'Staff', QL: 'Quote lines', CL: 'Challan lines', MV: 'Stock moves', DMG: 'Damage / loss', IL: 'Invoice lines',
