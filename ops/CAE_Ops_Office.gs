@@ -6580,7 +6580,10 @@ function oB14Set_(db, j, day, M) { // settlement -> {items: [{k, t, open, d: [te
   add('drafts', dc.concat(di), false, false);
   var b = [], h = oB14Hire_(db, j, day); if (h) b.push(h);
   oArStages_(db, j).forEach(function (s) { if (s.st === 'Pending' || s.st === 'Reached') b.push('stage ' + s.n + ' ' + s.name + ' (' + s.pct + ' %) ' + s.st.toLowerCase() + ', not invoiced'); });
-  if ((j.JobType === 'Sale' || j.JobType === 'Service' || qtMp_(String(j.JobType))) && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
+  if (qtMp_(String(j.JobType || ''))) { // B40: Manpower / Subcontract are billed from the entered timesheet lines, never from the quote
+    var tse = oTsRows_(db, jn), tso = tse.filter(function (r) { return String(r.Status) !== 'Billed'; });
+    if (tso.length) b.push(tso.length + ' timesheet ' + (tso.length === 1 ? 'entry' : 'entries') + ' not billed'); else if (!tse.length && !oArQuoteDone_(db, jn)) b.push('no timesheet entries billed yet');
+  } else if ((j.JobType === 'Sale' || j.JobType === 'Service') && !blank(j.QuoteNo) && !oArQuoteDone_(db, jn) && quoteLines(db, String(j.QuoteNo)).some(function (l) { return !isMilestone(l); })) b.push('quote ' + j.QuoteNo + ' not invoiced yet');
   add('bill', b, true, true);
   var O = oB14Out_(db, jn), ii = Object.keys(O.own).sort().map(function (k) { return it(k) + ' × ' + O.own[k] + ' (ours)'; });
   Object.keys(O.ven).sort().forEach(function (s) { Object.keys(O.ven[s]).sort().forEach(function (k) { ii.push(it(k) + ' × ' + O.ven[s][k] + ' (' + oUncell_((X.sups[s] || {}).Name || s) + ', rented)'); }); });
