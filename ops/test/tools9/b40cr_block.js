@@ -40,7 +40,7 @@
           var sb = W(function () { return E(function () { officeTsBill(tH, { nonce: 'b40crnonce000009', job: jx, ids: [ee.id], group: 'worker', date: TD, expect: exp }); }); });
           EQ('B40cr-6 billing with the totals previewed before the rate changed is refused (STALE), the entry stays Open, no invoice', [/STALE/.test(String(sb)), officeTsGet(tH, jx).entries.filter(function (e) { return e.id === ee.id; })[0].st].join(), 'true,Open');
           var vi = jobVATIncl_; jobVATIncl_ = function () { return true; }; var pt; try { pt = JSON.stringify(PDF_SPECS.Timesheet(db, jx).blocks); } finally { jobVATIncl_ = vi; }
-          EQ('B40cr-7 the timesheet PDF of an included-VAT job says "VAT included" and never "VAT is added"', [/VAT included/.test(pt), /Amounts include VAT/.test(pt), /VAT is added/.test(pt)].join(), 'true,true,false');
+          EQ('B40cr-7 the timesheet PDF of an included-VAT job says "Price incl. VAT" (totals block) and never "VAT is added"', [/Price incl\. VAT/.test(pt), /Amounts include VAT/.test(pt), /VAT is added/.test(pt)].join(), 'true,true,false');
           // finding 1 (#4962145529): a new row has an id of its own, a Save sent again never adds it twice
           var nw = { cid: 'b40crcid0000001a', date: D(1), worker: 'Gus', type: 'Normal', qty: 2, rate: 100, note: '' }, nw2 = { cid: 'b40crcid0000002b', date: D(1), worker: 'Hal', type: 'Normal', qty: 3, rate: 100, note: '' }, cnt = function (w) { return ents().filter(function (e) { return e.w === w; }).length; };
           W(function () { return officeTsSave(tH, jx, [nw]); }); W(function () { return officeTsSave(tH, jx, [nw, nw2]); }); W(function () { return officeTsSave(tH, jx, [nw, nw2]); });

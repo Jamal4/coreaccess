@@ -558,7 +558,7 @@ function invoiceFromPI(db, jobNo, piNo, o) { // the proforma's amount as an adva
   var lines = [{ ItemCode: '', Description: 'Advance as per Proforma ' + piNo, Unit: 'lot', Qty: 1, Months: '', Rate: net }];
   return makeInvoice_(db, job, 'Advance', o.date ? toDate(o.date) : today(), null, null, lines);
 }
-function makeInvoice_(db, job, kind, date, a, b, lines) {
+function makeInvoice_(db, job, kind, date, a, b, lines, extra) { // extra = fields written with the header in the same insert (B40 recovery: the bill's id)
   var vatPct = jobVAT_(db, job), inc = jobVATIncl_(db, job), sub = r2(sum(lines, lineAmt)), tot = grossOf_(sub, vatPct, inc);
   var adv = Math.min(Math.max(tot, 0), unadjustedAdvance(db, job, kind === 'Advance'));
   var inv = {
@@ -566,6 +566,7 @@ function makeInvoice_(db, job, kind, date, a, b, lines) {
     PeriodFrom: a != null ? fromDay(a) : '', PeriodTo: b != null ? fromDay(b) : '', VATPct: vatPct, AdvanceAdjusted: adv, Status: 'Draft',
   };
   if (inc) { if (db.headers('Invoices').indexOf('VATIncl') < 0) db.ensureColumn('Invoices', 'VATIncl'); inv.VATIncl = 'Yes'; }
+  if (extra) Object.keys(extra).forEach(function (k) { inv[k] = extra[k]; });
   db.insert('Invoices', inv);
   var ids = nextIds(db, 'IL', lines.length);
   lines.forEach(function (l, i) { l.LineID = ids[i]; l.InvNo = inv.InvNo; });

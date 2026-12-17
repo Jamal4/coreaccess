@@ -7730,7 +7730,7 @@ function oTsUp_(db) { // once, inside the lock: the tab + its number series
 function oTsRows_(db, jn) { return db.hasTab('Timesheet') ? db.rows('Timesheet').filter(function (r) { return !blank(r.EntryID) && String(r.JobNo) === jn && String(r.Status) !== 'Deleted'; }) : []; }
 function oTsCmp_(a, b) { return (oQDn_(a.WorkDate) || 0) - (oQDn_(b.WorkDate) || 0) || (String(a.EntryID) < String(b.EntryID) ? -1 : String(a.EntryID) > String(b.EntryID) ? 1 : 0); }
 function oTsVer_(r) { return [oDay_(r.WorkDate), oUncell_(r.Worker), String(r.WType), num(r.Qty), num(r.Rate), oUncell_(r.Note)].join('\u0001'); } // CR: what an editor loaded; a save / delete of an older copy is refused
-function oTsOut_(r) { return { v: oTsVer_(r), id: String(r.EntryID), d: oDay_(r.WorkDate), w: oUncell_(r.Worker), t: String(r.WType), q: num(r.Qty), r: num(r.Rate), a: r2(num(r.Amount)), n: oUncell_(r.Note), st: String(r.Status || 'Open'), inv: oUncell_(r.InvNo) }; }
+function oTsOut_(r, lk) { return { lk: lk || '', v: oTsVer_(r), id: String(r.EntryID), d: oDay_(r.WorkDate), w: oUncell_(r.Worker), t: String(r.WType), q: num(r.Qty), r: num(r.Rate), a: r2(num(r.Amount)), n: oUncell_(r.Note), st: String(r.Status || 'Open'), inv: oUncell_(r.InvNo) }; }
 function oTsDefs_(db, j) { // what a new row starts from: the quote's own terms, else the company's (Settings); every field stays editable on the row
   var q = qtQuote_(db, j.QuoteNo), R = oQeMpRates_(db, q), dh = num(q && !blank(q.DayHours) ? q.DayHours : S(db, 'ManDayHours', 10)), om = num(q && !blank(q.OTMult) ? q.OTMult : S(db, 'ManOTMult', 1.5)), m3 = R.m3, trades = [], seen = oStMap_(), got = false;
   var cyc = q && !blank(q.BillCycle) ? String(q.BillCycle) : String(S(db, 'ManBillCycle', 'Monthly'));
@@ -7745,11 +7745,11 @@ function oTsDefs_(db, j) { // what a new row starts from: the quote's own terms,
   return { defs: { hour: R.hour, dayHours: dh, otMult: om, ot: r2(R.hour * om), shift: R.hour, m3: m3, day: r2(R.hour * dh) }, cycle: cyc, trades: trades };
 }
 function oTsView_(db, j, L) {
-  var a = oAcc_(L), jn = String(j.JobNo), q = qtQuote_(db, j.QuoteNo), cu = find(db.rows('Customers'), 'CustID', j.CustID) || {}, si = find(db.rows('Sites'), 'SiteID', j.SiteID) || {}, D = oTsDefs_(db, j), ok = oArJobOk_(j);
+  var a = oAcc_(L), jn = String(j.JobNo), q = qtQuote_(db, j.QuoteNo), cu = find(db.rows('Customers'), 'CustID', j.CustID) || {}, si = find(db.rows('Sites'), 'SiteID', j.SiteID) || {}, D = oTsDefs_(db, j), ok = oArJobOk_(j), lm = oStMap_();
   return { job: { no: jn, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: String(j.CustID || ''), name: oUncell_(cu.Name || j.CustID || ''), project: oUncell_(si.Project || (q ? q.Subject : '') || ''), type: oTsType_(db, j), st: String(j.Status || ''), wo: oUncell_(j.ClientWONo) },
     defs: D.defs, cycle: D.cycle, trades: D.trades, types: OTS_TYPES_.map(function (t) { return t.slice(); }), today: oDayOf_(Date.now()),
     can: { write: oTsCan_(a) && ok, bill: oArCan_(a) && ok }, vat: { pct: r2(jobVAT_(db, j) * 100), incl: jobVATIncl_(db, j) },
-    entries: oTsRows_(db, jn).sort(oTsCmp_).map(oTsOut_) };
+    entries: oTsRows_(db, jn).sort(oTsCmp_).map(function (r) { return oTsOut_(r, String(r.Status) === 'Billed' ? oTsLk_(db, lm, r.InvNo) : ''); }) };
 }
 function oTsDb_(env) { var db = env.db(); if (!db) oFail_('BUSY'); return db; }
 function officeTsList(token) {
@@ -7779,19 +7779,52 @@ function oTsRow_(env, r, k, type) { // one row of a save, checked
   var cid = id || r.cid == null || r.cid === '' ? '' : typeof r.cid === 'string' && OAC_NONCE_.test(r.cid) ? r.cid : oFail_('BADINPUT|' + n + 'entry');
   return { id: id, cid: cid, ver: typeof r.ver === 'string' ? r.ver : '', date: date, w: w, ty: ty, qty: qty, rate: rate, note: note };
 }
+// B41 (17 Dec 2026): a billed entry stays editable until its invoice has money on it (or is cancelled). Saving rebuilds the invoice lines from the entries (Rev + 1, PDF remade if it was sent).
+function oTsInvLock_(db, no) { // '' = the invoice can still follow its entries; else why not
+  var i = blank(no) ? null : find(db.rows('Invoices'), 'InvNo', String(no)); if (!i) return 'MISSING';
+  var st = String(i.Status || 'Draft'); if (st === 'Cancelled') return 'CANCELLED';
+  var x = docInfo(db, 'INV', String(no)); return x.paid > 0.005 || x.cn > 0.005 || st === 'Paid' || st === 'Part paid' ? 'PAID' : '';
+}
+function oTsLk_(db, memo, no) { var k = String(no); if (memo[k] === undefined) memo[k] = oTsInvLock_(db, k); return memo[k]; }
+function oTsBilledRows_(db, jn, no) { return oTsRows_(db, jn).filter(function (r) { return String(r.Status) === 'Billed' && String(r.InvNo) === no; }); }
+function oTsGroup_(rows) { return String(rows[0] && rows[0].Op) === 'date' ? 'date' : 'worker'; }
+function oTsPre_(db, jn, nos) { // before any change: the invoice is still exactly what its entries make (nobody corrected it by hand), else the entries cannot rewrite it
+  nos.forEach(function (n) { var rows = oTsBilledRows_(db, jn, n); if (!rows.length || !oTsInvIs_(db, n, oTsLines_(rows, oTsGroup_(rows)))) oFail_('TSINVMOD|' + n); });
+}
+function oTsReinv_(db, j, n, why) { // inside the lock, after the entries changed: the invoice lines follow them -> {no, sent} or null when nothing changed
+  var jn = String(j.JobNo), rows = oTsBilledRows_(db, jn, n); if (!rows.length) oFail_('TSLAST|' + n);
+  var i = find(db.rows('Invoices'), 'InvNo', n), st = String(i.Status || 'Draft'), nl = oTsLines_(rows, oTsGroup_(rows)), old = oB32Lines_(db, n);
+  if (oTsInvIs_(db, n, nl)) return null;
+  var sub = r2(sum(nl, lineAmt)), want = r2(sum(rows, function (r) { return r2(num(r.Amount)); }));
+  if (Math.abs(sub - want) > 0.005 || sub <= 0) oFail_('BILLERR|the invoice lines do not add up to the entries');
+  if (r2(num(i.AdvanceAdjusted)) > grossOf_(sub, num(i.VATPct), vatIncl_(i)) + 0.005) oFail_('TSADV|' + n);
+  var sent = oB32Sent_(db, n, st, i), ids = nl.length > old.length ? nextIds(db, 'IL', nl.length - old.length) : [], add = [];
+  nl.forEach(function (l, k) { if (k < old.length) uiPutRow_(db, 'InvoiceLines', old[k], l); else { l.LineID = ids[k - old.length]; l.InvNo = n; add.push(l); } });
+  if (add.length) db.insert('InvoiceLines', add); uiDelRows_(db, 'InvoiceLines', old.slice(nl.length));
+  var patch = { Rev: (num(i.Rev) || 0) + 1 }; if (sent) patch.AfterSent = 'Yes'; db.update('Invoices', find(db.rows('Invoices'), 'InvNo', n), patch);
+  refreshDoc(db, 'INV', n);
+  oCtLog_(db, 'Timesheet invoice updated', n, (why + ' — lines ' + r2(sum(old, lineAmt)) + ' (' + old.length + ') → ' + sub + ' (' + nl.length + ')').slice(0, 900));
+  return { no: n, sent: sent };
+}
+function oTsPdfs_(token, view, upd) { // outside the lock: the PDF of every changed, sent invoice is replaced; a failed PDF never undoes the change
+  view.upd = upd.map(function (u) { return u.no; });
+  upd.forEach(function (u) { if (!u.sent) return; try { oArPdf_(token, 'Invoice', u.no); } catch (e) { view.pdfErr = 1; } });
+  return view;
+}
 function officeTsSave(token, jobNo, rows) {
   officeGate_(token, null);
-  return oStW_(token, oTsCan_, function (env, db, L) {
+  var upd = [], res = oStW_(token, oTsCan_, function (env, db, L) {
     var j = oTsJob_(db, jobNo), jn = String(j.JobNo); if (!oArJobOk_(j)) oFail_('BADINPUT|job');
     if (!Array.isArray(rows) || !rows.length || rows.length > OTS_ROWS_) oFail_('BADINPUT|rows');
     var recs = rows.map(function (r, k) { return oTsRow_(env, r, k); }), seen = oStMap_();
     recs.forEach(function (r, k) { var key = r.id || r.cid; if (key) { if (seen[key]) oFail_('BADINPUT|row ' + (k + 1) + ' entry'); seen[key] = 1; } });
     oTsUp_(db); oQeRate_(env, L); oTsResolve_(env, db, j);
-    var mine = oTsRows_(db, jn), by = oStMap_(), cids = oStMap_(); mine.forEach(function (r) { by[String(r.EntryID)] = r; });
+    var mine = oTsRows_(db, jn), by = oStMap_(), cids = oStMap_(), bn = oStMap_(); mine.forEach(function (r) { by[String(r.EntryID)] = r; });
     db.rows('Timesheet').forEach(function (r) { if (!blank(r.Cid) && !blank(r.EntryID)) cids[String(r.Cid)] = r; }); // CR: a new row the page sent before is known by its Cid
     recs.forEach(function (r, k) { if (r.cid && cids[r.cid] && String(cids[r.cid].JobNo) !== jn) oFail_('BADINPUT|row ' + (k + 1) + ' entry'); });
     var fresh = recs.filter(function (r) { return !r.id && !(r.cid && cids[r.cid]); }).length; if (mine.length + fresh > OTS_MAX_) oFail_('BADINPUT|rows (too many entries on this job)');
-    recs.forEach(function (r) { if (!r.id) return; var o = by[r.id]; if (!o) oFail_('NOTFOUND'); if (String(o.Status) === 'Billed') oFail_('TSBILLED|' + oUncell_(o.InvNo)); if (r.ver && r.ver !== oTsVer_(o)) oFail_('STALE'); });
+    recs.forEach(function (r) { if (!r.id) return; var o = by[r.id]; if (!o) oFail_('NOTFOUND'); if (String(o.Status) === 'Billed') { var lk = oTsInvLock_(db, o.InvNo); if (lk) oFail_('TSBILLED|' + oUncell_(o.InvNo) + '|' + lk); bn[String(o.InvNo)] = 1; } if (r.ver && r.ver !== oTsVer_(o)) oFail_('STALE'); });
+    var bk = Object.keys(bn); if (bk.length) { oB32Up_(db); oTsPre_(db, jn, bk); }
     var who = oCell_(String(L.name || L.email)), add = [], ed = 0;
     recs.forEach(function (r) {
       var f = { WorkDate: r.date, Worker: oCell_(r.w), WType: r.ty, Qty: r.qty, Rate: r.rate, Amount: r2(r.qty * r.rate), Note: oCell_(r.note) };
@@ -7802,33 +7835,28 @@ function officeTsSave(token, jobNo, rows) {
       db.insert('Timesheet', f);
     });
     oCtLog_(db, 'Timesheet saved', jn, add.length + ' added, ' + ed + ' changed');
+    bk.forEach(function (n) { var u = oTsReinv_(db, j, n, 'entry changed'); if (u) upd.push(u); });
     return oTsView_(db, j, L);
   });
+  return oTsPdfs_(token, res, upd);
 }
 function officeTsDel(token, jobNo, id, ver) {
   officeGate_(token, null);
-  return oStW_(token, oTsCan_, function (env, db, L) {
+  var upd = [], res = oStW_(token, oTsCan_, function (env, db, L) {
     var j = oTsJob_(db, jobNo), jn = String(j.JobNo); if (!oArJobOk_(j)) oFail_('BADINPUT|job');
     oTsResolve_(env, db, j);
     var r = typeof id === 'string' && OTS_ID_.test(id) ? oTsRows_(db, jn).filter(function (x) { return String(x.EntryID) === id; })[0] : null; if (!r) oFail_('NOTFOUND');
-    if (String(r.Status) === 'Billed') oFail_('TSBILLED|' + oUncell_(r.InvNo)); if (typeof ver === 'string' && ver && ver !== oTsVer_(r)) oFail_('STALE');
+    var inv = ''; if (String(r.Status) === 'Billed') { var lk = oTsInvLock_(db, r.InvNo); if (lk) oFail_('TSBILLED|' + oUncell_(r.InvNo) + '|' + lk); inv = String(r.InvNo); oB32Up_(db); oTsPre_(db, jn, [inv]); if (oTsBilledRows_(db, jn, inv).length < 2) oFail_('TSLAST|' + inv); }
+    if (typeof ver === 'string' && ver && ver !== oTsVer_(r)) oFail_('STALE');
     oQeRate_(env, L); db.update('Timesheet', r, { Status: 'Deleted' });
     oCtLog_(db, 'Timesheet entry deleted', jn, id + ' · ' + oUncell_(r.Worker) + ' · ' + oDay_(r.WorkDate) + ' · Tk ' + r2(num(r.Amount)));
+    if (inv) { var u = oTsReinv_(db, j, inv, 'entry deleted'); if (u) upd.push(u); }
     return oTsView_(db, j, L);
   });
+  return oTsPdfs_(token, res, upd);
 }
-// The invoice lines of the picked entries. One line per (worker | date) + type + rate; a line is Qty × Rate, so a group whose total is not exactly Qty × Rate to the paisa
-// is split into one line per entry: the invoice always equals the entered totals.
-function oTsPlan_(db, j, x, env, op) { // op = the nonce of an interrupted bill: its entries are in Billing, not Open
-  x = oAcObj_(x); var jn = String(j.JobNo), group = x.group === 'date' ? 'date' : x.group === 'worker' ? 'worker' : oFail_('BADINPUT|grouping');
-  var ids = Array.isArray(x.ids) ? x.ids : []; if (!ids.length) oFail_('NOTHING'); if (ids.length > OTS_MAX_) oFail_('BADINPUT|entries');
-  var from = oCtDay_(x.from, env, 'from'), to = oCtDay_(x.to, env, 'to'), fd = from ? oQDn_(from) : null, td = to ? oQDn_(to) : null;
-  if (fd != null && td != null && fd > td) oFail_('BADINPUT|period');
-  var by = oStMap_(), seen = oStMap_(); oTsRows_(db, jn).forEach(function (r) { by[String(r.EntryID)] = r; });
-  var ents = ids.map(function (id, k) {
-    var r = typeof id === 'string' ? by[id] : null; if (!r || seen[id]) oFail_('BADINPUT|entry ' + (k + 1)); seen[id] = 1;
-    if (String(r.Status) !== (op ? 'Billing' : 'Open') || (op && String(r.Nonce) !== op)) oFail_('STALE'); var d = oQDn_(r.WorkDate);
-    if ((fd != null && d < fd) || (td != null && d > td)) oFail_('BADINPUT|period'); return r; }).sort(function (p, q) { return group === 'worker' ? (String(p.Worker).toLowerCase() < String(q.Worker).toLowerCase() ? -1 : String(p.Worker).toLowerCase() > String(q.Worker).toLowerCase() ? 1 : oTsCmp_(p, q)) : oTsCmp_(p, q); });
+function oTsLines_(ents, group) { // the invoice lines of these entries; a bill and a later rebuild of the same entries give the same lines
+  ents = ents.slice().sort(function (p, q) { return group === 'worker' ? (String(p.Worker).toLowerCase() < String(q.Worker).toLowerCase() ? -1 : String(p.Worker).toLowerCase() > String(q.Worker).toLowerCase() ? 1 : oTsCmp_(p, q)) : oTsCmp_(p, q); });
   var span = function (a, b) { return a === b ? longDate(oDayCell_(a)) : longDate(oDayCell_(a)) + ' – ' + longDate(oDayCell_(b)); };
   var bk = [], idx = oStMap_();
   ents.forEach(function (r) { var ty = String(r.WType), k = (group === 'worker' ? oUncell_(r.Worker).toLowerCase() : oDay_(r.WorkDate)) + '\u0001' + ty + '\u0001' + num(r.Rate), b = idx[k];
@@ -7842,10 +7870,25 @@ function oTsPlan_(db, j, x, env, op) { // op = the nonce of an interrupted bill:
       lines.push({ ItemCode: '', Description: group === 'worker' ? ws[0] + ' — ' + OTS_LBL_[b.ty] + ', ' + span(ds[0], ds[ds.length - 1]) : longDate(oDayCell_(ds[0])) + ' — ' + (ws.length === 1 ? ws[0] : ws.length + ' workers') + ' — ' + OTS_LBL_[b.ty], Unit: b.ty === 'm3' ? 'm³' : 'man-hour', Qty: q, Months: '', Rate: b.rate });
     } else b.rows.forEach(function (r) { one(r); });
   });
+  return lines;
+}
+// The invoice lines of the picked entries. One line per (worker | date) + type + rate; a line is Qty × Rate, so a group whose total is not exactly Qty × Rate to the paisa
+// is split into one line per entry: the invoice always equals the entered totals.
+function oTsPlan_(db, j, x, env, op) { // op = the nonce of an interrupted bill: its entries are in Billing, not Open
+  x = oAcObj_(x); var jn = String(j.JobNo), group = x.group === 'date' ? 'date' : x.group === 'worker' ? 'worker' : oFail_('BADINPUT|grouping');
+  var ids = Array.isArray(x.ids) ? x.ids : []; if (!ids.length) oFail_('NOTHING'); if (ids.length > OTS_MAX_) oFail_('BADINPUT|entries');
+  var from = oCtDay_(x.from, env, 'from'), to = oCtDay_(x.to, env, 'to'), fd = from ? oQDn_(from) : null, td = to ? oQDn_(to) : null;
+  if (fd != null && td != null && fd > td) oFail_('BADINPUT|period');
+  var by = oStMap_(), seen = oStMap_(); oTsRows_(db, jn).forEach(function (r) { by[String(r.EntryID)] = r; });
+  var ents = ids.map(function (id, k) {
+    var r = typeof id === 'string' ? by[id] : null; if (!r || seen[id]) oFail_('BADINPUT|entry ' + (k + 1)); seen[id] = 1;
+    if (String(r.Status) !== (op ? 'Billing' : 'Open') || (op && String(r.Nonce) !== op)) oFail_('STALE'); var d = oQDn_(r.WorkDate);
+    if ((fd != null && d < fd) || (td != null && d > td)) oFail_('BADINPUT|period'); return r; }).sort(function (p, q) { return group === 'worker' ? (String(p.Worker).toLowerCase() < String(q.Worker).toLowerCase() ? -1 : String(p.Worker).toLowerCase() > String(q.Worker).toLowerCase() ? 1 : oTsCmp_(p, q)) : oTsCmp_(p, q); });
+  var lines = oTsLines_(ents, group);
   var sub = r2(sum(lines, lineAmt)), want = r2(sum(ents, function (r) { return r2(num(r.Amount)); }));
   if (Math.abs(sub - want) > 0.005 || sub <= 0) oFail_('BILLERR|the invoice lines do not add up to the entries');
   var vp = jobVAT_(db, j), inc = jobVATIncl_(db, j), tot = grossOf_(sub, vp, inc), adv = Math.min(Math.max(tot, 0), unadjustedAdvance(db, j, false)), ds2 = ents.map(function (r) { return oQDn_(r.WorkDate); });
-  return { ents: ents, lines: lines, sub: sub, vatPct: r2(vp * 100), incl: inc, vat: vatOf_(sub, vp, inc), total: tot, adv: adv, due: r2(tot - adv), n: ents.length,
+  return { ents: ents, group: group, lines: lines, sub: sub, vatPct: r2(vp * 100), incl: inc, vat: vatOf_(sub, vp, inc), total: tot, adv: adv, due: r2(tot - adv), n: ents.length,
     a: fd != null ? fd : Math.min.apply(null, ds2), b: td != null ? td : Math.max.apply(null, ds2) };
 }
 function oTsPlanOut_(p) { return { lines: p.lines.map(function (l) { return { desc: l.Description, unit: l.Unit, qty: l.Qty, rate: l.Rate, amt: lineAmt(l) }; }), sub: p.sub, vatPct: p.vatPct, incl: p.incl, vat: p.vat, total: p.total, adv: p.adv, due: p.due, n: p.n }; }
@@ -7858,7 +7901,7 @@ function oTsInvIs_(db, no, lines) { // the stored lines of invoice `no` are exac
   var got = db.rows('InvoiceLines').filter(function (l) { return String(l.InvNo) === no; }).map(oTsInvKey_).sort(), want = lines.map(oTsInvKey_).sort();
   return got.length === want.length && got.every(function (g, i) { return g === want[i]; });
 }
-function oTsLink_(db, rows, no, nonce) { rows.forEach(function (r) { db.update('Timesheet', r, { Status: 'Billed', InvNo: no, Nonce: nonce, Op: '' }); }); }
+function oTsLink_(db, rows, no, nonce, group) { rows.forEach(function (r) { db.update('Timesheet', r, { InvNo: no, Nonce: nonce, Op: group === 'date' ? 'date' : group === 'worker' ? 'worker' : '', Status: 'Billed' }); }); } // CR: SheetDb.update writes cell by cell in key order: Status goes last, so a half-written row is still Billing (recoverable) and never Billed without its invoice // B41: Op of a billed row = how its invoice lines were grouped (a later edit rebuilds them the same way)
 function oTsFree_(db, rows) { rows.forEach(function (r) { db.update('Timesheet', r, { Status: 'Open', InvNo: '', Nonce: '', Op: '' }); }); }
 // A bill that stopped half-way leaves its entries in Billing (the operation record). Inside the lock, before any write on the job: an operation whose invoice is known
 // (one of its entries already carries it) or found (an invoice of this job that no entry carries and whose lines are exactly the operation's) is finished; any other is released (entries Open).
@@ -7868,17 +7911,21 @@ function oTsResolve_(env, db, j) {
   rs.forEach(function (r) { if (String(r.Status) === 'Billing') ops[String(r.Nonce)] = 1; });
   Object.keys(ops).forEach(function (nc) {
     var mine = rs.filter(function (r) { return String(r.Nonce) === nc; }), pend = mine.filter(function (r) { return String(r.Status) === 'Billing'; }), done = mine.filter(function (r) { return String(r.Status) === 'Billed' && !blank(r.InvNo); });
-    var no = nc && done.length ? String(done[0].InvNo) : '';
+    var no = nc && done.length ? String(done[0].InvNo) : '', kn = nc && !no ? pend.filter(function (r) { return !blank(r.InvNo); })[0] : null; if (kn) no = String(kn.InvNo); // a half-linked row already carries its invoice
     if (!no && nc) {
-      var op = String(pend[0].Op).split('|'), p = null;
+      var op = String(pend[0].Op).split('|'), p = null, used = oStMap_(); db.rows('Timesheet').forEach(function (r) { if (!blank(r.InvNo) && String(r.Status) === 'Billed') used[String(r.InvNo)] = 1; });
+      var mkd = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && String(i.Kind) === 'Service' && String(i.TsOp) === nc && !used[String(i.InvNo)]; })[0]; // CR: the invoice is known by the bill's id written with its header, never by what its lines say now (a correction may have changed them)
       try { p = oTsPlan_(db, j, { ids: pend.map(function (r) { return String(r.EntryID); }), group: op[0] }, env, nc); } catch (e) { p = null; }
-      if (p) {
-        var used = oStMap_(); db.rows('Timesheet').forEach(function (r) { if (!blank(r.InvNo)) used[String(r.InvNo)] = 1; });
+      if (mkd && String(mkd.Status) !== 'Cancelled') {
+        var ok = p ? oTsInvIs_(db, String(mkd.InvNo), p.lines) : false;
+        if (ok || num(mkd.Rev) > 0 || oB32Lines_(db, String(mkd.InvNo)).length && !p) no = String(mkd.InvNo); // whole, or corrected since: it stays this bill's invoice
+        else { db.update('Invoices', mkd, { Status: 'Cancelled', CancelReason: 'Timesheet bill interrupted' }); oCtLog_(db, 'Timesheet bill recovered', jn, 'incomplete invoice ' + String(mkd.InvNo) + ' cancelled'); } // CR: header (or part of the lines) written, then the run stopped: that invoice is not left live beside the next bill
+      } else if (!mkd && p) { // an invoice from before the bill id existed: the old content match
         var hit = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && String(i.Kind) === 'Service' && String(i.Status) !== 'Cancelled' && !used[String(i.InvNo)] && oDay_(i.InvDate) === op[1] && oTsInvIs_(db, String(i.InvNo), p.lines); })[0];
         if (hit) no = String(hit.InvNo);
       }
     }
-    if (no) oTsLink_(db, pend, no, nc); else oTsFree_(db, pend);
+    if (no) oTsLink_(db, pend, no, nc, String(pend[0] && pend[0].Op || '').split('|')[0]); else oTsFree_(db, pend);
     n++;
   });
   if (n) oCtLog_(db, 'Timesheet bill recovered', jn, n + ' interrupted bill' + (n === 1 ? '' : 's'));
@@ -7900,15 +7947,15 @@ function officeTsBill(token, x) {
     }
     oQeRate_(env, L); var p = oTsPlan_(db, j, x, env), inv, warn = '';
     if (x.expect != null) { var ex = oAcObj_(x.expect); if (Math.abs(num(ex.sub) - p.sub) > 0.005 || Math.abs(num(ex.total) - p.total) > 0.005 || Math.abs(num(ex.adv) - p.adv) > 0.005) oFail_('STALE'); } // CR: the invoice must still be the one the user previewed
-    var before = oStMap_(); db.rows('Invoices').forEach(function (i) { if (String(i.JobNo) === jn) before[String(i.InvNo)] = 1; });
-    p.ents.forEach(function (r) { db.update('Timesheet', r, { Status: 'Billing', Nonce: x.nonce, Op: (x.group === 'date' ? 'date' : 'worker') + '|' + oDay_(date) }); }); // CR: the operation is recorded before the invoice is written
-    try { inv = makeInvoice_(db, j, 'Service', date, p.a, p.b, p.lines); }
+    oB32Col_(db, 'Invoices', 'TsOp'); var before = oStMap_(); db.rows('Invoices').forEach(function (i) { if (String(i.JobNo) === jn) before[String(i.InvNo)] = 1; });
+    p.ents.forEach(function (r) { db.update('Timesheet', r, { Nonce: x.nonce, Op: (x.group === 'date' ? 'date' : 'worker') + '|' + oDay_(date), Status: 'Billing' }); }); // CR: the operation is recorded before the invoice is written
+    try { inv = makeInvoice_(db, j, 'Service', date, p.a, p.b, p.lines, { TsOp: x.nonce }); }
     catch (e) {
       var m = String(e && e.message || e), made = db.rows('Invoices').filter(function (i) { return String(i.JobNo) === jn && !before[String(i.InvNo)] && String(i.Status) !== 'Cancelled'; })[0];
       if (made && oTsInvIs_(db, String(made.InvNo), p.lines)) { inv = { no: String(made.InvNo), subtotal: p.sub, total: p.total, advance: num(made.AdvanceAdjusted) }; warn = 'LOG'; } // the invoice was written, only its log line failed: that invoice
       else { if (made) db.update('Invoices', made, { Status: 'Cancelled', CancelReason: 'Timesheet bill failed' }); oTsFree_(db, p.ents); if (/^(BADINPUT|NOTHING|BUSY|SLOW|NOACCESS|STALE)\b/.test(m)) throw e; oFail_('BILLERR|' + m.replace(/[\r\n|]+/g, ' ').slice(0, 160)); }
     }
-    oTsLink_(db, p.ents, inv.no, x.nonce);
+    oTsLink_(db, p.ents, inv.no, x.nonce, p.group);
     var o = { no: inv.no, total: inv.total, sub: inv.subtotal, adv: inv.advance }; if (warn) o.warn = warn;
     try { oArMadeBy_(db, [inv.no], L); } catch (e) { o.warn = 'LOG'; }
     oCtLog_(db, 'Timesheet billed', jn, inv.no + ' · ' + p.n + ' entries · Tk ' + p.sub);
@@ -7933,7 +7980,8 @@ function specTimesheet_(db, no) {
     if (!w) { w = wm[k] = { name: oUncell_(r.Worker), Normal: 0, Overtime: 0, Waiting: 0, Shifting: 0, m3: 0, amt: 0 }; ws.push(w); } w[t] = r2(w[t] + num(r.Qty)); w.amt = r2(w.amt + a);
     return [String(i + 1), longDate(r.WorkDate), oUncell_(r.Worker) + (blank(r.Note) ? '' : ' — ' + oUncell_(r.Note)), tl(t), qtyTxt(r.Qty) + (t === 'm3' ? ' m³' : ' h'), tk(r.Rate), tk(a)]; });
   b.push({ t: 'h', text: 'Entries · ' + rows.length });
-  b.push(rows.length ? { t: 'grid', size: 8, cols: [{ h: 'No.', w: 26, al: 'C' }, { h: 'Date', w: 62 }, { h: 'Worker / trade', w: 148 }, { h: 'Type', w: 66 }, { h: 'Hours / m³', w: 60, al: 'R' }, { h: 'Rate', w: 50, al: 'R' }, { h: 'Amount', w: 70, al: 'R' }], rows: det.concat([['', '', 'Total (BDT' + (vi0 ? ', VAT included' : vp0 > 0 ? ', before VAT' : '') + ')', '', '', '', tk(tot)]]) } : { t: 'p', text: 'No entries in this period.', size: 9 });
+  b.push(rows.length ? { t: 'grid', size: 8, cols: [{ h: 'No.', w: 26, al: 'C' }, { h: 'Date', w: 62 }, { h: 'Worker / trade', w: 148 }, { h: 'Type', w: 66 }, { h: 'Hours / m³', w: 60, al: 'R' }, { h: 'Rate', w: 50, al: 'R' }, { h: 'Amount', w: 70, al: 'R' }], rows: det } : { t: 'p', text: 'No entries in this period.', size: 9 });
+  if (rows.length) { var sm = sums_(tot, vp0, null, vi0); sm.rows.push(['Total (BDT)', tk(sm.total), true]); b.push({ t: 'sums', width: 70, rows: sm.rows }); } // B41: subtotal / VAT / total as on every other document, not a row of the entries table
   if (ws.length) {
     var n2 = function (x) { return x ? qtyTxt(x) : '—'; };
     b.push({ t: 'h', text: 'By worker' });

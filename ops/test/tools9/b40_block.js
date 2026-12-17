@@ -65,8 +65,8 @@
           EQ('B40-14 billed: one Draft Service invoice for the 3 picked entries (period d1–d2), lines = the plan, total with VAT = 2 750 + 15 % = 3 162.50; the 4th entry stays open',
             [iv.Kind, iv.Status, oDay_(iv.PeriodFrom), oDay_(iv.PeriodTo) === d2, db.rows('InvoiceLines').filter(function (l) { return l.InvNo === bk.no; }).length, invTotal(db, bk.no), db.rows('Invoices').length - inv0, bk.view.entries.map(function (e) { return e.st; }).join()].join('|'),
             ['Service', 'Draft', d1, 'true', 3, 3162.5, 1, 'Billed,Billed,Billed,Open'].join('|'));
-          EQ('B40-15 billed entries show the invoice number and are locked: edit and delete refused; a plan with a billed entry is stale',
-            [bk.view.entries[0].inv === bk.no, W(function () { return E(function () { officeTsSave(tH, jm, [{ id: pick[0], date: d1, worker: 'Ali', type: 'Normal', qty: 1, rate: 1 }]); }); }).split('|')[0], W(function () { return E(function () { officeTsDel(tH, jm, pick[0]); }); }).split('|')[0], E(function () { P({ job: jm, ids: pick, group: 'worker' }); })].join(), 'true,TSBILLED,TSBILLED,STALE');
+          EQ('B40-15 billed entries show the invoice number (editable while the invoice is unpaid, B41); an older copy of one is STALE, a plan with a billed entry is stale',
+            [bk.view.entries[0].inv === bk.no, bk.view.entries[0].lk === '', W(function () { return E(function () { officeTsSave(tH, jm, [{ id: pick[0], ver: 'old', date: d1, worker: 'Ali', type: 'Normal', qty: 1, rate: 1 }]); }); }).split('|')[0], W(function () { return E(function () { officeTsDel(tH, jm, pick[0], 'old'); }); }).split('|')[0], E(function () { P({ job: jm, ids: pick, group: 'worker' }); })].join(), 'true,true,STALE,STALE,STALE');
           var again = W(function () { return officeTsBill(tH, { nonce: nb, job: jm, ids: pick, group: 'worker', date: TD }); });
           EQ('B40-16 the same bill sent again (same nonce) returns the same invoice and makes no second one', [again.no === bk.no, again.again === true, db.rows('Invoices').length - inv0].join(), 'true,true,1');
           EQ('B40-17 bill refused: a nonce that is not one, a date ahead, no date, nothing picked; nothing else was billed',
@@ -88,8 +88,8 @@
           EQ('B40-22 the job list: entries, not billed and billed amounts (all five billed: 4 475, nothing left open)', [L1.n, L1.open, L1.billed, L1.type, officeTsList(tH).jobs.filter(function (x) { return x.no === jm || x.no === js; }).length].join('|'), '5|0|4475|Manpower|2');
           // ---- the timesheet PDF
           var spec = PDF_SPECS.Timesheet(db, jm), txt = JSON.stringify(spec.blocks);
-          EQ('B40-23 timesheet PDF: title, client, job, every entry and worker, total before VAT, certified-correct line and a client signature box; saved in Drive folder Timesheets',
-            [/TIMESHEET/.test(txt), /B40 Client/.test(txt), /Babul/.test(txt), /rain delay/.test(txt), /Total \(BDT, before VAT\)/.test(txt), /certified correct/.test(txt), /For the client/.test(txt), /Manpower supply/.test(txt), spec.folder, /Timesheet/.test(spec.file)].join('|'), 'true|true|true|true|true|true|true|true|Timesheets|true');
+          EQ('B40-23 timesheet PDF: title, client, job, every entry and worker, subtotal / VAT / total block, certified-correct line and a client signature box; saved in Drive folder Timesheets',
+            [/TIMESHEET/.test(txt), /B40 Client/.test(txt), /Babul/.test(txt), /rain delay/.test(txt), /Subtotal/.test(txt), /certified correct/.test(txt), /For the client/.test(txt), /Manpower supply/.test(txt), spec.folder, /Timesheet/.test(spec.file)].join('|'), 'true|true|true|true|true|true|true|true|Timesheets|true');
           OTS_OPT_ = { from: d3, to: d3 }; var t3 = JSON.stringify(PDF_SPECS.Timesheet(db, jm).blocks); OTS_OPT_ = null;
           EQ('B40-24 a period limits the sheet to its dates (only the last day: no Babul of the day before)', [/Ali/.test(t3), /Babul/.test(t3)].join(), 'true,false');
           var seen = null; QF5_STUB_ = { make: function (d, w, n) { seen = [w, n, JSON.stringify(OTS_OPT_)].join('|'); return { url: 'https://drive.google.com/file/d/TS1abcdefghijklmnopqrstuv/view', doc: '' }; }, drive: keepSt && keepSt.drive };
