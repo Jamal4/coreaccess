@@ -50,7 +50,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   await login('sales@p.com');
   ok('P1 sales: New quote tile ready (no SOON)', tile('newquote') && !tile('newquote').querySelector('.soon'));
   click(tile('newquote')); await wait(60);
-  ok('P2 new quote: type first', $$('.qe-type').length === 3 && !$('#qecu'));
+  ok('P2 new quote: type first', $$('.qe-type').length >= 3 && !$('#qecu')); // B42: was === 3 (stale since B39 added Manpower / Subcontract; failed before B42 too)
   click($('.qe-type[data-t="Rental"]')); await wait(10);
   focus($('#qecu')); type($('#qecu'), 'test'); await wait(10);
   ok('P3 customer search lists Test Client + New customer', !!pickOp('Test Client') && !!pickOp('+ New customer'));

@@ -4445,6 +4445,7 @@ if (typeof uiLists_ === 'function' && !uiLists_.ow4e_) {
         db.headers('Lists').forEach(function (k) { if (out[k]) out[k] = rs.map(function (r) { return r[k]; }).filter(function (x) { return !blank(x); }).map(String); });
       }
     } catch (e) { return OW4E_old_(db); }
+    uiFeetFix_(out); // B42: same feet units as the old read
     out.PayMethod = out.PayMethod.filter(function (m) { return PAY_METHODS.indexOf(m) >= 0; }); // no cash, ever
     return out;
   };
@@ -9088,12 +9089,14 @@ function selfTestOffice() {
           var mkL = function () { var F = mk4(); F.D.Lists = [['Unit', 'PayMethod', 'Unit', 'Other', ''], ['pc', 'Bank transfer', 'kg', 'x', ''], ['', 'Cash', '', '', ''], ['m', '', d1, 'y', ''], ['', 'Cheque', 7, '', '']]; return F; };
           var FL0 = mkL(), L0 = j(OW4E_old_(new SheetDb(FL0.ss))), FL = mkL(), dL = use(FL, true); dL.rows('Items'); var nL = FL.n(), L1 = j(uiLists_(dL));
           eq('O357 W4e uiLists_ on an office SheetDb = the old read (repeated header: last wins, blanks out, dates / numbers as text, no cash), from the batch: no sheet read, batch kept',
-            [L1 === L0, FL.n() - nL, FL.f, dL.w4d_, L0.indexOf('Cash') < 0 && L0.indexOf('"7"') > 0].join('|'), 'true|0|1|true|true');
+            [L1 === L0, FL.n() - nL, FL.f, dL.w4d_, L0.indexOf('Cash') < 0 && L0.indexOf('"7"') > 0, JSON.parse(L1).Unit.slice(-3).join()].join('|'), 'true|0|1|true|true|ft,sq ft,cu ft');
+          var qlU = function (u) { try { uiQuoteLines_(dL, [{ Description: 'x', Unit: u, Qty: 1, Rate: 1 }], 'Sale'); return 'accepted'; } catch (e) { return /is not in Lists › Unit/.test(String(e.message)) ? 'refused' : 'accepted'; } }; // the unit check runs first; this fake db has no QuoteLines tab, so a later step may throw
+          eq('O357b B42 CR: on the fast path a Lists › Unit column without the feet units still lets the panel save validation (uiQuoteLines_) accept them; an unknown unit is refused', [qlU('ft'), qlU('sq ft'), qlU('cu ft'), qlU('yd')].join('#'), 'accepted#accepted#accepted#refused');
           dL.insert('Customers', { CustID: 'C9', Name: 'Nine' }); var nL2 = FL.n(), L2 = j(uiLists_(dL));
           eq('O358 W4e after a write to another tab: Lists from the rows already read (no sheet read)', [L2 === L0, FL.n() - nL2].join('|'), 'true|0');
           var FL3 = mkL(), d3L = use(FL3, true); uiLists_(d3L); d3L.sheet('Lists'); FL3.D.Lists.push(['', '', 't', '', '']); d3L.c.Lists = null;
           var L3 = uiLists_(d3L);
-          eq('O359 W4e a Lists sheet handle taken outside a read (maybe a write) = the old read from then on (sees the sheet now)', [!!d3L.ow4eLw_, j(L3) === j(OW4E_old_(new SheetDb(FL3.ss))), L3.Unit.slice(-1)[0]].join('|'), 'true|true|t');
+          eq('O359 W4e a Lists sheet handle taken outside a read (maybe a write) = the old read from then on (sees the sheet now)', [!!d3L.ow4eLw_, j(L3) === j(OW4E_old_(new SheetDb(FL3.ss))), L3.Unit.slice(-4)[0]].join('|'), 'true|true|t'); // B42: the three feet units follow the last listed unit
           var FL4 = mkL(), d4L = use(FL4, false), n4L = FL4.n(), L4 = j(uiLists_(d4L)), FL5 = mkL(), d5L = use(FL5, true); OW4D_ON_ = false; var L5 = j(uiLists_(d5L)); OW4D_ON_ = true;
           var mL = new MemDb(); mL.ensureTab('Lists', ['Unit']); mL.insert('Lists', [{ Unit: 'zz' }]);
           eq('O360 W4e not an office SheetDb / W4d off / MemDb = the old read', [L4 === L0, FL4.n() > n4L, L5 === L0, FL5.f, uiLists_(mL).Unit.join(',')].join('|'), 'true|true|true|0|' + OW4E_old_(mL).Unit.join(','));

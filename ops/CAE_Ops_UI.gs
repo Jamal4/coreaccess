@@ -99,12 +99,18 @@ function uiPct_(v, def) {
   var n = num(v);
   return String(v).indexOf('%') >= 0 ? n : (n > 1 ? n / 100 : n);
 }
+var UI_FEET_ = ['ft', 'sq ft', 'cu ft']; // B42: the feet units are always offered (the live Lists › Unit column may lack them; no database edit needed)
 var UI_LISTS_DEFAULT_ = {
   QuoteType: ['Sale', 'Rental', 'Project', 'Service', 'Manpower', 'Subcontract'], HireBasis: ['Item', 'm²', 'm³', 'Set', 'Lump sum'], JobStatus: ['Awaiting order', 'Mobilising', 'On hire', 'Off-hire', 'Closed'],
   VOStatus: ['Draft', 'Sent', 'Approved', 'Rejected'], OffHireScope: ['Full', 'Partial'], ChallanKind: ['Delivery', 'Return', 'Transfer', 'Sale'],
   PayMethod: PAY_METHODS, ExpenseCategory: ['Transport', 'Labour', 'Fuel', 'Site expenses', 'Repairs', 'Office', 'Utilities', 'Other'],
-  Unit: ['pc', 'set', 'm', 'm²', 'm³', 'kg', 'trip', 'lot', 'visit', 'day', 'nos', 'tonne', 'ft', 'sheet', 'length', 'bundle', 'man-day', 'man-hour', 'man-month'], SecDepStatus: ['None', 'Held', 'Returned'],
+  Unit: ['pc', 'set', 'm', 'm²', 'm³', 'kg', 'trip', 'lot', 'visit', 'day', 'nos', 'tonne', 'ft', 'sq ft', 'cu ft', 'sheet', 'length', 'bundle', 'man-day', 'man-hour', 'man-month'], SecDepStatus: ['None', 'Held', 'Returned'],
 };
+function uiFeetFix_(out) { // B42: ft / sq ft / cu ft are always in the Unit list (a live Lists › Unit column may lack them: no database edit needed), listed next to m³ (at the end when there is no m³)
+  var u = (out.Unit || []).filter(function (x) { return UI_FEET_.indexOf(x) < 0; }), k = u.indexOf('m³');
+  out.Unit = k < 0 ? u.concat(UI_FEET_) : u.slice(0, k + 1).concat(UI_FEET_, u.slice(k + 1));
+  return out;
+}
 function uiLists_(db) {
   var out = {};
   Object.keys(UI_LISTS_DEFAULT_).forEach(function (k) { out[k] = UI_LISTS_DEFAULT_[k].slice(); });
@@ -112,6 +118,7 @@ function uiLists_(db) {
     var v = db.sheet('Lists').getDataRange().getValues(), h = v[0];
     h.forEach(function (k, j) { if (out[k]) out[k] = v.slice(1).map(function (r) { return r[j]; }).filter(function (x) { return !blank(x); }).map(String); });
   }
+  uiFeetFix_(out);
   out.PayMethod = out.PayMethod.filter(function (m) { return PAY_METHODS.indexOf(m) >= 0; }); // no cash, ever
   return out;
 }
