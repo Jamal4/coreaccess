@@ -7791,13 +7791,25 @@ function oTsGroup_(rows) { return String(rows[0] && rows[0].Op) === 'date' ? 'da
 function oTsPre_(db, jn, nos) { // before any change: the invoice is still exactly what its entries make (nobody corrected it by hand), else the entries cannot rewrite it
   nos.forEach(function (n) { var rows = oTsBilledRows_(db, jn, n); if (!rows.length || !oTsInvIs_(db, n, oTsLines_(rows, oTsGroup_(rows)))) oFail_('TSINVMOD|' + n); });
 }
-function oTsReinv_(db, j, n, why) { // inside the lock, after the entries changed: the invoice lines follow them -> {no, sent} or null when nothing changed
-  var jn = String(j.JobNo), rows = oTsBilledRows_(db, jn, n); if (!rows.length) oFail_('TSLAST|' + n);
-  var i = find(db.rows('Invoices'), 'InvNo', n), st = String(i.Status || 'Draft'), nl = oTsLines_(rows, oTsGroup_(rows)), old = oB32Lines_(db, n);
+function oTsF_(r) { return { WorkDate: r.date, Worker: oCell_(r.w), WType: r.ty, Qty: r.qty, Rate: r.rate, Amount: r2(r.qty * r.rate), Note: oCell_(r.note) }; } // the cells a saved entry row gets
+function oTsOver_(o, f) { var c = {}; Object.keys(o).forEach(function (k) { c[k] = o[k]; }); Object.keys(f).forEach(function (k) { c[k] = f[k]; }); return c; } // a copy of the stored row with the new cells (nothing written)
+function oTsChk_(db, n, rows) { // CR (B41 #1): the invoice these entries would make, checked BEFORE anything is written -> its lines, or null when the invoice already is that
+  if (!rows.length) oFail_('TSLAST|' + n);
+  var i = find(db.rows('Invoices'), 'InvNo', n), nl = oTsLines_(rows, oTsGroup_(rows));
   if (oTsInvIs_(db, n, nl)) return null;
   var sub = r2(sum(nl, lineAmt)), want = r2(sum(rows, function (r) { return r2(num(r.Amount)); }));
   if (Math.abs(sub - want) > 0.005 || sub <= 0) oFail_('BILLERR|the invoice lines do not add up to the entries');
   if (r2(num(i.AdvanceAdjusted)) > grossOf_(sub, num(i.VATPct), vatIncl_(i)) + 0.005) oFail_('TSADV|' + n);
+  return nl;
+}
+function oTsReinv_(db, j, n, why) { // inside the lock, after the entries changed: the invoice lines follow them -> {no, sent[, same]}; same = the lines already matched (follow-ups only)
+  var jn = String(j.JobNo), rows = oTsBilledRows_(db, jn, n), nl = oTsChk_(db, n, rows);
+  if (!nl) { // CR (B41 local run 3): lines and entries already agree - nothing to rebuild, but an earlier try may have stopped after the line writes: the idempotent follow-ups run again (totals recalculated; a sent invoice goes back for its PDF, which oArPdf_ leaves alone when it is current). No bump, no Rev.
+    var i0 = find(db.rows('Invoices'), 'InvNo', n); refreshDoc(db, 'INV', n);
+    return { no: n, sent: oB32Sent_(db, n, String(i0.Status || 'Draft'), i0), same: true };
+  }
+  var i = find(db.rows('Invoices'), 'InvNo', n), st = String(i.Status || 'Draft'), old = oB32Lines_(db, n), sub = r2(sum(nl, lineAmt));
+  oPeBump_(oEnv_(), [n]); // CR (B41 #4): counted before the first InvoiceLines write (a sheet-panel PDF of this invoice being made now does not keep its link); no bump when nothing changes
   var sent = oB32Sent_(db, n, st, i), ids = nl.length > old.length ? nextIds(db, 'IL', nl.length - old.length) : [], add = [];
   nl.forEach(function (l, k) { if (k < old.length) uiPutRow_(db, 'InvoiceLines', old[k], l); else { l.LineID = ids[k - old.length]; l.InvNo = n; add.push(l); } });
   if (add.length) db.insert('InvoiceLines', add); uiDelRows_(db, 'InvoiceLines', old.slice(nl.length));
@@ -7807,7 +7819,7 @@ function oTsReinv_(db, j, n, why) { // inside the lock, after the entries change
   return { no: n, sent: sent };
 }
 function oTsPdfs_(token, view, upd) { // outside the lock: the PDF of every changed, sent invoice is replaced; a failed PDF never undoes the change
-  view.upd = upd.map(function (u) { return u.no; });
+  view.upd = upd.filter(function (u) { return !u.same; }).map(function (u) { return u.no; }); // only the invoices that were rewritten are reported
   upd.forEach(function (u) { if (!u.sent) return; try { oArPdf_(token, 'Invoice', u.no); } catch (e) { view.pdfErr = 1; } });
   return view;
 }
@@ -7825,9 +7837,11 @@ function officeTsSave(token, jobNo, rows) {
     var fresh = recs.filter(function (r) { return !r.id && !(r.cid && cids[r.cid]); }).length; if (mine.length + fresh > OTS_MAX_) oFail_('BADINPUT|rows (too many entries on this job)');
     recs.forEach(function (r) { if (!r.id) return; var o = by[r.id]; if (!o) oFail_('NOTFOUND'); if (String(o.Status) === 'Billed') { var lk = oTsInvLock_(db, o.InvNo); if (lk) oFail_('TSBILLED|' + oUncell_(o.InvNo) + '|' + lk); bn[String(o.InvNo)] = 1; } if (r.ver && r.ver !== oTsVer_(o)) oFail_('STALE'); });
     var bk = Object.keys(bn); if (bk.length) { oB32Up_(db); oTsPre_(db, jn, bk); }
+    var rid = oStMap_(); recs.forEach(function (r) { if (r.id) rid[r.id] = r; });
+    bk.forEach(function (n) { oTsChk_(db, n, oTsBilledRows_(db, jn, n).map(function (o) { var r = rid[String(o.EntryID)]; return r ? oTsOver_(o, oTsF_(r)) : o; })); }); // CR (B41 #1): every changed invoice is checked with the new entries before any entry is written
     var who = oCell_(String(L.name || L.email)), add = [], ed = 0;
     recs.forEach(function (r) {
-      var f = { WorkDate: r.date, Worker: oCell_(r.w), WType: r.ty, Qty: r.qty, Rate: r.rate, Amount: r2(r.qty * r.rate), Note: oCell_(r.note) };
+      var f = oTsF_(r);
       if (r.id) { db.update('Timesheet', by[r.id], f); ed++; return; }
       if (r.cid && cids[r.cid]) return; // CR: this row is already in the sheet (an earlier try of the same Save went through): not added again, not touched
       var no = oChFree_(db, 'Timesheet', 'EntryID', function () { return nextId(db, 'TS'); }); // a counter behind the sheet never reuses a number
@@ -7846,7 +7860,7 @@ function officeTsDel(token, jobNo, id, ver) {
     var j = oTsJob_(db, jobNo), jn = String(j.JobNo); if (!oArJobOk_(j)) oFail_('BADINPUT|job');
     oTsResolve_(env, db, j);
     var r = typeof id === 'string' && OTS_ID_.test(id) ? oTsRows_(db, jn).filter(function (x) { return String(x.EntryID) === id; })[0] : null; if (!r) oFail_('NOTFOUND');
-    var inv = ''; if (String(r.Status) === 'Billed') { var lk = oTsInvLock_(db, r.InvNo); if (lk) oFail_('TSBILLED|' + oUncell_(r.InvNo) + '|' + lk); inv = String(r.InvNo); oB32Up_(db); oTsPre_(db, jn, [inv]); if (oTsBilledRows_(db, jn, inv).length < 2) oFail_('TSLAST|' + inv); }
+    var inv = ''; if (String(r.Status) === 'Billed') { var lk = oTsInvLock_(db, r.InvNo); if (lk) oFail_('TSBILLED|' + oUncell_(r.InvNo) + '|' + lk); inv = String(r.InvNo); oB32Up_(db); oTsPre_(db, jn, [inv]); if (oTsBilledRows_(db, jn, inv).length < 2) oFail_('TSLAST|' + inv); oTsChk_(db, inv, oTsBilledRows_(db, jn, inv).filter(function (x) { return String(x.EntryID) !== id; })); } // CR (B41 #1): the invoice without this entry is checked before the entry is deleted
     if (typeof ver === 'string' && ver && ver !== oTsVer_(r)) oFail_('STALE');
     oQeRate_(env, L); db.update('Timesheet', r, { Status: 'Deleted' });
     oCtLog_(db, 'Timesheet entry deleted', jn, id + ' · ' + oUncell_(r.Worker) + ' · ' + oDay_(r.WorkDate) + ' · Tk ' + r2(num(r.Amount)));
@@ -7896,7 +7910,7 @@ function officeTsPlan(token, x) {
   var L = officeGate_(token, null), a = oAcc_(L); if (!oTsSee_(a)) oFail_('NOACCESS');
   var env = oEnv_(), db = oTsDb_(env); x = oAcObj_(x); return oTsPlanOut_(oTsPlan_(db, oTsJob_(db, x.job), x, env));
 }
-function oTsInvKey_(l) { return [oUncell_(String(l.Description)), String(l.Unit), num(l.Qty), num(l.Rate)].join('\u0001'); }
+function oTsInvKey_(l) { return [oUncell_(String(l.Description)), String(l.Unit), num(l.Qty), num(l.Rate), blank(l.Months) ? '' : String(num(l.Months))].join('\u0001'); } // CR (B41 #2): Months too (blank = blank), so a hand-corrected Months is not overwritten
 function oTsInvIs_(db, no, lines) { // the stored lines of invoice `no` are exactly these lines (description names worker / date, so this is the bill's own invoice, not one of equal value)
   var got = db.rows('InvoiceLines').filter(function (l) { return String(l.InvNo) === no; }).map(oTsInvKey_).sort(), want = lines.map(oTsInvKey_).sort();
   return got.length === want.length && got.every(function (g, i) { return g === want[i]; });
@@ -7925,7 +7939,8 @@ function oTsResolve_(env, db, j) {
         if (hit) no = String(hit.InvNo);
       }
     }
-    if (no) oTsLink_(db, pend, no, nc, String(pend[0] && pend[0].Op || '').split('|')[0]); else oTsFree_(db, pend);
+    var rel = pend, ci = no ? find(db.rows('Invoices'), 'InvNo', no) : null; if (ci && String(ci.Status) === 'Cancelled') { no = ''; rel = pend.concat(done); } // CR (B41 #3): an invoice picked through an entry's own InvNo (or a done row) may be cancelled: the entries are freed, never linked to it
+    if (no) oTsLink_(db, pend, no, nc, String(pend[0] && pend[0].Op || '').split('|')[0]); else oTsFree_(db, rel);
     n++;
   });
   if (n) oCtLog_(db, 'Timesheet bill recovered', jn, n + ' interrupted bill' + (n === 1 ? '' : 's'));
