@@ -9089,7 +9089,9 @@ function selfTestOffice() {
           var mkL = function () { var F = mk4(); F.D.Lists = [['Unit', 'PayMethod', 'Unit', 'Other', ''], ['pc', 'Bank transfer', 'kg', 'x', ''], ['', 'Cash', '', '', ''], ['m', '', d1, 'y', ''], ['', 'Cheque', 7, '', '']]; return F; };
           var FL0 = mkL(), L0 = j(OW4E_old_(new SheetDb(FL0.ss))), FL = mkL(), dL = use(FL, true); dL.rows('Items'); var nL = FL.n(), L1 = j(uiLists_(dL));
           eq('O357 W4e uiLists_ on an office SheetDb = the old read (repeated header: last wins, blanks out, dates / numbers as text, no cash), from the batch: no sheet read, batch kept',
-            [L1 === L0, FL.n() - nL, FL.f, dL.w4d_, L0.indexOf('Cash') < 0 && L0.indexOf('"7"') > 0].join('|'), 'true|0|1|true|true');
+            [L1 === L0, FL.n() - nL, FL.f, dL.w4d_, L0.indexOf('Cash') < 0 && L0.indexOf('"7"') > 0, JSON.parse(L1).Unit.slice(-3).join()].join('|'), 'true|0|1|true|true|ft,sq ft,cu ft');
+          var qlU = function (u) { try { uiQuoteLines_(dL, [{ Description: 'x', Unit: u, Qty: 1, Rate: 1 }], 'Sale'); return 'accepted'; } catch (e) { return /is not in Lists › Unit/.test(String(e.message)) ? 'refused' : 'accepted'; } }; // the unit check runs first; this fake db has no QuoteLines tab, so a later step may throw
+          eq('O357b B42 CR: on the fast path a Lists › Unit column without the feet units still lets the panel save validation (uiQuoteLines_) accept them; an unknown unit is refused', [qlU('ft'), qlU('sq ft'), qlU('cu ft'), qlU('yd')].join('#'), 'accepted#accepted#accepted#refused');
           dL.insert('Customers', { CustID: 'C9', Name: 'Nine' }); var nL2 = FL.n(), L2 = j(uiLists_(dL));
           eq('O358 W4e after a write to another tab: Lists from the rows already read (no sheet read)', [L2 === L0, FL.n() - nL2].join('|'), 'true|0');
           var FL3 = mkL(), d3L = use(FL3, true); uiLists_(d3L); d3L.sheet('Lists'); FL3.D.Lists.push(['', '', 't', '', '']); d3L.c.Lists = null;
