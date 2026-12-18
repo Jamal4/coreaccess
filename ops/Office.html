@@ -6187,7 +6187,7 @@ function qeRowsHtml(){
   }).join('');
 }
 function qeUnits(){
-  var base=QE.d.units.length?QE.d.units:['pc','set','m','m²','m³','kg','trip','lot','visit','day'],t=QE.q.type,u;
+  var base=QE.d.units.length?QE.d.units:['pc','set','m','m²','m³','ft','sq ft','cu ft','kg','trip','lot','visit','day'],t=QE.q.type,u; /* B42: ft / sq ft / cu ft come from the server list (next to m³); no daily / weekly / monthly variants */
   if(t==='Rental')u=['pc','set','m²','m','lot'].filter(function(x){return base.indexOf(x)>=0;}).reduce(function(a,x){return a.concat([x+' / month',x+' / week',x+' / day']);},[]).concat(base);
   else if(t==='Project'&&!QE.q.svc)u=['m²','m³','set'].filter(function(x){return base.indexOf(x)>=0;}).reduce(function(a,x){return a.concat([x+' / month',x+' / week',x+' / day']);},[]).concat(base);
   else if(t==='Manpower'||t==='Subcontract'){var pf=t==='Manpower'?['man-day','man-hour','man-month','trip','lot']:['m³','m²','man-hour','man-day','set','lot'];u=pf.filter(function(x){return base.indexOf(x)>=0;}).concat(base.filter(function(x){return pf.indexOf(x)<0;}));}
