@@ -7802,8 +7802,12 @@ function oTsChk_(db, n, rows) { // CR (B41 #1): the invoice these entries would 
   if (r2(num(i.AdvanceAdjusted)) > grossOf_(sub, num(i.VATPct), vatIncl_(i)) + 0.005) oFail_('TSADV|' + n);
   return nl;
 }
-function oTsReinv_(db, j, n, why) { // inside the lock, after the entries changed: the invoice lines follow them -> {no, sent} or null when nothing changed
-  var jn = String(j.JobNo), rows = oTsBilledRows_(db, jn, n), nl = oTsChk_(db, n, rows); if (!nl) return null;
+function oTsReinv_(db, j, n, why) { // inside the lock, after the entries changed: the invoice lines follow them -> {no, sent[, same]}; same = the lines already matched (follow-ups only)
+  var jn = String(j.JobNo), rows = oTsBilledRows_(db, jn, n), nl = oTsChk_(db, n, rows);
+  if (!nl) { // CR (B41 local run 3): lines and entries already agree - nothing to rebuild, but an earlier try may have stopped after the line writes: the idempotent follow-ups run again (totals recalculated; a sent invoice goes back for its PDF, which oArPdf_ leaves alone when it is current). No bump, no Rev.
+    var i0 = find(db.rows('Invoices'), 'InvNo', n); refreshDoc(db, 'INV', n);
+    return { no: n, sent: oB32Sent_(db, n, String(i0.Status || 'Draft'), i0), same: true };
+  }
   var i = find(db.rows('Invoices'), 'InvNo', n), st = String(i.Status || 'Draft'), old = oB32Lines_(db, n), sub = r2(sum(nl, lineAmt));
   oPeBump_(oEnv_(), [n]); // CR (B41 #4): counted before the first InvoiceLines write (a sheet-panel PDF of this invoice being made now does not keep its link); no bump when nothing changes
   var sent = oB32Sent_(db, n, st, i), ids = nl.length > old.length ? nextIds(db, 'IL', nl.length - old.length) : [], add = [];
@@ -7815,7 +7819,7 @@ function oTsReinv_(db, j, n, why) { // inside the lock, after the entries change
   return { no: n, sent: sent };
 }
 function oTsPdfs_(token, view, upd) { // outside the lock: the PDF of every changed, sent invoice is replaced; a failed PDF never undoes the change
-  view.upd = upd.map(function (u) { return u.no; });
+  view.upd = upd.filter(function (u) { return !u.same; }).map(function (u) { return u.no; }); // only the invoices that were rewritten are reported
   upd.forEach(function (u) { if (!u.sent) return; try { oArPdf_(token, 'Invoice', u.no); } catch (e) { view.pdfErr = 1; } });
   return view;
 }

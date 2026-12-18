@@ -108,6 +108,13 @@
             var s41 = W(function () { return officeTsSave(tH, jx, [{ id: id[0], ver: eo.v, date: D(1), worker: 'Ali', type: 'Normal', qty: 8, rate: 150, note: '' }]); });
             EQ('B41-19 two close edits of a Sent invoice, the older render finishing last: its PDF is not linked (STALE -> pdfErr, file binned); the invoice keeps the newer revision\'s PDF and lines', [s41.pdfErr, calls41, !!nw41 && String(inv(a.no).PDF) === url41(nw41), bin41.join() === old41, byId(id[0]).q, lines(a.no).map(function (l) { return l.Qty + '@' + l.Rate; }).join()].join('|'), '1|2|true|true|7|7@150');
           } finally { G41.DriveApp = kD41; QF5_STUB_.make = kM41; }
+          // ---- CodeRabbit local run 3: an earlier try stopped after the line writes (header update failed); the next Save finishes the follow-ups
+          var u41 = db.update, pdf41 = String(inv(a.no).PDF), rev41 = num(inv(a.no).Rev), ef = byId(id[0]), e41;
+          db.update = function (t, o, p) { if (t === 'Invoices' && p && 'Rev' in p) { db.update = u41; throw new Error('sheet down'); } return u41.apply(db, arguments); };
+          try { e41 = W(function () { return E(function () { officeTsSave(tH, jx, [{ id: id[0], ver: ef.v, date: D(1), worker: 'Ali', type: 'Normal', qty: 6, rate: 150, note: '' }]); }); }); } finally { db.update = u41; }
+          var mid41 = [/sheet down/.test(e41), lines(a.no).map(function (l) { return l.Qty; }).join(), num(inv(a.no).Rev) === rev41, String(inv(a.no).PDF) === pdf41].join('|'), er = byId(id[0]);
+          var rt41 = W(function () { return officeTsSave(tH, jx, [{ id: id[0], ver: er.v, date: D(1), worker: 'Ali', type: 'Normal', qty: 6, rate: 150, note: '' }]); });
+          EQ('B41-21 header update failed after the line writes: the retry changes nothing in the lines but still recalculates and replaces the sent invoice\'s PDF (no Rev, nothing reported as rewritten)', [mid41, !rt41.pdfErr, rt41.upd.length, String(inv(a.no).PDF) !== pdf41, invTotal(db, a.no) + '=' + gross(900)].join('|'), ['true|6|true|true', 'true', 0, 'true', gross(900) + '=' + gross(900)].join('|'));
           var al41 = nextIds(db, 'AL', 1)[0]; db.insert('Allocations', [{ AllocID: al41, PayID: 'MR-B41-PART', DocType: 'INV', DocNo: a.no, Amount: 1 }]);
           var e0k = byId(id[0]), q0k = e0k.q;
           EQ('B41-20 Status Sent + a part receipt of any amount (Tk 1): the entry shows lk PAID, edit and delete are refused TSBILLED PAID, the status stays Sent, nothing changes', [String(inv(a.no).Status), e0k.lk, sv(5, e0k.v), W(function () { return E(function () { officeTsDel(tH, jx, id[0], e0k.v); }); }), byId(id[0]).q === q0k].join('|'), ['Sent', 'PAID', 'TSBILLED|' + a.no + '|PAID', 'TSBILLED|' + a.no + '|PAID', 'true'].join('|'));
