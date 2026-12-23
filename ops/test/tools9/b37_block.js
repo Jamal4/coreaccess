@@ -19,7 +19,7 @@
           EQ('B37-4 no data lost: every line of every other quote is as it was', JSON.stringify(db.rows('QuoteLines').filter(function (l) { return String(l.QuoteNo) !== String(r.no) && String(l.QuoteNo) !== String(r0.no); }).map(function (l) { return [l.LineID, l.QuoteNo, l.Description, l.Qty, l.Rate]; })) === JSON.stringify(JSON.parse(old)), true);
           var f = officeQuoteForm(tH, r.no);
           EQ('B37-5 the editor load returns the typed size; other lines still the item Size; the weekly unit comes back', f.quote.lines.map(function (l) { return l.size; }).join('|') + '#' + f.quote.lines[2].unit, '6 m|' + RLS + '|9.5 m|#set / week');
-          EQ('B37-6 the quote view shows it', officeQuoteGet(tH, r.no).lines.map(function (l) { return l.size; }).join('|'), '6 m|' + RLS + '|9.5 m|');
+          EQ('B37-6 the quote view shows it', officeQuoteGet(tH, r.no).lines.map(function (l) { return l.size; }).join('|'), '6 m|typed|9.5 m|x');
           var sp = PDF_SPECS.Quote(db, r.no); sp = oQePdfGrid_(db, r.no, sp); var g = sp.blocks.filter(function (b) { return b.t === 'grid' && b.cols && b.cols[2] && b.cols[2].h === 'Size'; })[0];
           EQ('B37-7 the PDF Size column shows it (typed sizes are kept on every line, B45)', g.rows.map(function (x) { return x[2]; }).join('|'), '6 m|typed|9.5 m|x');
           rc(); EQ('B37-8 more than 40 characters refused', E(function () { officeQuoteSave(tH, Object.assign(base('Rental', [{ code: 'B37-TWR', desc: 'T', size: new Array(42).join('x'), qty: 1, unit: 'set / month', rate: 1 }]), { no: r.no, ev: f.quote.ev })); }), 'BADINPUT|line 1 size');
