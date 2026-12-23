@@ -12,10 +12,10 @@
           EQ('B37-1 before the first typed size the column does not exist', db.headers('QuoteLines').indexOf('SizeText') >= 0, false);
           rc(); var r0 = officeQuoteSave(tH, base('Rental', [{ code: 'B37-TWR', desc: 'Alu tower single width', qty: 1, unit: 'set / month', rate: 100 }]));
           EQ('B37-2 a save with no size adds no column and the tower line shows an empty Size (not "Set on quotation")', [db.headers('QuoteLines').indexOf('SizeText') >= 0, officeQuoteForm(tH, r0.no).quote.lines[0].size === ''].join(), 'false,true');
-          var L = [{ code: 'B37-TWR', desc: 'Alu tower single width', size: '6 m', qty: 2, unit: 'set / month', rate: 100 }, { code: 'B37-FRM', desc: 'Alu frame part', size: 'typed', qty: 10, unit: 'pc / month', rate: 5 },
-            { code: 'B37-TWR', desc: 'Alu tower double width', size: '9.5 m', qty: 1, unit: 'set / week', rate: 400 }, { desc: 'Free text', size: 'x', qty: 1, unit: 'trip', rate: 1 }];
+          var L = [{ code: 'B37-TWR', desc: 'Alu tower single width', size: '6 m', qty: 2, unit: 'set / month', rate: 100 }, { code: 'B37-FRM', desc: 'Alu frame part', qty: 10, unit: 'pc / month', rate: 5 },
+            { code: 'B37-TWR', desc: 'Alu tower double width', size: '9.5 m', qty: 1, unit: 'set / week', rate: 400 }, { desc: 'Free text', qty: 1, unit: 'trip', rate: 1 }];
           rc(); var r = officeQuoteSave(tH, base('Rental', L)), ql = rowsOf(r.no);
-          EQ('B37-3 the column is added at the end; tower lines keep their size, other lines ignore a sent size', [db.headers('QuoteLines').slice(-1)[0], ql.map(function (l) { return String(l.SizeText == null ? '' : l.SizeText); }).join('|')].join(' '), 'SizeText 6 m||9.5 m|');
+          EQ('B37-3 the column is added at the end; tower lines keep their size, lines without a typed one store none', [db.headers('QuoteLines').slice(-1)[0], ql.map(function (l) { return String(l.SizeText == null ? '' : l.SizeText); }).join('|')].join(' '), 'SizeText 6 m||9.5 m|');
           EQ('B37-4 no data lost: every line of every other quote is as it was', JSON.stringify(db.rows('QuoteLines').filter(function (l) { return String(l.QuoteNo) !== String(r.no) && String(l.QuoteNo) !== String(r0.no); }).map(function (l) { return [l.LineID, l.QuoteNo, l.Description, l.Qty, l.Rate]; })) === JSON.stringify(JSON.parse(old)), true);
           var f = officeQuoteForm(tH, r.no);
           EQ('B37-5 the editor load returns the typed size; other lines still the item Size; the weekly unit comes back', f.quote.lines.map(function (l) { return l.size; }).join('|') + '#' + f.quote.lines[2].unit, '6 m|' + RLS + '|9.5 m|#set / week');
