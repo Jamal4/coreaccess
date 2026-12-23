@@ -286,7 +286,7 @@ function specChallan(db, no) {
   var kg = 0, qty = 0;
   var rows = lines.map(function (l, i) {
     var it = find(items, 'ItemCode', l.ItemCode) || {}; qty += num(l.Qty); kg += num(l.Qty) * num(it.WeightKg);
-    var r = ret ? [String(i + 1), dash(l.ItemCode), dash(it.Name) + (blank(it.Size) ? '' : ', ' + it.Size), dash(it.Unit), qtyTxt(l.Qty)] : [String(i + 1), dash(l.ItemCode), dash(it.Name), dash(it.Size), dash(it.Unit), qtyTxt(l.Qty)];
+    var r = ret ? [String(i + 1), dash(l.ItemCode), dash(it.Name) + (blank(oChSize_(db, c, l, it)) ? '' : ', ' + oChSize_(db, c, l, it)), dash(it.Unit), qtyTxt(l.Qty)] : [String(i + 1), dash(l.ItemCode), dash(it.Name), dash(oChSize_(db, c, l, it)), dash(it.Unit), qtyTxt(l.Qty)];
     if (ret) { var d = num(l.QtyDamaged), lo = num(l.QtyLost); r.push(qtyTxt(blank(l.QtyGood) ? num(l.Qty) - d - lo : l.QtyGood), d ? qtyTxt(d) : '—', lo ? qtyTxt(lo) : '—'); }
     r.push(blank(l.Remarks) ? '' : String(l.Remarks)); return r;
   });
@@ -339,7 +339,7 @@ function specPO(db, poNo) {
   var lines = db.rows('POLines').filter(function (l) { return l.PONo === poNo; });
   if (!lines.length) throw new Error(poNo + ' has no lines');
   var items = db.rows('Items'), cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 62 }, { h: 'Description', w: 162 }, { h: 'Unit', w: 38 }, { h: 'Qty', w: 45, al: 'R' }, { h: 'Rate (BDT)', w: 62, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
-  var rows = lines.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}; var a = r2(num(l.Qty) * num(l.Rate)); return [String(i + 1), dash(l.ItemCode), blank(l.Description) ? dash(it.Name) : String(l.Description), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), tk(l.Rate), tk(a)]; });
+  var rows = lines.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}; var a = r2(num(l.Qty) * num(l.Rate)); return [String(i + 1), dash(l.ItemCode), blank(l.Description) ? dash(oItName_(it)) : String(l.Description), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), tk(l.Rate), tk(a)]; });
   var sub = r2(sum(lines, function (l) { return r2(num(l.Qty) * num(l.Rate)); })), s = sums_(sub, po.VATPct);
   var dl = find(db.rows('Locations'), 'LocID', po.DeliverTo), to = dl ? (dl.LocID === LOC.YARD ? 'Our yard: ' + S(db, 'YardAddress', '') : dl.Type === 'Site' ? 'Site: ' + siteTxt_(db, dl.SiteID) : dl.Name) : dash(po.DeliverTo);
   var b = [{ t: 'title', text: 'PURCHASE ORDER' },
@@ -363,8 +363,8 @@ function specNote(db, noteNo) {
     rows = []; var tot = 0, rate = function (d, k, live) { return blank(d[k]) ? num(live) : num(d[k]); }; // B29: the rate stored on the damage row when the note was made (older notes: Items)
     dm.forEach(function (d) {
       var it = find(items, 'ItemCode', d.ItemCode) || {}, rr = rate(d, 'DNRepairRate', it.RepairRate), lr = rate(d, 'DNLossRate', it.ReplacementCost);
-      if (num(d.QtyDamaged)) { tot += num(d.QtyDamaged) * rr; rows.push(['', dash(it.Name) + ' — repair', dash(d.ChallanNo), qtyTxt(d.QtyDamaged) + ' damaged', tk(rr), tk(num(d.QtyDamaged) * rr)]); }
-      if (num(d.QtyLost)) { tot += num(d.QtyLost) * lr; rows.push(['', dash(it.Name) + ' — replacement', dash(d.ChallanNo), qtyTxt(d.QtyLost) + ' lost', tk(lr), tk(num(d.QtyLost) * lr)]); }
+      if (num(d.QtyDamaged)) { tot += num(d.QtyDamaged) * rr; rows.push(['', dash(oItName_(it)) + ' — repair', dash(d.ChallanNo), qtyTxt(d.QtyDamaged) + ' damaged', tk(rr), tk(num(d.QtyDamaged) * rr)]); }
+      if (num(d.QtyLost)) { tot += num(d.QtyLost) * lr; rows.push(['', dash(oItName_(it)) + ' — replacement', dash(d.ChallanNo), qtyTxt(d.QtyLost) + ' lost', tk(lr), tk(num(d.QtyLost) * lr)]); }
     });
     rows.forEach(function (r, i) { r[0] = String(i + 1); });
   }

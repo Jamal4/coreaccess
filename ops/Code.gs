@@ -480,7 +480,7 @@ function hireUnits(db, job, q, start, end) {
     Object.keys(ev).forEach(function (code) {
       var it = find(items, 'ItemCode', code) || {}, l = find(ql, 'ItemCode', code), e = ev[code];
       units.push({
-        code: code, name: it.Name || code, unit: it.Unit || 'pc', rate: l ? num(l.Rate) : num(it.HireRateMonth),
+        code: code, size: lineSize_(l || {}, it), name: it.Name || code, unit: it.Unit || 'pc', rate: l ? num(l.Rate) : num(it.HireRateMonth),
         q: function (d) { return qtyOnDay(e, d); },
         adv: function (k, a) { return k === 0 ? qtyOnDay(e, a) : sum(e, function (x) { return x.q > 0 ? (x.d <= a - 1 ? x.q : 0) : (x.d - 1 <= a - 1 ? x.q : 0); }); },
       });
@@ -488,24 +488,33 @@ function hireUnits(db, job, q, start, end) {
   } else {
     ql.filter(function (l) { return num(l.Months) > 0 && !isMilestone(l); }).forEach(function (l) {
       var qq = num(l.Qty), on = function (d) { return d >= start && (end == null || d <= end) ? qq : 0; };
-      units.push({ code: l.ItemCode || '', name: l.Description, unit: l.Unit || 'lot', rate: num(l.Rate), q: on, adv: function (k, a) { return on(a); } });
+      var it = find(items, 'ItemCode', l.ItemCode), sz = lineSize_(l, it);
+      units.push({ code: l.ItemCode || '', size: String(l.Description).indexOf(sz) < 0 ? sz : '', name: l.Description, unit: l.Unit || 'lot', rate: num(l.Rate), q: on, adv: function (k, a) { return on(a); } });
     });
   }
   return units;
 }
 function tag_(a, b) { return fmtDay(a) + ' to ' + fmtDay(b); }
-function lineDesc_(l) { var s = String(l.SizeText == null ? '' : l.SizeText).trim(); return /^Ø/.test(s) ? l.Description + ' · ' + s : l.Description; } // B43: a tube's size is not in its name, so the invoice line carries it
+// B43/B44: sizes are not in item names, so an invoice line carries the line's Size text, else the item's Size (not for towers)
+function lineSize_(l, it) {
+  var s = String(l.SizeText == null ? '' : l.SizeText).trim();
+  if (/^(Ø|t\d)/.test(s)) return s;
+  if (!it || oQeTower_(it)) return '';
+  return s || (blank(it.Size) ? '' : String(it.Size));
+}
+function lineDesc_(l, it) { var s = lineSize_(l, it); return s && String(l.Description).indexOf(s) < 0 ? l.Description + ' · ' + s : l.Description; }
 function lineName_(l) { return String(l.Description).split(' · ')[0]; }
 function chargedMonths_(u, lines, t) {
   return sum(lines.filter(function (l) { return String(l.ItemCode) === String(u.code) && lineName_(l) === u.name && (!t || String(l.Description).indexOf(t) >= 0); }),
     function (l) { return lineAmt(l) / u.rate; });
 }
 function hireLine_(u, dm, label, P) {
+  var nm = u.name + (u.size ? ' · ' + u.size : '');
   if (Math.abs(dm) < 1e-6) return null;
-  if (Math.abs(dm - Math.round(dm)) < 1e-6) return { ItemCode: u.code, Description: u.name + ' · ' + label, Unit: u.unit, Qty: Math.round(dm), Months: 1, Rate: u.rate };
+  if (Math.abs(dm - Math.round(dm)) < 1e-6) return { ItemCode: u.code, Description: nm + ' · ' + label, Unit: u.unit, Qty: Math.round(dm), Months: 1, Rate: u.rate };
   var days = Math.round(dm * P);
   if (!days) return null;
-  return { ItemCode: u.code, Description: u.name + ' · ' + label + ' (' + days + ' ' + u.unit + '-days)', Unit: 'day', Qty: days, Months: '', Rate: u.rate / P };
+  return { ItemCode: u.code, Description: nm + ' · ' + label + ' (' + days + ' ' + u.unit + '-days)', Unit: 'day', Qty: days, Months: '', Rate: u.rate / P };
 }
 function adjLines_(units, a, b, lines, rule, P) {
   var t = tag_(a, b), out = [];
@@ -524,7 +533,7 @@ function oneOffLines_(db, q, job) {
     if (num(l.Months) > 0 || isMilestone(l) || /^(Daily|Weekly)$/.test(String(l.Billing || ''))) return false; // a per-day / per-week line is not a one-off charge (invoice it by hand)
     var it = find(items, 'ItemCode', l.ItemCode);
     return !(job.HireBasis === 'Item' && it && it.StockTracked === 'Yes');
-  }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: lineDesc_(l), Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }; });
+  }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: lineDesc_(l, find(items, 'ItemCode', l.ItemCode)), Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }; });
 }
 function voLines_(db, job) {
   var invs = db.rows('Invoices').filter(function (i) { return i.JobNo === job.JobNo && i.Status !== 'Cancelled'; }).map(function (i) { return i.InvNo; });
@@ -698,7 +707,7 @@ function invoiceFromQuote(db, jobNo, o) {
   if (qtMp_(String(job.JobType || q.QuoteType || ''))) throw new Error(jobNo + ': Manpower / Subcontract work is billed from its timesheet entries, not from the quote'); // B40
   var ex = db.rows('Invoices').filter(function (i) { return i.JobNo === jobNo && i.Status !== 'Cancelled' && (i.Kind === 'Sale' || i.Kind === 'Service'); });
   if (ex.length && !o.force) throw new Error(jobNo + ' already invoiced: ' + ex[0].InvNo);
-  var lines = quoteLines(db, q.QuoteNo).filter(function (l) { return !isMilestone(l); }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: lineDesc_(l), Unit: l.Unit, Qty: num(l.Qty), Months: blank(l.Months) ? '' : num(l.Months), Rate: num(l.Rate) }; });
+  var lines = quoteLines(db, q.QuoteNo).filter(function (l) { return !isMilestone(l); }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: lineDesc_(l, find(db.rows('Items'), 'ItemCode', l.ItemCode)), Unit: l.Unit, Qty: num(l.Qty), Months: blank(l.Months) ? '' : num(l.Months), Rate: num(l.Rate) }; });
   lines = lines.concat(voLines_(db, job));
   if (!lines.length) throw new Error(q.QuoteNo + ' has no selected lines outside milestones');
   return makeInvoice_(db, job, job.JobType === 'Sale' ? 'Sale' : 'Service', o.date ? toDate(o.date) : today(), null, null, lines);
