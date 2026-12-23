@@ -1584,6 +1584,8 @@ function oQeEv_(db, q) {
 }
 // B37: an aluminium / tower set line carries its own Size text (QuoteLines.SizeText, typed by hand: the height); the item's Size is never used for it (it only said "set on quotation")
 function oQeTower_(it) { return !!it && (oQeYes_(it.IsSet) || /alu/i.test(String(it.Category == null ? '' : it.Category).trim())) && /tower/i.test(oUncell_(it.Name)); }
+// B43: a tube line ("MS tube OD 48.3 × 2.65 mm") keeps its diameter / thickness / length in SizeText, not in the description
+function oQeTube_(it) { var n = it ? oUncell_(it.Name) : ''; return /\btube\b/i.test(n) && /\bOD\s*\d/i.test(n); }
 function oQeSzTxt_(l) { return String(l.SizeText == null ? '' : l.SizeText).trim(); }
 function oQeSizeOf_(l, items) {
   var t = oQeSzTxt_(l); if (t) return oUncell_(t);
@@ -3521,7 +3523,7 @@ function oQeArgs_(db, d, q, env) {
       if (o.RateBasis && !(qfDim_(o, i).qty > 0 && qfDim_(o, i).qty <= 1e7 && qfDim_(o, i).qty * rate <= 1e12)) oFail_('BADINPUT|' + n + 'size');
       if (o.RateBasis && units.indexOf(qfDim_(o, i).unit) < 0) oFail_('BADINPUT|' + n + 'unit');
     }
-    if (!lump && o.DimL === '' && oQeTower_(items[code]) && l.size != null && l.size !== '') o.SizeText = oCell_(oQeTxt_(l.size, 40, n + 'size')); // B37: a tower set's own size (height), typed
+    if (o.DimL === '' && (oQeTube_(items[code]) || (!lump && oQeTower_(items[code]))) && l.size != null && l.size !== '') o.SizeText = oCell_(oQeTxt_(l.size, 40, n + 'size')); // B37: a tower set's own size (height), typed
     return o;
   });
   if (!att && !blank(cu.ContactPerson)) att = oUncell_(cu.ContactPerson).trim() + (blank(cu.Designation) ? '' : ', ' + oUncell_(cu.Designation).trim()); // here, as text (qfSaveQuoteFull_ would copy it raw)

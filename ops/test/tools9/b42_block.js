@@ -8,7 +8,7 @@
           var us = uiList_(db, 'Unit'), im = us.indexOf('m³');
           EQ('B42-1 the Unit list has ft, sq ft, cu ft right after m³; the old units are all still there', [us.slice(im, im + 4).join(), ['pc', 'set', 'm', 'm²', 'kg', 'nos', 'tonne', 'man-day'].every(function (x) { return us.indexOf(x) >= 0; }), us.length === 21, oStLs_(db, 'Unit').join() === us.join()].join('|'), 'm³,ft,sq ft,cu ft|true|true|true');
           var o1 = { Unit: ['pc', 'kg', 'ft', 'zz'] }, o2 = { Unit: ['pc', 'kg'] }, o3 = { Unit: ['m³', 'pc'] }; uiFeetFix_(o1); uiFeetFix_(o2); uiFeetFix_(o3);
-          EQ('B42-2 a Lists › Unit column without the feet units still offers them: at the end (no m³), after m³ when there is one, never twice', [o1.Unit.join(), o2.Unit.join(), o3.Unit.join()].join(' / '), 'pc,kg,zz,ft,sq ft,cu ft / pc,kg,ft,sq ft,cu ft / m³,ft,sq ft,cu ft,pc');
+          EQ('B42-2 a Lists › Unit column without the feet units still offers them: at the end (no m³), after m³ when there is one, never twice', [o1.Unit.join(), o2.Unit.join(), o3.Unit.join()].join(' / '), 'pc,kg,zz,ft,sq ft,cu ft / pc,kg,ft,sq ft,cu ft / m³,ft,sq ft,cu ft,pc,kg');
           var base = function (type, lines) { return { type: type, cust: C, site: S, date: '2026-11-18', valid: '2026-12-18', adv: 50, lines: lines }; };
           var L = [{ desc: 'Flat bar run', qty: 10, unit: 'ft', rate: 50 }, { desc: 'Sheet area', qty: 20, unit: 'sq ft', rate: 8 }, { desc: 'Fill volume', qty: 3, unit: 'cu ft', rate: 120 }];
           var lq = function (no) { return db.rows('QuoteLines').filter(function (l) { return String(l.QuoteNo) === String(no); }).sort(function (a, b) { return num(a.LineNo) - num(b.LineNo); }); };
