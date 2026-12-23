@@ -494,7 +494,7 @@ function hireUnits(db, job, q, start, end) {
   return units;
 }
 function tag_(a, b) { return fmtDay(a) + ' to ' + fmtDay(b); }
-function lineDesc_(l) { var s = String(l.SizeText == null ? '' : l.SizeText).trim(); return /^OD /.test(s) ? l.Description + ' · ' + s : l.Description; } // B43: a tube's size is not in its name, so the invoice line carries it
+function lineDesc_(l) { var s = String(l.SizeText == null ? '' : l.SizeText).trim(); return /^Ø/.test(s) ? l.Description + ' · ' + s : l.Description; } // B43: a tube's size is not in its name, so the invoice line carries it
 function lineName_(l) { return String(l.Description).split(' · ')[0]; }
 function chargedMonths_(u, lines, t) {
   return sum(lines.filter(function (l) { return String(l.ItemCode) === String(u.code) && lineName_(l) === u.name && (!t || String(l.Description).indexOf(t) >= 0); }),

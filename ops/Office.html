@@ -5889,15 +5889,15 @@ function qeTower(x){return !!x&&(x.isSet===true||/alu/i.test(String(x.cat||'')))
 function qeSzEd(l){return !l.dim&&l.basis!=='lump'&&qeTower(qeItem(l.code));}
 /* B38: a tower line's Size starts as "2.0 mL x <width> mW x 6.0 mH" (single 0.75 / double 1.35 from the item name); the person edits the height (3-11 m) */
 function qeTwSize(x){var n=String(x.name||''),w=/double\s+width/i.test(n)?'1.35':/single\s+width/i.test(n)?'0.75':'';return w?'2.0 mL x '+w+' mW x 6.0 mH':'';}
-/* B43: a tube's diameter and thickness are picked on the line and shown in Size ("OD 48.3 × 2.65 mm, L 3000 mm"), not in the name */
+/* B43: a tube's diameter and thickness are picked on the line and shown in Size ("Ø48.3 × 2.65 mm"), not in the name; the item's length stays with the name */
 var QE_TUBE={od:['42.4','48.3','60.3'],th:['2.65','2.9','3.2']},QE_ODRE=/[\s,]*\bOD\s*([\d.]+)(?:\s*[×x]\s*([\d.]+))?\s*mm/i;
 function qeTube(x){var n=String((x&&x.name)||'');return /\btube\b/i.test(n)&&/\bOD\s*\d/i.test(n);}
 function qeTubeName(n){return String(n).replace(QE_ODRE,'').trim();}
-function qeTubeText(p){return 'OD '+p.od+(p.th?' × '+p.th:'')+' mm'+(p.len?', L '+p.len:'');}
-function qeTubeParts(x,size){var m=/^OD ([\d.]+)(?: × ([\d.]+))? mm(?:, L (.*))?$/.exec(String(size||''));if(m)return {od:m[1],th:m[2]||'',len:m[3]||''};
-  var n=QE_ODRE.exec(String(x.name||''))||[];return {od:n[1]||'',th:n[2]||'',len:String(x.size||'')};}
+function qeTubeText(p){return 'Ø'+p.od+(p.th?' × '+p.th:'')+' mm';}
+function qeTubeParts(x,size){var m=/^Ø([\d.]+)(?: × ([\d.]+))? mm$/.exec(String(size||''));if(m)return {od:m[1],th:m[2]||''};
+  var n=QE_ODRE.exec(String(x.name||''))||[];return {od:n[1]||'',th:n[2]||''};}
 function qeTubeEd(l){return !l.dim&&qeTube(qeItem(l.code));}
-function qeItemDesc(x){return qeTube(x)?qeTubeName(x.name):x.name;}
+function qeItemDesc(x){return qeTube(x)?qeTubeName(x.name)+(x.size?', '+x.size+' long':''):x.name;}
 function qeItemSize(x){return qeTube(x)?qeTubeText(qeTubeParts(x,'')):qeTower(x)?qeTwSize(x):String(x.size||'');}
 function qeTubeList(k,cur){var u=QE_TUBE[k].slice(),add=function(v){if(v&&u.indexOf(v)<0)u.push(v);};
   QE.q.lines.forEach(function(l){if(qeTubeEd(l))add(qeTubeParts(qeItem(l.code),l.size)[k]);});add(cur);return u.sort(function(a,b){return a-b;});}
@@ -5906,9 +5906,9 @@ function qeTubeCell(l,i){var p=qeTubeParts(qeItem(l.code),l.size);
     return '<div class="qe-szw"><small>'+f[1]+'</small>'+(l.add===k?'<input class="c n" data-f="t'+k+'" inputmode="decimal" maxlength="7" placeholder="mm" aria-label="'+lab+'">':
       '<select class="c" data-f="t'+k+'" aria-label="'+lab+'">'+(p[k]?'':'<option value="" selected>— pick —</option>')+qeTubeList(k,p[k]).map(function(v){return '<option value="'+esc(v)+'"'+(v===p[k]?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select>')+
       '<button type="button" class="mini" data-a="add'+k+'" title="Add another '+f[2]+'" aria-label="Add another '+f[2]+' on line '+(i+1)+'">+</button></div>';}).join('')+
-    '<small>Dia / Thk in mm'+(p.len?' · Length '+esc(p.len):'')+'</small>'+'</div>';}
+    '<small>Dia / Thk in mm</small>'+'</div>';}
 function qeTubeSet(i,k,v){var l=QE.q.lines[i],x=l&&qeItem(l.code);if(!x)return;delete l.add;
-  v=String(v).trim();if(/^\d{1,4}(\.\d{1,2})?$/.test(v)&&+v>0){var p=qeTubeParts(x,l.size);p[k]=String(+v);l.size=qeTubeText(p);l.desc=qeTubeName(l.desc);QE.dirty=true;}
+  v=String(v).trim();if(/^\d{1,4}(\.\d{1,2})?$/.test(v)&&+v>0){var p=qeTubeParts(x,l.size);p[k]=String(+v);l.size=qeTubeText(p);if(QE_ODRE.test(l.desc))l.desc=qeTubeName(l.desc)+(x.size&&l.desc.indexOf(x.size)<0?', '+x.size+' long':'');QE.dirty=true;}
   else if(v)toast('Type the size in mm, for example 3.6');
   qeRedrawRows([i,'t'+k]);}
 function qeAmt(l){var q=qeNum(l.qty),r=qeNum(l.rate);return q===null||r===null||isNaN(q)||isNaN(r)?null:qeR2(q*r);}
@@ -6319,7 +6319,7 @@ function qeItemPick(inp,i){
 function qeUseItem(i,code){
   var q=QE.q,l=q.lines[i],x=qeItem(code);if(!x||!l)return;
   if(l.dim&&x.cat!=='Project scope'){l.dim=null;if(l.basis!=='lump')l.qty='';}
-  var gn=qeTube(x)?qeTubeName(x.name):qeGenName(x);l.code=x.code;l.desc=gn;delete l.add;if(!l.dim)l.size=qeTube(x)?qeItemSize(x):qeTower(x)?qeTwSize(x):(gn!==x.name?'':(x.size||''));
+  var gn=qeTube(x)?qeItemDesc(x):qeGenName(x);l.code=x.code;l.desc=gn;delete l.add;if(!l.dim)l.size=qeTube(x)?qeItemSize(x):qeTower(x)?qeTwSize(x):(gn!==x.name?'':(x.size||''));
   if(l.basis!=='lump')l.unit=q.type==='Rental'?x.unit+' / month':q.type==='Project'&&x.cat==='Project scope'?'m² / month':x.unit;
   var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;l.rate=r!=null?r:'';
   QE.dirty=true;qeRedrawRows([i,q.type==='Project'&&x.cat==='Project scope'?'rate':'qty']);
@@ -6451,7 +6451,7 @@ function qeSave(pdf){
   box.innerHTML='';
   var b1=document.getElementById('qesave');if(b1&&b1.disabled)return;
   var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim()||((qeCust()||{}).contact||''),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,sc:scOk(q.sc),sector:qeSec(q.sector),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
-    lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};if((qeSzEd(l)||(qeTubeEd(l)&&/^OD /.test(l.size)))&&String(l.size||'').trim())o.size=String(l.size).trim();o.rate=qeNum(l.rate)||0;return o;})};
+    lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};if((qeSzEd(l)||(qeTubeEd(l)&&/^Ø/.test(l.size)))&&String(l.size||'').trim())o.size=String(l.size).trim();o.rate=qeNum(l.rate)||0;return o;})};
   var cu=qeCust(),si=qeSite(),s={d:d,q:JSON.parse(JSON.stringify(q)),qd:QE.d,cust:cu?cu.name:'',project:si?si.project:'',type:q.type};
   if(!J)J=QE.job={id:++QB.n,busy:false,next:null,pdf:false,no:q.no||'',ev:q.ev};
   if(pdf)J.pdf=true;
