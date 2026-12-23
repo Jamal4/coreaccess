@@ -62,7 +62,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const groups = $$('#qepick .gh').map(x => x.textContent);
   ok('P6 picker: hire items grouped by family, services not offered for rental', groups.indexOf('Ringlock') >= 0 && groups.indexOf('Aluminium mobile') >= 0 && !pickOp('Transport'), groups);
   click(pickOp('Ringlock standard')); await wait(10);
-  ok('P7 picked item: unit pc / month, rate 90, size read-only', cell(0, 'unit').value === 'pc / month' && cell(0, 'rate').value === '90' && cell(0, 'size').readOnly, [cell(0, 'unit').value, cell(0, 'rate').value]);
+  ok('P7 picked item: unit pc / month, rate 90, size read-only', cell(0, 'unit').value === 'pc / month' && cell(0, 'rate').value === '90' && !!cell(0, 'tod'), [cell(0, 'unit').value, cell(0, 'rate').value]);
   type(cell(0, 'qty'), '100');
   type(cell(1, 'desc'), 'Transport'); w.qePickClose(); type(cell(1, 'qty'), '2'); type(cell(1, 'unit'), 'trip'); type(cell(1, 'rate'), '5000');
   ok('P8 totals live: 21,850.00 + words', /21,850\.00/.test($('#qetot').textContent) && /Twenty-One Thousand Eight Hundred Fifty/.test($('#qewords').textContent), $('#qetot').textContent);

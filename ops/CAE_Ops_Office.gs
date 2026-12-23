@@ -1584,8 +1584,19 @@ function oQeEv_(db, q) {
 }
 // B37: an aluminium / tower set line carries its own Size text (QuoteLines.SizeText, typed by hand: the height); the item's Size is never used for it (it only said "set on quotation")
 function oQeTower_(it) { return !!it && (oQeYes_(it.IsSet) || /alu/i.test(String(it.Category == null ? '' : it.Category).trim())) && /tower/i.test(oUncell_(it.Name)); }
-// B43: a tube line ("MS tube OD 48.3 × 2.65 mm") keeps its diameter / thickness / length in SizeText, not in the description
-function oQeTube_(it) { var n = it ? oUncell_(it.Name) : ''; return /\btube\b/i.test(n) && /\bOD\s*\d/i.test(n); }
+// B43/B44: names carry no diameter / thickness / length. A tube, ringlock standard / ledger / diagonal or metal deck line keeps its own Size text (SizeText), not in the description
+function oQeTube_(it) {
+  var n = it ? oUncell_(it.Name) : '', c = it && it.Category != null ? String(it.Category).trim() : '';
+  return /metal deck/i.test(n) || (c === 'Ringlock' && /standard|ledger|diagonal/i.test(n)) || (/\btube\b/i.test(n) && (c === 'Tube & coupler' || /\bOD\s*\d/i.test(n)));
+}
+// B44: where a document has one text for an item (no Size column), the size follows the name
+function oItName_(it) { var n = it ? String(it.Name || '') : '', s = it && !blank(it.Size) && !oQeTower_(it) ? String(it.Size) : ''; return n && s && n.indexOf(s) < 0 ? n + ', ' + s : n; }
+// B44: a challan shows the sizes quoted for that item (its quote, or its job's quote); else the item's Size
+function oChSize_(db, c, l, it) {
+  var j = blank(c.JobNo) ? null : find(db.rows('Jobs'), 'JobNo', c.JobNo), qno = !blank(c.QuoteNo) ? c.QuoteNo : j ? j.QuoteNo : '', out = [];
+  if (!blank(qno)) quoteLines(db, qno).forEach(function (x) { var t = oQeSzTxt_(x); if (t && x.Selected !== 'No' && String(x.ItemCode) === String(l.ItemCode) && out.indexOf(t) < 0) out.push(oUncell_(t)); });
+  return out.length ? out.join(' / ') : it.Size;
+}
 function oQeSzTxt_(l) { return String(l.SizeText == null ? '' : l.SizeText).trim(); }
 function oQeSizeOf_(l, items) {
   var t = oQeSzTxt_(l); if (t) return oUncell_(t);
@@ -5612,7 +5623,7 @@ function oB10Lines_(db, a, money) { // [{id?, item, desc, unit, qty, rate}] -> c
   return a.map(function (r, i) {
     r = oB10Obj_(r); var w = 'line ' + (i + 1), it = null;
     if (r.item != null && r.item !== '') { var c = oStCode_(r.item); it = c ? find(db.rows('Items'), 'ItemCode', c) : null; if (!it || blank(it.ItemCode) || oStSt_(it) !== 'Active') oFail_('BADINPUT|' + w + ' item'); }
-    var desc = oQeTxt_(r.desc, 200, w + ' description', !it) || (it ? oUncell_(it.Name) : ''), u = r.unit == null || r.unit === '' ? (it ? String(it.Unit || '') : '') : r.unit;
+    var desc = oQeTxt_(r.desc, 200, w + ' description', !it) || (it ? oUncell_(oItName_(it)) : ''), u = r.unit == null || r.unit === '' ? (it ? String(it.Unit || '') : '') : r.unit;
     if (typeof u !== 'string' || (u && units.indexOf(u) < 0 && !(it && u === String(it.Unit || '')))) oFail_('BADINPUT|' + w + ' unit');
     var o = { id: typeof r.id === 'string' ? r.id : '', ItemCode: it ? String(it.ItemCode) : '', Description: oCell_(desc), Unit: u, Qty: oQeNum_(r.qty, 0.001, 1e7, 3, w + ' qty') };
     if (money) o.Rate = oQeNum_(r.rate, 0, 1e9, 2, w + ' rate');
@@ -5820,7 +5831,7 @@ function specRfq_(db, no) {
   var r = must(db, 'RFQs', 'RFQNo', no), ls = db.rows('RFQLines').filter(function (l) { return String(l.RFQNo) === String(no); });
   if (!ls.length) throw new Error(no + ' has no lines');
   var items = db.rows('Items'), cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 62 }, { h: 'Description', w: 170 }, { h: 'Unit', w: 38 }, { h: 'Qty', w: 45, al: 'R' }, { h: 'Your rate (BDT)', w: 66, al: 'R' }, { h: 'Amount (BDT)', w: 73, al: 'R' }];
-  var rows = ls.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}; return [String(i + 1), dash(l.ItemCode), blank(l.Description) ? dash(it.Name) : String(l.Description), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), '', '']; });
+  var rows = ls.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}; return [String(i + 1), dash(l.ItemCode), blank(l.Description) ? dash(oItName_(it)) : String(l.Description), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), '', '']; });
   var dl = find(db.rows('Locations'), 'LocID', r.DeliverTo), to = dl ? (dl.LocID === LOC.YARD ? 'Our yard: ' + S(db, 'YardAddress', '') : dl.Type === 'Site' ? 'Site: ' + siteTxt_(db, dl.SiteID) : dl.Name) : dash(r.DeliverTo), co = co_(db);
   var b = [{ t: 'title', text: 'REQUEST FOR QUOTATION' },
     { t: 'pairs', rows: [['To', 'Our suppliers (sent by email)', 'RFQ No.', r.RFQNo], ['Reply by', blank(r.DueDate) ? '—' : longDate(r.DueDate), 'Date', longDate(r.RFQDate)], ['Deliver to', to, 'Job ref.', r.JobNo]] },
