@@ -498,9 +498,8 @@ function tag_(a, b) { return fmtDay(a) + ' to ' + fmtDay(b); }
 // B43/B44: sizes are not in item names, so an invoice line carries the line's Size text, else the item's Size (not for towers)
 function lineSize_(l, it) {
   var s = String(l.SizeText == null ? '' : l.SizeText).trim();
-  if (/^(Ø|t\d)/.test(s)) return s;
-  if (!it || oQeTower_(it)) return '';
-  return s || (blank(it.Size) ? '' : String(it.Size));
+  if (it && oQeTower_(it)) return '';
+  return s || (it && !blank(it.Size) ? String(it.Size) : '');
 }
 function lineDesc_(l, it) { var s = lineSize_(l, it); return s && String(l.Description).indexOf(s) < 0 ? l.Description + ' · ' + s : l.Description; }
 function lineName_(l) { return String(l.Description).split(' · ')[0]; }

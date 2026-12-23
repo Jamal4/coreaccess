@@ -343,7 +343,6 @@ img.qth{box-sizing:border-box;width:44px;height:44px;padding:4px;object-fit:cont
 .qe-tags span.o{background:var(--amberbg);color:var(--amber)}
 .qe-tags span.code{font-family:ui-monospace,Menlo,Consolas,monospace;font-weight:600}
 .qe-szw{display:flex;gap:4px}
-.qe-tube{display:flex;flex-direction:column;gap:4px} .qe-tube .qe-szw{align-items:center} .qe-tube .qe-szw>small{width:26px;color:var(--muted)} .qe-tube>small{color:var(--muted)}
 .qe-szw .c{flex:1;min-width:0}
 .qe-under{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
 .qe-pick{position:fixed;z-index:25;background:var(--card);border:1px solid var(--line2);border-radius:12px;box-shadow:var(--shadow);max-height:340px;overflow:auto;padding:6px 0;width:440px}
@@ -5886,34 +5885,18 @@ function qeGenName(x){ /* B37b: keeps the type (single / double width), drops th
   var p=n.split(','),h=p[0].trim(),w=(p[1]||'').replace(/\s*\d.*$/,'').trim();return w?h+', '+w:h;}
 /* B37: an aluminium / tower set line has a Size the person types (the height); every other line's Size stays read-only (from the item or the measure) */
 function qeTower(x){return !!x&&(x.isSet===true||/alu/i.test(String(x.cat||'')))&&/tower/i.test(String(x.name||''));}
-function qeSzAt(l){return qeDeck(qeItem(l.code))?' maxlength="40" placeholder="W × thk × L" title="Type the size, e.g. 240 × 1.2 × 2000 mm"':' maxlength="40" placeholder="L x W x H" title="Length and width are set by the tower; change the height (3 to 11 m), e.g. 2.0 mL x 1.35 mW x 6.0 mH"';}
-function qeSzEd(l){return !l.dim&&l.basis!=='lump'&&(qeTower(qeItem(l.code))||qeDeck(qeItem(l.code)));}
+function qeSzAt(l,i){var x=qeItem(l.code);if(qeTower(x))return ' maxlength="40" placeholder="L x W x H" title="Length and width are set by the tower; change the height (3 to 11 m), e.g. 2.0 mL x 1.35 mW x 6.0 mH"';
+  return ' maxlength="40" placeholder="size" title="Type or change the size"'+(qeTube(x)?' list="qesz'+i+'"':'');}
+function qeSzEd(l){var x=qeItem(l.code);return !l.dim&&l.basis!=='lump'&&(x?qeTower(x)||!/scope$|^service$/i.test(x.cat):QE.q.type!=='Project'&&QE.q.type!=='Subcontract');}
 /* B38: a tower line's Size starts as "2.0 mL x <width> mW x 6.0 mH" (single 0.75 / double 1.35 from the item name); the person edits the height (3-11 m) */
 function qeTwSize(x){var n=String(x.name||''),w=/double\s+width/i.test(n)?'1.35':/single\s+width/i.test(n)?'0.75':'';return w?'2.0 mL x '+w+' mW x 6.0 mH':'';}
-/* B43/B44: item names carry no diameter / thickness / length. Tube and ringlock lines pick (or leave blank) Dia and Thk; Size = "Ø48.3 × 2.65 × 3000 mm" (the length is the item's Size). A metal deck's Size is typed freely. */
-var QE_TUBE={od:['42.4','48.3','60.3'],th:['2.65','2.9','3.2']};
+/* B45: item names carry no diameter / thickness / length; Size is one plain box, prefilled from the item and editable. A tube / ringlock box offers ready-made drafts ("Ø48.3 × 2.65 × 3000 mm"). */
 function qeTube(x){var n=String((x&&x.name)||''),c=String((x&&x.cat)||'');return (c==='Ringlock'&&/standard|ledger|diagonal/i.test(n))||(/\btube\b/i.test(n)&&(c==='Tube & coupler'||/\bOD\s*\d/i.test(n)));}
 function qeDeck(x){return /metal deck/i.test(String((x&&x.name)||''));}
-function qeTubeParts(x,size){var s=String(size||''),len=String((x&&x.size)||'');
-  if(len&&s.slice(-len.length)===len)s=s.slice(0,-len.length).replace(/(?: × |, )$/,'');else s=s.replace(/ mm$/,'');
-  var m=/^(?:Ø([\d.]+))?(?:(?: × |t)([\d.]+))?$/.exec(s)||[];return {od:m[1]||'',th:m[2]||''};}
-function qeTubeText(p,x){var a=[],len=String((x&&x.size)||'');if(p.od)a.push('Ø'+p.od);if(p.th)a.push(p.od?p.th:'t'+p.th);if(!a.length)return len;
-  var t=a.join(' × ');return !len?t+' mm':t+(/^\d/.test(len)?' × ':', ')+len;}
-function qeTubeEd(l){return !l.dim&&qeTube(qeItem(l.code));}
+function qeSzList(l,i){var x=qeItem(l.code);if(l.dim||!qeTube(x))return '';var len=String(x.size||''),o=[];
+  ['48.3','42.4','60.3'].forEach(function(d){['2.65','2.9','3.2'].forEach(function(t){o.push('<option value="Ø'+d+' × '+t+(len?(/^\d/.test(len)?' × ':', ')+esc(len):' mm')+'"></option>');});});
+  return '<datalist id="qesz'+i+'">'+o.join('')+'</datalist>';}
 function qeItemSize(x){return qeTower(x)?qeTwSize(x):String(x.size||'');}
-function qeTubeList(k,cur){var u=QE_TUBE[k].slice(),add=function(v){if(v&&u.indexOf(v)<0)u.push(v);};
-  QE.q.lines.forEach(function(l){if(qeTubeEd(l))add(qeTubeParts(qeItem(l.code),l.size)[k]);});add(cur);return u.sort(function(a,b){return a-b;});}
-function qeTubeCell(l,i){var p=qeTubeParts(qeItem(l.code),l.size);
-  return '<div class="qe-tube">'+[['od','Dia','diameter'],['th','Thk','thickness']].map(function(f){var k=f[0],lab='Line '+(i+1)+' tube '+f[2];
-    return '<div class="qe-szw"><small>'+f[1]+'</small>'+(l.add===k?'<input class="c n" data-f="t'+k+'" inputmode="decimal" maxlength="7" placeholder="mm" aria-label="'+lab+'">':
-      '<select class="c" data-f="t'+k+'" aria-label="'+lab+'">'+'<option value=""'+(p[k]?'':' selected')+'>— pick —</option>'+qeTubeList(k,p[k]).map(function(v){return '<option value="'+esc(v)+'"'+(v===p[k]?' selected':'')+'>'+esc(v)+'</option>';}).join('')+'</select>')+
-      '<button type="button" class="mini" data-a="add'+k+'" title="Add another '+f[2]+'" aria-label="Add another '+f[2]+' on line '+(i+1)+'">+</button></div>';}).join('')+
-    '<small>mm'+(qeItem(l.code).size?' · length '+esc(qeItem(l.code).size):'')+'</small></div>';}
-function qeTubeSet(i,k,v){var l=QE.q.lines[i],x=l&&qeItem(l.code);if(!x)return;var typed=l.add===k;delete l.add;
-  v=String(v).trim();var good=/^\d{1,4}(\.\d{1,2})?$/.test(v)&&+v>0;
-  if(good||(!v&&!typed)){var p=qeTubeParts(x,l.size);p[k]=good?String(+v):'';l.size=qeTubeText(p,x);QE.dirty=true;}
-  else if(v)toast('Type the size in mm, for example 3.6');
-  qeRedrawRows([i,'t'+k]);}
 function qeAmt(l){var q=qeNum(l.qty),r=qeNum(l.rate);return q===null||r===null||isNaN(q)||isNaN(r)?null:qeR2(q*r);}
 function qeOff(l){return l.opt&&!l.chosen;} /* in brackets, not in the total */
 function qeUsed(l){return !!(l.desc||l.code||l.qty!==''||l.rate!=='');}
@@ -6202,8 +6185,8 @@ function qeRowsHtml(){
     return '<tr data-r="'+i+'"'+(qeOff(l)?' class="opt"':'')+'><td class="ln">'+(i+1)+'</td>'+
       '<td class="d" data-n="Line '+(i+1)+'"><textarea class="c" rows="1" data-f="desc" placeholder="'+(P||q.type==='Manpower'?'Pick a '+(q.type==='Manpower'?'worker type':'scope')+' or type it':'Pick an item or type it')+'" maxlength="500" aria-label="Line '+(i+1)+' description">'+esc(l.desc)+'</textarea>'+
         '<div class="qe-tags">'+(l.code&&(qeItem(l.code)||{}).pic?qthImg(l.code):'')+(l.code?'<span class="code">'+esc(l.code)+'</span>':'')+(l.opt?'<span class="o">'+(l.chosen?'Optional — chosen by the client (in the total)':'Optional — not in the total')+'</span>':'')+(l.basis==='lump'?'<span>Lump sum</span>':'')+'</div></td>'+
-      '<td class="sz">'+(qeTubeEd(l)?qeTubeCell(l,i):P?'<div class="qe-szw"><input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?qeSzAt(l):' readonly placeholder="📐 measure" title="From the measure (📐)"')+' aria-label="Line '+(i+1)+' size"><button type="button" class="mini" data-a="dim" title="Measure: L × H = m², L × W × H = m³" aria-label="Measure line '+(i+1)+'">📐</button></div>':
-        '<input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?' maxlength="40" placeholder="L x W x H" title="Length and width are set by the tower; change the height (3 to 11 m), e.g. 2.0 mL x 1.35 mW x 6.0 mH"':' readonly title="From the item"')+' aria-label="Line '+(i+1)+' size">')+'</td>'+
+      '<td class="sz">'+(P?'<div class="qe-szw"><input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?qeSzAt(l,i):' readonly placeholder="📐 measure" title="From the measure (📐)"')+' aria-label="Line '+(i+1)+' size">'+qeSzList(l,i)+'<button type="button" class="mini" data-a="dim" title="Measure: L × H = m², L × W × H = m³" aria-label="Measure line '+(i+1)+'">📐</button></div>':
+        '<input class="c" data-f="size" value="'+esc(l.size)+'"'+(qeSzEd(l)?qeSzAt(l,i):' readonly title="From the item"')+' aria-label="Line '+(i+1)+' size">'+qeSzList(l,i)+'')+'</td>'+
       '<td class="q"><input class="c n" data-f="qty" inputmode="decimal" value="'+esc(l.qty)+'"'+(l.basis==='lump'||l.dim?' readonly':'')+' aria-label="Line '+(i+1)+' quantity"></td>'+
       '<td class="u"><select class="c" data-f="unit" aria-label="Line '+(i+1)+' unit">'+qeUnitOpts(l.unit)+'</select></td>'+
       (M?'<td class="ra"><input class="c n" data-f="rate" inputmode="decimal" value="'+esc(l.rate)+'" aria-label="Line '+(i+1)+' rate"></td><td class="am r" data-am>'+(a===null?'—':(qeOff(l)?'(':'')+tk(a)+(qeOff(l)?')':''))+'</td>':'')+
@@ -6254,7 +6237,6 @@ function qeBindRows(){
   var tb=document.getElementById('qerows'),q=QE.q;
   [].forEach.call(tb.querySelectorAll('textarea.c'),qeGrow);
   tb.oninput=function(e){var f=e.target.getAttribute('data-f');if(!f||e.target.readOnly)return;var tr=e.target.closest('tr'),i=+tr.getAttribute('data-r'),l=q.lines[i];
-    if(f==='tod'||f==='tth'){if(e.target.tagName==='SELECT')qeTubeSet(i,f.slice(1),e.target.value);return;}
     if(f==='unit'&&e.target.value!==l.unit&&(l.basis==='lump'||(l.dim&&qeBaseUnit(e.target.value)!==qeBaseUnit(l.unit)))){ /* any unit on any line: another unit ends lump sum / the measure (qty typed) */
       l.unit=e.target.value;l.basis='unit';if(l.dim)l.size='';l.dim=null;QE.dirty=true;qeRedrawRows([i,'qty']);return;}
     l[f]=e.target.value;QE.dirty=true;
@@ -6266,7 +6248,6 @@ function qeBindRows(){
   tb.onkeydown=function(e){
     var t=e.target,f=t.getAttribute&&t.getAttribute('data-f');if(!f)return;
     if(f==='desc'&&qePickKey.call(t,e))return;
-    if(f==='tod'||f==='tth'){if(e.key==='Enter'&&t.tagName==='INPUT'){e.preventDefault();qeTubeSet(+t.closest('tr').getAttribute('data-r'),f.slice(1),t.value);}return;}
     if(e.key==='Enter'&&!e.shiftKey&&!(f==='desc'&&e.altKey)){
       var i=+t.closest('tr').getAttribute('data-r');
       e.preventDefault();
@@ -6274,9 +6255,8 @@ function qeBindRows(){
       if(i===q.lines.length-1)qeAddRow();else{var nx=tb.querySelector('tr[data-r="'+(i+1)+'"] [data-f="'+f+'"]');if(nx)nx.focus();}
     }
   };
-  tb.onchange=function(e){var f=e.target.getAttribute('data-f');if((f==='tod'||f==='tth')&&e.target.tagName==='INPUT'&&e.target.isConnected)qeTubeSet(+e.target.closest('tr').getAttribute('data-r'),f.slice(1),e.target.value);};
   tb.onclick=function(e){var b=e.target.closest?e.target.closest('[data-a]'):null;if(!b)return;var i=+b.closest('tr').getAttribute('data-r'),a=b.getAttribute('data-a');
-    if(a==='addod'||a==='addth'){q.lines[i].add=a.slice(3);return qeRedrawRows([i,'t'+a.slice(3)]);}
+    
     if(a==='del')return qeDelRow(i);
     if(a==='menu')return qeRowMenu(b,i);
     if(a==='dim')return qeDimDlg(i);
@@ -6454,7 +6434,7 @@ function qeSave(pdf){
   box.innerHTML='';
   var b1=document.getElementById('qesave');if(b1&&b1.disabled)return;
   var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,attention:q.attention.trim()||((qeCust()||{}).contact||''),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,sc:scOk(q.sc),sector:qeSec(q.sector),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
-    lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};if((qeSzEd(l)||(qeTubeEd(l)&&/^(Ø|t\d)/.test(l.size)))&&String(l.size||'').trim())o.size=String(l.size).trim();o.rate=qeNum(l.rate)||0;return o;})};
+    lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};var xs=qeItem(l.code);if(qeSzEd(l)&&String(l.size||'').trim()&&(qeTower(xs)||!xs||String(l.size).trim()!==String(xs.size||'')))o.size=String(l.size).trim();o.rate=qeNum(l.rate)||0;return o;})};
   var cu=qeCust(),si=qeSite(),s={d:d,q:JSON.parse(JSON.stringify(q)),qd:QE.d,cust:cu?cu.name:'',project:si?si.project:'',type:q.type};
   if(!J)J=QE.job={id:++QB.n,busy:false,next:null,pdf:false,no:q.no||'',ev:q.ev};
   if(pdf)J.pdf=true;

@@ -10,7 +10,7 @@
           var sp = oQePdfGrid_(db, r.no, PDF_SPECS.Quote(db, r.no)), g = sp.blocks.filter(function (x) { return x.t === 'grid' && x.cols && x.cols[2] && x.cols[2].h === 'Size'; })[0];
           EQ('B43-2 the PDF shows the size in Size, not in the name', g.rows[0].slice(1, 3).join('|'), NM + '|' + SZ);
           var ql = db.rows('QuoteLines').filter(function (l) { return String(l.QuoteNo) === String(r.no); })[0];
-          EQ('B43-3 an invoice line carries the tube size; other lines are unchanged', [lineDesc_(ql), lineDesc_({ Description: 'A', SizeText: '6 m' }), lineDesc_({ Description: 'B' })].join('|'), NM + ' · ' + SZ + '|A|B');
+          EQ('B43-3 an invoice line carries the tube size; other lines are unchanged', [lineDesc_(ql), lineDesc_({ Description: 'A', SizeText: '6 m' }), lineDesc_({ Description: 'B' })].join('|'), NM + ' · ' + SZ + '|A · 6 m|B');
           var o = { Unit: ['pc'] }; uiFeetFix_(o);
           EQ('B43-4 kg is offered when the Lists column lacks it', o.Unit.indexOf('kg') >= 0, true);
         } catch (e) { eq('B43 block threw after ' + LAST, String(e && e.stack || e).slice(0, 400), ''); } })();

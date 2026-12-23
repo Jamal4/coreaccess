@@ -3534,7 +3534,7 @@ function oQeArgs_(db, d, q, env) {
       if (o.RateBasis && !(qfDim_(o, i).qty > 0 && qfDim_(o, i).qty <= 1e7 && qfDim_(o, i).qty * rate <= 1e12)) oFail_('BADINPUT|' + n + 'size');
       if (o.RateBasis && units.indexOf(qfDim_(o, i).unit) < 0) oFail_('BADINPUT|' + n + 'unit');
     }
-    if (o.DimL === '' && (oQeTube_(items[code]) || (!lump && oQeTower_(items[code]))) && l.size != null && l.size !== '') o.SizeText = oCell_(oQeTxt_(l.size, 40, n + 'size')); // B37: a tower set's own size (height), typed
+    if (o.DimL === '' && !lump && l.size != null && l.size !== '') o.SizeText = oCell_(oQeTxt_(l.size, 40, n + 'size')); // B37 / B45: any line's Size can be typed
     return o;
   });
   if (!att && !blank(cu.ContactPerson)) att = oUncell_(cu.ContactPerson).trim() + (blank(cu.Designation) ? '' : ', ' + oUncell_(cu.Designation).trim()); // here, as text (qfSaveQuoteFull_ would copy it raw)
