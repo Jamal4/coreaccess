@@ -5,6 +5,7 @@
 4. Repo mirror: `ops/plan/` in Jamal4/coreaccess holds the same files (project: `claude/ops/plan/`) — keep both equal at each commit.
 
 ## LOCKED (short — details in the archive)
+- B46: Size column on all item lists, names carry no size (V194, 23 Dec 2026).
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
 - Live: main deployment `AKfycbzuf7yk…` = **V162** (B31–B34 go-live V161 `bb61de1` + dialog button "Next" `3c87e0e`, 10 Dec 2026; rollback V157 = the version before B31–B34). Repo main = PR #63–#66 merged in order. Speed cache cleared after install.
 - **Banner go-live LIVE 10 Dec 2026**: main deployment = **V166** (banner-only `ae5bdda`; `/office/` page on the site via PR #68/#69). Rollback V162. Staff link = https://www.coreaccesseng.com/office/ (no Google bar). Incident: V163 guard locked everyone out (rolled back at once, fixed, tested on TEST first, then V166).
