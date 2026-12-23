@@ -109,6 +109,7 @@ var UI_LISTS_DEFAULT_ = {
 function uiFeetFix_(out) { // B42: ft / sq ft / cu ft are always in the Unit list (a live Lists › Unit column may lack them: no database edit needed), listed next to m³ (at the end when there is no m³)
   var u = (out.Unit || []).filter(function (x) { return UI_FEET_.indexOf(x) < 0; }), k = u.indexOf('m³');
   out.Unit = k < 0 ? u.concat(UI_FEET_) : u.slice(0, k + 1).concat(UI_FEET_, u.slice(k + 1));
+  if (out.Unit.indexOf('kg') < 0) out.Unit.push('kg'); // B43: kg is always offered too
   return out;
 }
 function uiLists_(db) {

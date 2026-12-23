@@ -494,6 +494,7 @@ function hireUnits(db, job, q, start, end) {
   return units;
 }
 function tag_(a, b) { return fmtDay(a) + ' to ' + fmtDay(b); }
+function lineDesc_(l) { var s = String(l.SizeText == null ? '' : l.SizeText).trim(); return /^Ø/.test(s) ? l.Description + ' · ' + s : l.Description; } // B43: a tube's size is not in its name, so the invoice line carries it
 function lineName_(l) { return String(l.Description).split(' · ')[0]; }
 function chargedMonths_(u, lines, t) {
   return sum(lines.filter(function (l) { return String(l.ItemCode) === String(u.code) && lineName_(l) === u.name && (!t || String(l.Description).indexOf(t) >= 0); }),
@@ -523,7 +524,7 @@ function oneOffLines_(db, q, job) {
     if (num(l.Months) > 0 || isMilestone(l) || /^(Daily|Weekly)$/.test(String(l.Billing || ''))) return false; // a per-day / per-week line is not a one-off charge (invoice it by hand)
     var it = find(items, 'ItemCode', l.ItemCode);
     return !(job.HireBasis === 'Item' && it && it.StockTracked === 'Yes');
-  }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: l.Description, Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }; });
+  }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: lineDesc_(l), Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }; });
 }
 function voLines_(db, job) {
   var invs = db.rows('Invoices').filter(function (i) { return i.JobNo === job.JobNo && i.Status !== 'Cancelled'; }).map(function (i) { return i.InvNo; });
@@ -697,7 +698,7 @@ function invoiceFromQuote(db, jobNo, o) {
   if (qtMp_(String(job.JobType || q.QuoteType || ''))) throw new Error(jobNo + ': Manpower / Subcontract work is billed from its timesheet entries, not from the quote'); // B40
   var ex = db.rows('Invoices').filter(function (i) { return i.JobNo === jobNo && i.Status !== 'Cancelled' && (i.Kind === 'Sale' || i.Kind === 'Service'); });
   if (ex.length && !o.force) throw new Error(jobNo + ' already invoiced: ' + ex[0].InvNo);
-  var lines = quoteLines(db, q.QuoteNo).filter(function (l) { return !isMilestone(l); }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: l.Description, Unit: l.Unit, Qty: num(l.Qty), Months: blank(l.Months) ? '' : num(l.Months), Rate: num(l.Rate) }; });
+  var lines = quoteLines(db, q.QuoteNo).filter(function (l) { return !isMilestone(l); }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: lineDesc_(l), Unit: l.Unit, Qty: num(l.Qty), Months: blank(l.Months) ? '' : num(l.Months), Rate: num(l.Rate) }; });
   lines = lines.concat(voLines_(db, job));
   if (!lines.length) throw new Error(q.QuoteNo + ' has no selected lines outside milestones');
   return makeInvoice_(db, job, job.JobType === 'Sale' ? 'Sale' : 'Service', o.date ? toDate(o.date) : today(), null, null, lines);
