@@ -221,11 +221,13 @@ function specInvoice(db, invNo) {
   var lines = db.rows('InvoiceLines').filter(function (l) { return l.InvNo === invNo; });
   if (!lines.length) throw new Error(invNo + ' has no lines');
   var withDur = lines.some(function (l) { return num(l.Months) > 0; }), cols = priceCols_(withDur);
-  var rows = lines.map(function (l, i) {
-    var r = [String(i + 1), dash(l.Description), dash(l.Unit), qtyTxt(l.Qty)];
+  var items = db.rows('Items'), sz = [], rows = lines.map(function (l, i) {
+    var p = oSzSplit_(l.Description, find(items, 'ItemCode', l.ItemCode)); sz.push(p.size); // B46
+    var r = [String(i + 1), dash(p.name), dash(l.Unit), qtyTxt(l.Qty)];
     if (withDur) r.push(num(l.Months) > 0 ? qtyTxt(l.Months) + ' month' + (num(l.Months) === 1 ? '' : 's') : '—');
     r.push(tk(l.Rate), tk(lineAmt(l))); return r;
   });
+  cols = oSzCol_(cols, rows, 1, sz, withDur ? 62 : 70);
   var sub = r2(sum(lines, lineAmt)), adv = num(inv.AdvanceAdjusted), inc = vatIncl_(inv), nv = !inc && !num(inv.VATPct), s = sums_(sub, inv.VATPct, [['Total (BDT)', '']], inc);
   s.rows[2][1] = tk(s.total);
   if (adv) s.rows.push(['Less: advance adjusted', '(' + tk(adv) + ')']);
@@ -281,12 +283,12 @@ function specChallan(db, no) {
   if (!lines.length) throw new Error(no + ' has no lines');
   var ret = c.Kind === 'Return', loc = function (id) { var l = find(db.rows('Locations'), 'LocID', id); return l ? l.Name : dash(id); };
   var cols = ret
-    ? [{ h: 'No.', w: 26, al: 'C' }, { h: 'Item code', w: 70 }, { h: 'Description', w: 150 }, { h: 'Unit', w: 32 }, { h: 'Qty', w: 38, al: 'R' }, { h: 'Good', w: 38, al: 'R' }, { h: 'Damaged', w: 44, al: 'R' }, { h: 'Lost', w: 34, al: 'R' }, { h: 'Remarks', w: 50 }]
+    ? [{ h: 'No.', w: 26, al: 'C' }, { h: 'Item code', w: 60 }, { h: 'Description', w: 110 }, { h: 'Size / spec.', w: 60 }, { h: 'Unit', w: 30 }, { h: 'Qty', w: 36, al: 'R' }, { h: 'Good', w: 36, al: 'R' }, { h: 'Damaged', w: 44, al: 'R' }, { h: 'Lost', w: 30, al: 'R' }, { h: 'Remarks', w: 50 }]
     : [{ h: 'No.', w: 26, al: 'C' }, { h: 'Item code', w: 72 }, { h: 'Description', w: 150 }, { h: 'Size / spec.', w: 66 }, { h: 'Unit', w: 32 }, { h: 'Qty', w: 44, al: 'R' }, { h: 'Condition / remarks', w: 92 }]; // D1: as the 31 Oct template
   var kg = 0, qty = 0;
   var rows = lines.map(function (l, i) {
     var it = find(items, 'ItemCode', l.ItemCode) || {}; qty += num(l.Qty); kg += num(l.Qty) * num(it.WeightKg);
-    var r = ret ? [String(i + 1), dash(l.ItemCode), dash(it.Name) + (blank(oChSize_(db, c, l, it)) ? '' : ', ' + oChSize_(db, c, l, it)), dash(it.Unit), qtyTxt(l.Qty)] : [String(i + 1), dash(l.ItemCode), dash(it.Name), dash(oChSize_(db, c, l, it)), dash(it.Unit), qtyTxt(l.Qty)];
+    var r = [String(i + 1), dash(l.ItemCode), dash(it.Name), dash(oChSize_(db, c, l, it)), dash(it.Unit), qtyTxt(l.Qty)];
     if (ret) { var d = num(l.QtyDamaged), lo = num(l.QtyLost); r.push(qtyTxt(blank(l.QtyGood) ? num(l.Qty) - d - lo : l.QtyGood), d ? qtyTxt(d) : '—', lo ? qtyTxt(lo) : '—'); }
     r.push(blank(l.Remarks) ? '' : String(l.Remarks)); return r;
   });
@@ -339,7 +341,8 @@ function specPO(db, poNo) {
   var lines = db.rows('POLines').filter(function (l) { return l.PONo === poNo; });
   if (!lines.length) throw new Error(poNo + ' has no lines');
   var items = db.rows('Items'), cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 62 }, { h: 'Description', w: 162 }, { h: 'Unit', w: 38 }, { h: 'Qty', w: 45, al: 'R' }, { h: 'Rate (BDT)', w: 62, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
-  var rows = lines.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}; var a = r2(num(l.Qty) * num(l.Rate)); return [String(i + 1), dash(l.ItemCode), blank(l.Description) ? dash(oItName_(it)) : String(l.Description), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), tk(l.Rate), tk(a)]; });
+  var sz = [], rows = lines.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}, p = oSzSplit_(blank(l.Description) ? oItName_(it) : l.Description, it); sz.push(p.size); var a = r2(num(l.Qty) * num(l.Rate)); return [String(i + 1), dash(l.ItemCode), dash(p.name), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), tk(l.Rate), tk(a)]; });
+  cols = oSzCol_(cols, rows, 2, sz, 66);
   var sub = r2(sum(lines, function (l) { return r2(num(l.Qty) * num(l.Rate)); })), s = sums_(sub, po.VATPct);
   var dl = find(db.rows('Locations'), 'LocID', po.DeliverTo), to = dl ? (dl.LocID === LOC.YARD ? 'Our yard: ' + S(db, 'YardAddress', '') : dl.Type === 'Site' ? 'Site: ' + siteTxt_(db, dl.SiteID) : dl.Name) : dash(po.DeliverTo);
   var b = [{ t: 'title', text: 'PURCHASE ORDER' },
@@ -360,13 +363,14 @@ function specNote(db, noteNo) {
   var dm = cn ? [] : db.rows('Damage').filter(function (d) { return d.DNNo === noteNo; }), items = db.rows('Items'), cols, rows, sub;
   if (dm.length) {
     cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 160 }, { h: 'Return challan', w: 90 }, { h: 'Damaged / lost', w: 70, al: 'R' }, { h: 'Rate (BDT)', w: 49, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
-    rows = []; var tot = 0, rate = function (d, k, live) { return blank(d[k]) ? num(live) : num(d[k]); }; // B29: the rate stored on the damage row when the note was made (older notes: Items)
+    rows = []; var sz = [], tot = 0, rate = function (d, k, live) { return blank(d[k]) ? num(live) : num(d[k]); }; // B29: the rate stored on the damage row when the note was made (older notes: Items)
     dm.forEach(function (d) {
       var it = find(items, 'ItemCode', d.ItemCode) || {}, rr = rate(d, 'DNRepairRate', it.RepairRate), lr = rate(d, 'DNLossRate', it.ReplacementCost);
-      if (num(d.QtyDamaged)) { tot += num(d.QtyDamaged) * rr; rows.push(['', dash(oItName_(it)) + ' — repair', dash(d.ChallanNo), qtyTxt(d.QtyDamaged) + ' damaged', tk(rr), tk(num(d.QtyDamaged) * rr)]); }
-      if (num(d.QtyLost)) { tot += num(d.QtyLost) * lr; rows.push(['', dash(oItName_(it)) + ' — replacement', dash(d.ChallanNo), qtyTxt(d.QtyLost) + ' lost', tk(lr), tk(num(d.QtyLost) * lr)]); }
+      if (num(d.QtyDamaged)) { tot += num(d.QtyDamaged) * rr; rows.push(['', dash(it.Name) + ' — repair', dash(d.ChallanNo), qtyTxt(d.QtyDamaged) + ' damaged', tk(rr), tk(num(d.QtyDamaged) * rr)]); sz.push(oQeTower_(it) ? '' : it.Size); }
+      if (num(d.QtyLost)) { tot += num(d.QtyLost) * lr; rows.push(['', dash(it.Name) + ' — replacement', dash(d.ChallanNo), qtyTxt(d.QtyLost) + ' lost', tk(lr), tk(num(d.QtyLost) * lr)]); sz.push(oQeTower_(it) ? '' : it.Size); }
     });
     rows.forEach(function (r, i) { r[0] = String(i + 1); });
+    cols = oSzCol_(cols, rows, 1, sz, 60);
   }
   if (dm.length && Math.abs(r2(tot) - r2(num(n.Amount))) > 0.015) dm = []; // lines that don't add up to the stored amount (an older note whose item rates changed since): one line, the stored amount
   if (!dm.length) {
@@ -788,7 +792,7 @@ function selfTestPdf() {
     eq('P30 milestone invoice line', /Stage 1: Erection complete · 40% of/.test(JSON.stringify(specs[6].blocks)), true);
     eq('P31 challan weight 50×10.5 + 20×15', /Approx\. weight:  825 kg/.test(JSON.stringify(specs[7].blocks)), true);
     var rg = specs[8].blocks.filter(function (b) { return b.t === 'grid'; })[0].rows[0];
-    eq('P32 return challan good/damaged/lost', rg.slice(4, 8).join(' '), '20 18 1 1');
+    eq('P32 return challan good/damaged/lost', rg.slice(5, 9).join(' '), '20 18 1 1'); // B46: after the Size column
     eq('P33 PO total words', /Taka Thirty-One Thousand Fifty only/.test(JSON.stringify(specs[9].blocks)), true);
     var dg = specs[10].blocks.filter(function (b) { return b.t === 'grid'; })[0].rows;
     eq('P34 debit note damage lines', dg.map(function (r) { return r[5]; }).join(' '), '200.00 1,500.00');

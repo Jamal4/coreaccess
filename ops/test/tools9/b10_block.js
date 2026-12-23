@@ -80,7 +80,7 @@
             var q7 = R('CAE/RFQ/2026/002') ? 'CAE/RFQ/2026/002' : '', sp = PDF_SPECS.RFQ(db, q1.no), g = sp.blocks.filter(function (b) { return b.t === 'grid'; })[0];
             sent.length = 0; rc(); var m7 = officeRfqEmail(tP, q7, { note: 'Urgent' });
             EQ('B10-7 RFQ PDF: title, rate column blank, no sign block of ours, footer code CAE-PR-F02 (in the register); email = one per supplier with an email, the other listed; Draft -> Sent; again at once refused',
-              [sp.blocks[0].text, g.cols[5].h, g.rows[0][5] === '' && g.rows[1][5] === '', sp.blocks[sp.blocks.length - 1].text, sp.docCtl ? sp.docCtl.code : '-', !!find(db.rows(ODOC_REG_), 'Code', 'CAE-PR-F02'), !!officeRfqPdf(tP, q1.no).url,
+              [sp.blocks[0].text, g.cols[g.cols.length - 2].h, g.rows[0][g.cols.length - 2] === '' && g.rows[1][g.cols.length - 2] === '', sp.blocks[sp.blocks.length - 1].text, sp.docCtl ? sp.docCtl.code : '-', !!find(db.rows(ODOC_REG_), 'Code', 'CAE-PR-F02'), !!officeRfqPdf(tP, q1.no).url,
                 m7.sent.join(), m7.none.join(), sent.length, sent[0].split('~').slice(0, 2).join('~'), m7.st, E(function () { rc(); officeRfqEmail(tP, q7, {}); })].join('|'),
               'REQUEST FOR QUOTATION|Your rate (BDT)|true|Computer-generated document — no signature required.|CAE-PR-F02|true|true|SUP-0901|SUP-0902|1|sales@pipe.test~Request for quotation ' + q7 + '|Sent|SENTNOW');
             rc(); var e7 = officeRfqSave(tP, { no: q7, ev: R(q7).ev, date: '2026-11-18', sups: ['SUP-0901'], lines: [{ id: R(q7).lines[1].id, item: 'RL-STD-20', qty: 25 }] }), v7 = R(q7);

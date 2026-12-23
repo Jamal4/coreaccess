@@ -1589,8 +1589,25 @@ function oQeTube_(it) {
   var n = it ? oUncell_(it.Name) : '', c = it && it.Category != null ? String(it.Category).trim() : '';
   return /metal deck/i.test(n) || (c === 'Ringlock' && /standard|ledger|diagonal/i.test(n)) || (/\btube\b/i.test(n) && (c === 'Tube & coupler' || /\bOD\s*\d/i.test(n)));
 }
-// B44: where a document has one text for an item (no Size column), the size follows the name
-function oItName_(it) { var n = it ? String(it.Name || '') : '', s = it && !blank(it.Size) && !oQeTower_(it) ? String(it.Size) : ''; return n && s && n.indexOf(s) < 0 ? n + ', ' + s : n; }
+// B46: a line is a name and a size. Stored text is "Name · Size[ · more]"; screens and PDFs show the two apart.
+var OSZ_RE_ = /^(Ø\s*)?\d[\d.,]*\s*(×\s*\d[\d.,]*\s*)*(mm|cm|m|mH|mW|mL|in|inch|ft|kg)$/;
+function oItName_(it) { var n = it ? String(it.Name || '') : '', s = it && !blank(it.Size) && !oQeTower_(it) ? String(it.Size) : ''; return n && s && n.indexOf(s) < 0 ? n + ' · ' + s : n; }
+function oSzSplit_(desc, it) {
+  var d = String(desc == null ? '' : desc).trim(), s = it && !blank(it.Size) && !oQeTower_(it) ? String(it.Size).trim() : '';
+  if (s) { var seps = [' · ', ', '];
+    for (var j = 0; j < seps.length; j++) { var i = d.indexOf(seps[j] + s), e = i + seps[j].length + s.length; if (i > 0 && (e === d.length || d.slice(e, e + 3) === ' · ')) return { name: d.slice(0, i) + d.slice(e), size: s }; } }
+  var p = d.split(' · ');
+  for (var k = 1; k < p.length; k++) if (OSZ_RE_.test(p[k])) { var z = p.splice(k, 1)[0]; return { name: p.join(' · '), size: z }; }
+  return { name: d, size: '' };
+}
+// B46: put a Size column after column `at` (taken out of its width); nothing is added when no line has a size
+function oSzCol_(cols, rows, at, sizes, w) {
+  if (!sizes.some(function (x) { return !blank(x); })) return cols;
+  var c = {}; Object.keys(cols[at]).forEach(function (k) { c[k] = cols[at][k]; }); c.w -= w;
+  cols.splice(at, 1, c, { h: 'Size', w: w });
+  rows.forEach(function (r, i) { r.splice(at + 1, 0, blank(sizes[i]) ? '—' : String(sizes[i])); });
+  return cols;
+}
 // B44: a challan shows the sizes quoted for that item (its quote, or its job's quote); else the item's Size
 function oChSize_(db, c, l, it) {
   var j = blank(c.JobNo) ? null : find(db.rows('Jobs'), 'JobNo', c.JobNo), qno = !blank(c.QuoteNo) ? c.QuoteNo : j ? j.QuoteNo : '', out = [];
@@ -4811,7 +4828,7 @@ function officeInvGet(token, no) {
   var m = oStMap_(); db.rows('Allocations').forEach(function (x) { if (String(x.DocType) === 'INV' && String(x.DocNo) === n) { var k = String(x.PayID); m[k] = r2((m[k] || 0) + num(x.Amount)); } });
   var ms = db.hasTab('Milestones') ? db.rows('Milestones').filter(function (s) { return String(s.InvNo) === n; }).map(function (s) { return num(s.StageNo); }) : [];
   return { inv: oArInvOut_(db, i, SU, oArNet_(db), X), stages: ms, cev: oB32InvEv_(db, i), rows: ls.length,
-    lines: ls.map(function (l) { return { code: oUncell_(l.ItemCode), desc: oUncell_(l.Description), unit: oUncell_(l.Unit), qty: num(l.Qty), months: blank(l.Months) ? '' : num(l.Months), rate: num(l.Rate), amt: lineAmt(l) }; }),
+    lines: ls.map(function (l) { var p = oSzSplit_(oUncell_(l.Description), find(db.rows('Items'), 'ItemCode', l.ItemCode)); return { code: oUncell_(l.ItemCode), desc: oUncell_(l.Description), nm: p.name, sz: p.size, unit: oUncell_(l.Unit), qty: num(l.Qty), months: blank(l.Months) ? '' : num(l.Months), rate: num(l.Rate), amt: lineAmt(l) }; }),
     al: Object.keys(m).filter(function (k) { return Math.abs(m[k]) > 0.005; }).sort().map(function (k) { var p = ps[k] || {}; return { pay: k, amt: m[k], d: oDay_(p.PayDate), st: String(p.ChequeStatus || '') }; }) };
 }
 function oArMadeBy_(db, nos, L) { var by = oCell_(String(L.name || L.email)); nos.forEach(function (n) { var r = find(db.rows('Invoices'), 'InvNo', n); if (r && blank(r.MadeBy)) db.update('Invoices', r, { MadeBy: by }); }); }
@@ -5645,17 +5662,17 @@ function officePoList(token) {
   var pos = db.rows('POs').filter(function (p) { return !blank(p.PONo); }).map(function (p) {
     var no = String(p.PONo), g = oB10Got_(db, no), ls = lines[no] || [], st = String(p.Status || 'Draft'), sub = r2(ls.reduce(function (s, l) { return s + r2(num(l.Qty) * num(l.Rate)); }, 0));
     var o = { no: no, d: oDay_(p.PODate), sup: String(p.SupID || ''), job: oUncell_(p.JobNo), to: String(p.DeliverTo || ''), st: st, rfq: oUncell_(p.RFQNo), notes: oUncell_(p.Notes), by: oUncell_(p.MadeBy), reason: oUncell_(p.CancelReason), pdf: !blank(p.PDF),
-      ev: oB10PoEv_(db, p), bills: bills[no] || [], lines: ls.map(function (l) { var c = String(l.ItemCode || ''), x = { id: String(l.LineID), item: c, desc: oUncell_(l.Description), unit: oUncell_(l.Unit), q: num(l.Qty), stock: !!tr[c], got: r2(g[c] || 0) }; if (M) x.rate = num(l.Rate); return x; }) };
+      ev: oB10PoEv_(db, p), bills: bills[no] || [], lines: ls.map(function (l) { var c = String(l.ItemCode || ''), p = oSzSplit_(oUncell_(l.Description), find(db.rows('Items'), 'ItemCode', c)), x = { id: String(l.LineID), item: c, desc: oUncell_(l.Description), nm: p.name, sz: p.size, unit: oUncell_(l.Unit), q: num(l.Qty), stock: !!tr[c], got: r2(g[c] || 0) }; if (M) x.rate = num(l.Rate); return x; }) };
     if (M) { var vp = num(p.VATPct); o.vat = r2(vp * 100); o.sub = sub; o.vatAmt = r2(sub * vp); o.tot = r2(sub + o.vatAmt); }
     if (M && st !== 'Cancelled') ls.forEach(function (l) { var c = String(l.ItemCode || ''), dn = oQDn_(p.PODate) || 0; if (c && (!last[c] || dn >= last[c].d)) last[c] = { d: dn, r: num(l.Rate), s: String(p.SupID || '') }; }); // the last rate paid per item
     return o; });
   var rfqs = !db.hasTab('RFQs') ? [] : db.rows('RFQs').filter(function (r) { return !blank(r.RFQNo); }).map(function (r) {
     var no = String(r.RFQNo), o = { no: no, d: oDay_(r.RFQDate), due: oDay_(r.DueDate), job: oUncell_(r.JobNo), to: String(r.DeliverTo || ''), sups: oUncell_(r.Sups).split(/\s+/).filter(Boolean), st: String(r.Status || 'Draft'), pos: oUncell_(r.POs).split(/\s+/).filter(Boolean),
-      notes: oUncell_(r.Notes), by: oUncell_(r.MadeBy), reason: oUncell_(r.CancelReason), pdf: !blank(r.PDF), ev: oB10RfqEv_(db, r), lines: oB10RLines_(db, no).map(function (l) { return { id: String(l.RLineID), item: String(l.ItemCode || ''), desc: oUncell_(l.Description), unit: oUncell_(l.Unit), q: num(l.Qty) }; }) };
+      notes: oUncell_(r.Notes), by: oUncell_(r.MadeBy), reason: oUncell_(r.CancelReason), pdf: !blank(r.PDF), ev: oB10RfqEv_(db, r), lines: oB10RLines_(db, no).map(function (l) { var p = oSzSplit_(oUncell_(l.Description), find(db.rows('Items'), 'ItemCode', l.ItemCode)); return { id: String(l.RLineID), item: String(l.ItemCode || ''), desc: oUncell_(l.Description), nm: p.name, sz: p.size, unit: oUncell_(l.Unit), q: num(l.Qty) }; }) };
     o.replies = oB10Prices_(db, no).map(function (p) { var x = { sup: String(p.SupID), line: String(p.RLineID), ref: oUncell_(p.Ref), days: blank(p.Days) ? null : num(p.Days), notes: oUncell_(p.Notes), has: !blank(p.Rate) }; if (M) x.rate = blank(p.Rate) ? null : num(p.Rate); return x; });
     return o; });
   var sups = db.rows('Suppliers').filter(function (s) { return !blank(s.SupID); }).map(function (s) { var o = { id: String(s.SupID), name: oUncell_(s.Name), email: oUncell_(s.Email), phone: oUncell_(s.Phone) }; if (String(s.Status) === 'Inactive') o.off = true; return o; });
-  var items = db.rows('Items').filter(function (i) { return !blank(i.ItemCode) && oStSt_(i) === 'Active'; }).map(function (i) { var c = String(i.ItemCode), o = { code: c, name: oUncell_(i.Name), unit: oUncell_(i.Unit), stock: !!tr[c], sup: oUncell_(i.PrefSupID) }; if (M && last[c]) { o.last = last[c].r; o.lastSup = last[c].s; } return o; });
+  var items = db.rows('Items').filter(function (i) { return !blank(i.ItemCode) && oStSt_(i) === 'Active'; }).map(function (i) { var c = String(i.ItemCode), o = { code: c, name: oUncell_(i.Name), size: oQeTower_(i) ? '' : oUncell_(i.Size), unit: oUncell_(i.Unit), stock: !!tr[c], sup: oUncell_(i.PrefSupID) }; if (M && last[c]) { o.last = last[c].r; o.lastSup = last[c].s; } return o; });
   var X = oChCtx_(db), jobs = Object.keys(X.jobs).filter(function (n) { return String(X.jobs[n].Status) !== 'Cancelled'; }).sort().map(function (n) { return { no: n, cust: X.cust(X.jobs[n]) }; });
   var locs = Object.keys(oStLocs_(db)).map(function (k) { return oStLocs_(db)[k]; }).filter(function (l) { return ['Yard', 'Site'].indexOf(String(l.Type)) >= 0 && String(l.Status || 'Active') === 'Active'; }).map(function (l) { return { code: String(l.LocID), name: oUncell_(l.Name), type: String(l.Type) }; });
   var dv = num(S(db, 'VATPct', 0.15));
@@ -5831,7 +5848,8 @@ function specRfq_(db, no) {
   var r = must(db, 'RFQs', 'RFQNo', no), ls = db.rows('RFQLines').filter(function (l) { return String(l.RFQNo) === String(no); });
   if (!ls.length) throw new Error(no + ' has no lines');
   var items = db.rows('Items'), cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 62 }, { h: 'Description', w: 170 }, { h: 'Unit', w: 38 }, { h: 'Qty', w: 45, al: 'R' }, { h: 'Your rate (BDT)', w: 66, al: 'R' }, { h: 'Amount (BDT)', w: 73, al: 'R' }];
-  var rows = ls.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}; return [String(i + 1), dash(l.ItemCode), blank(l.Description) ? dash(oItName_(it)) : String(l.Description), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), '', '']; });
+  var sz = [], rows = ls.map(function (l, i) { var it = find(items, 'ItemCode', l.ItemCode) || {}, p = oSzSplit_(blank(l.Description) ? oItName_(it) : l.Description, it); sz.push(p.size); return [String(i + 1), dash(l.ItemCode), dash(p.name), blank(l.Unit) ? dash(it.Unit) : String(l.Unit), qtyTxt(l.Qty), '', '']; });
+  cols = oSzCol_(cols, rows, 2, sz, 66);
   var dl = find(db.rows('Locations'), 'LocID', r.DeliverTo), to = dl ? (dl.LocID === LOC.YARD ? 'Our yard: ' + S(db, 'YardAddress', '') : dl.Type === 'Site' ? 'Site: ' + siteTxt_(db, dl.SiteID) : dl.Name) : dash(r.DeliverTo), co = co_(db);
   var b = [{ t: 'title', text: 'REQUEST FOR QUOTATION' },
     { t: 'pairs', rows: [['To', 'Our suppliers (sent by email)', 'RFQ No.', r.RFQNo], ['Reply by', blank(r.DueDate) ? '—' : longDate(r.DueDate), 'Date', longDate(r.RFQDate)], ['Deliver to', to, 'Job ref.', r.JobNo]] },
