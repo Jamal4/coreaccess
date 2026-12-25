@@ -24,6 +24,7 @@ function tk(x, dp) {
   if (out.charAt(0) === ',') out = out.slice(1);
   return (neg ? '-' : '') + out + (dp ? '.' + p[1] : '');
 }
+function wtTxt_(x) { var n = r3_(num(x)); return Math.abs(n - Math.round(n)) < 1e-9 ? tk(n, 0) : String(n); } // weights: 3 decimals, as billed
 function qtyTxt(x) { var n = num(x); return Math.abs(n - Math.round(n)) < 1e-9 ? tk(n, 0) : String(r2(n)); }
 function pctTxt(x) { var n = r2(num(x) * 100); return (Math.abs(n - Math.round(n)) < 1e-9 ? Math.round(n) : n) + '%'; }
 var ONES_ = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
@@ -126,7 +127,7 @@ function kgGrid_(spec, g, lines, counted) {
   g.rows.forEach(function (r, i) {
     var w = kgs[i], t = w == null ? null : r3_(w * num(lines[i].Qty));
     if (t != null && (!counted || counted[i])) total += t;
-    r.splice(qi + 1, 0, t == null ? '—' : qtyTxt(t)); r.splice(qi, 0, w == null ? '—' : qtyTxt(w));
+    r.splice(qi + 1, 0, t == null ? '—' : wtTxt_(t)); r.splice(qi, 0, w == null ? '—' : wtTxt_(w));
   });
   g.cols = g.cols.map(function (c) { var o = {}; Object.keys(c).forEach(function (k) { o[k] = c[k]; }); return o; });
   g.cols.splice(qi + 1, 0, { h: 'Total wt (kg)', w: 42, al: 'R' }); g.cols.splice(qi, 0, { h: 'Unit wt (kg)', w: 36, al: 'R' });
@@ -139,7 +140,7 @@ function kgGrid_(spec, g, lines, counted) {
   if (si >= 0) g.cols[si].h = 'Specification';
   if (di >= 0) { g.cols[di].h = 'Item'; g.cols[di].w = si >= 0 ? Math.floor((482 - used) / 2) : 482 - used; if (si >= 0) g.cols[si].w = g.cols[di].w; }
   g.cols.forEach(function (c) { if (c.h === 'No.') c.pad = [4, 4, 3, 3]; }); // B52 r5: the heading wrapped with the usual 6 pt sides
-  if (total) spec.blocks.splice(spec.blocks.indexOf(g) + 1, 0, { t: 'p', text: [['Total weight:  ', { bold: true }], [qtyTxt(r3_(total)) + ' kg', {}]], size: 9, before: 4, after: 2 });
+  if (total) spec.blocks.splice(spec.blocks.indexOf(g) + 1, 0, { t: 'p', text: [['Total weight:  ', { bold: true }], [wtTxt_(total) + ' kg', {}]], size: 9, before: 4, after: 2 });
   return spec;
 }
 function r3_(v) { return Math.round(v * 1000) / 1000; }
@@ -319,7 +320,7 @@ function specChallan(db, no) {
   var rows = lines.map(function (l, i) {
     var it = find(items, 'ItemCode', l.ItemCode) || {}, uw = qw[String(l.ItemCode)] || num(it.WeightKg); qty += num(l.Qty); kg += num(l.Qty) * uw;
     var r = [String(i + 1), dash(l.ItemCode), dash(it.Name), dash(oChSize_(db, c, l, it)), dash(it.Unit), qtyTxt(l.Qty)];
-    if (wcol) r.push(uw > 0 ? qtyTxt(r3_(uw * num(l.Qty))) : '—');
+    if (wcol) r.push(uw > 0 ? wtTxt_(uw * num(l.Qty)) : '—');
     if (ret) { var d = num(l.QtyDamaged), lo = num(l.QtyLost); r.push(qtyTxt(blank(l.QtyGood) ? num(l.Qty) - d - lo : l.QtyGood), d ? qtyTxt(d) : '—', lo ? qtyTxt(lo) : '—'); }
     r.push(blank(l.Remarks) ? '' : String(l.Remarks)); return r;
   });

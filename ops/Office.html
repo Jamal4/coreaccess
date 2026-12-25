@@ -2593,7 +2593,7 @@ function chEdit(c0,kind){
     inp.addEventListener('blur',function(){setTimeout(function(){sg.hidden=true;},150);});
     inp.addEventListener('keydown',function(e){if(sg.hidden)return;var b=sg.querySelectorAll('button');
       if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();if(!b.length)return;cur=(cur+(e.key==='ArrowDown'?1:b.length-1)+(cur<0&&e.key==='ArrowUp'?1:0))%b.length;[].forEach.call(b,function(x,k){x.classList.toggle('on',k===cur);});b[cur].scrollIntoView({block:'nearest'});}
-      else if(e.key==='Enter'&&(cur>=0||list.length===1)){e.preventDefault();pick(cur>=0?cur:0);}else if(e.key==='Escape')sg.hidden=true;});
+      else if(e.key==='Enter'&&(cur>=0||list.length===1)){e.preventDefault();if(cur>=0&&b[cur].getAttribute('data-new'))addIt();else pick(cur>=0?cur:0);}else if(e.key==='Escape')sg.hidden=true;});
     sg.addEventListener('mousedown',function(e){var b=e.target.closest('button');if(b){e.preventDefault();if(b.getAttribute('data-new'))addIt();else pick(+b.getAttribute('data-k'));}});}
   function rows(){return [].map.call(box.querySelectorAll('.ch-ol'),function(d){return {d:d,it:itOf(d.querySelector('.li').value),q:d.querySelector('.lq').value.trim()};});}
   function info(){var from=fromV(),sup=g('cesu'),rs=rows(),need=chParts(rs.filter(function(r){return chItem(r.it);}).map(function(r){return {it:r.it,q:+r.q||0};}));supShow();
@@ -3934,7 +3934,7 @@ function arInvCorDlg(i,cev,ls){
       '<div class="tblw"><table class="ltab"><thead><tr><th>Description</th><th>Size</th><th>Unit</th><th class="r">Qty</th><th class="r">Months</th><th class="r">Rate</th><th></th></tr></thead><tbody id="icl">'+ls.map(function(l){return '<tr>'+row(l)+'</tr>';}).join('')+'</tbody></table></div><p><button type="button" class="btn btn-ghost btn-sm" id="icadd">'+ic('plus')+'Add line</button></p>'+
       (i.paid>0.005?'<div class="note">'+ic('alert')+'<span>Tk '+tk(i.paid)+' is received on this invoice. If the new total is lower, the money stays on it as an <b>overpaid</b> credit — release it to another document or refund it afterwards. Nothing is cancelled.</span></div>':''),
     note:'This changes a posted invoice. Receipts stay and follow it; the PDF is replaced'+(i.st!=='Draft'?'; it was sent, so it will be marked <b>corrected after sending</b> — send it again':'')+'.',
-    open:function(){var T=document.getElementById('icl'),IT=[];
+    open:function(){var T=document.getElementById('icl'),IT=[];[].forEach.call(T.rows,function(tr,k){tr._at=k;});
       var fill=function(tr){var s=tr.querySelector('.ldi');if(!s||s._it)return;s._it=1;IT.forEach(function(x){var o=document.createElement('option');o.value=x.code;o.textContent=x.code+' · '+x.name+(x.size?' · '+x.size:'');s.appendChild(o);});
         itSel(s,function(n){IT.push(n);return n.code+' · '+n.name+(n.size?' · '+n.size:'');});
         s.addEventListener('change',function(){var x=IT.filter(function(y){return y.code===s.value;})[0];if(!x)return;tr.querySelector('.lde').value=x.name;tr.querySelector('.lds').value=x.size;tr.querySelector('.ldu').value=x.unit;tr.querySelector('.ldu').dispatchEvent(new Event('input',{bubbles:true}));});};
@@ -3944,12 +3944,12 @@ function arInvCorDlg(i,cev,ls){
     collect:function(){var v=function(x){return document.getElementById(x).value.trim();},d={},l=[];
       if(v('icd')&&!isDay(v('icd')))return {err:'Please check the invoice date.'};if(v('icu')&&!isDay(v('icu')))return {err:'Please check the due date.'};
       var ls2=[],rs=document.querySelectorAll('#icl tr');
-      for(var k=0;k<rs.length;k++){var r=rs[k],t='Line '+(k+1)+': ',ds=r.querySelector('.lde').value.trim(),sz=r.querySelector('.lds').value.trim(),ro=ls[k];
-        if(ro&&ds===String(ro.nm)&&sz===String(ro.sz)&&r.querySelector('.ldu').value.trim()===String(ro.unit)&&r.querySelector('.ldq').value.trim()===String(ro.qty)&&r.querySelector('.ldm').value.trim()===String(ro.months==null?'':ro.months)&&r.querySelector('.ldr').value.trim()===String(ro.rate)&&r.querySelector('.ldk').value.trim()===String(ro.kg==null?'':ro.kg)){ls2.push(Object.assign({desc:ro.desc,unit:ro.unit,qty:+ro.qty,months:ro.months===''||ro.months==null?'':+ro.months,rate:+ro.rate},ro.by?{kg:ro.kg,by:ro.by}:{}));continue;} /* unchanged: kept as stored, never checked again as new input */
+      for(var k=0;k<rs.length;k++){var r=rs[k],t='Line '+(k+1)+': ',ds=r.querySelector('.lde').value.trim(),sz=r.querySelector('.lds').value.trim(),ro=ls[r._at],at=ro?r._at:-1;
+        if(ro&&ds===String(ro.nm)&&sz===String(ro.sz)&&r.querySelector('.ldu').value.trim()===String(ro.unit)&&r.querySelector('.ldq').value.trim()===String(ro.qty)&&r.querySelector('.ldm').value.trim()===String(ro.months==null?'':ro.months)&&r.querySelector('.ldr').value.trim()===String(ro.rate)&&r.querySelector('.ldk').value.trim()===String(ro.kg==null?'':ro.kg)){ls2.push(Object.assign({at:at,desc:ro.desc,unit:ro.unit,qty:+ro.qty,months:ro.months===''||ro.months==null?'':+ro.months,rate:+ro.rate},ro.by?{kg:ro.kg,by:ro.by}:{}));continue;} /* unchanged: kept as stored, never checked again as new input */
         if(!ds)return {err:t+'pick an item from the list, or Add it.'};var q=b32N(r.querySelector('.ldq').value,3);if(q===null||!(q>0))return {err:t+'quantity above 0 (up to 3 decimals).'};
         var mt=r.querySelector('.ldm').value.trim(),m=mt===''?'':b32N(mt,3);if(m!==''&&(m===null||!(m>0)))return {err:t+'months above 0, or leave empty.'};var rt=b32N(r.querySelector('.ldr').value,2);if(rt===null)return {err:t+'rate: a number, up to 2 decimals.'};
         var by=r.querySelector('.ldb').value,kv=by?b32N(r.querySelector('.ldk').value,3):null;if(by==='kg'&&!(kv>0))return {err:t+'unit weight above 0 (up to 3 decimals).'};
-        ls2.push(Object.assign({desc:szJoin(ds,sz),unit:r.querySelector('.ldu').value.trim(),qty:q,months:m,rate:rt},by&&kv!==null?{kg:kv,by:by}:{}));}
+        ls2.push(Object.assign({at:at,desc:szJoin(ds,sz),unit:r.querySelector('.ldu').value.trim(),qty:q,months:m,rate:rt},by&&kv!==null?{kg:kv,by:by}:{}));}
       var mode=v('icv'),pct=mode==='none'?0:b32N(v('icp'),2);if(mode!=='none'&&(pct===null||!(pct>0&&pct<=100)))return {err:'VAT %: above 0, up to 100.'};var adv=b32N(v('ica')||'0',2);if(adv===null)return {err:'Advance set off: a number, up to 2 decimals.'};
       var t2=b32T(ls2,mode,pct/100,adv);if(adv>t2.tot+0.005)return {err:'Advance set off can\'t be more than the total (Tk '+tk(t2.tot)+').'};
       var sg=function(a){return JSON.stringify(a.map(function(x){return [x.desc,x.unit,+x.qty,x.months===''?'':+x.months,+x.rate].concat(x.by?[x.by,+x.kg]:[]);}));};
@@ -6015,7 +6015,7 @@ function qeAdded(it){var o={code:it.code,cat:it.cat,name:it.name,size:it.size,un
 function qeSame(a,b){return a===''||(b!==''&&qeNum(a)===qeNum(b));}
 function qeSetSpec(i,v){var l=QE.q.lines[i];if(!l)return;var old=qeItem(l.code),sibs=qeSibs(l),t=old||sibs[0];v=qeFmt(t,v);var z=qeKey(t,v),hit=z?(old&&qeKey(t,old.size)===z?old:sibs.filter(function(x){return qeKey(t,x.size)===z;})[0]):null;
   l.size=v;
-  if(!old||!hit||hit.code!==old.code){var okg=old&&old.kg!=null?old.kg:'';
+  if(!old||!hit||hit.code!==old.code||l.kg===''||l.rate===''){var okg=old&&old.kg!=null?old.kg:'';
     if(qeSame(l.kg,okg))l.kg=hit&&hit.kg!=null?hit.kg:'';
     if(qeSame(l.rate,qeDef(old,l.by)))l.rate=qeDef(hit,l.by);
     if(hit)l.code=hit.code;}
@@ -6028,8 +6028,8 @@ function qePaint(i){var l=QE.q.lines[i],tr=document.querySelector('#qerows tr[da
   qeSums();}
 /* tube: Ø dia × thickness × length mm; metal deck: thickness. The chips only write the Specification box, anything can be typed */
 var QE_DIA=['48','48.3','48.6'],QE_THK=['2','2.65','2.9','3','3.2','4'],QE_LEN=['1000','1500','2000','2500','3000','4000','5000','6000'],QE_DECK=['1','1.2','1.5'];
-function qeTubeParts(s){var o={d:'',t:'',l:'',x:[]};qeStd(s).v.split('×').forEach(function(p){p=p.trim();if(!p)return;var m;
-  if((m=/^Ø\s*([\d.]+)$/i.exec(p)))o.d=String(+m[1]);else if((m=/^([\d.]+)\s*m$/i.exec(p)))o.l=String(Math.round(m[1]*1000));else if((m=/^(\d{3,5})$/.exec(p)))o.l=m[1];else if((m=/^([\d.]+)\s*(mm)?$/i.exec(p))&&+m[1]<100)o.t=String(+m[1]);else o.x.push(p);});return o;}
+function qeTubeParts(s){var o={d:'',t:'',l:'',x:[]};qeStd(s).v.split('×').forEach(function(p){p=p.trim();if(!p)return;var m,had=[o.d,o.t,o.l].filter(Boolean).length;
+  if((m=/^Ø\s*([\d.]+)$/i.exec(p)))o.d=String(+m[1]);else if((m=/^([\d.]+)\s*m$/i.exec(p)))o.l=String(Math.round(m[1]*1000));else if((m=/^(\d{3,5})$/.exec(p)))o.l=m[1];else if((m=/^([\d.]+)\s*(mm)?$/i.exec(p))&&+m[1]<100)o.t=String(+m[1]);else{o.x.push(p);return;}if([o.d,o.t,o.l].filter(Boolean).length===had)o.dup=1;});return o;}
 function qeTubeTxt(o){var a=[];if(o.d)a.push('Ø'+o.d);if(o.t)a.push(o.t+'mm');if(o.l)a.push(+o.l/1000+'m');return qeStd(a.concat(o.x).join('×')).v;}
 /* B52 r4: one standard, tight form for measures ("2000 mm" / "2 m" -> "2.0m", "3mm" -> "3.0mm"; dia stays "Ø48"); e = why a typed text is wrong. Same as oKgStd_ */
 function qeStd(v){
@@ -6042,7 +6042,7 @@ function qeStd(v){
   if (!e && /\d ?(mn|nm|mmm+|mmn|mnm|nmm|cmm|ccm|mcm|mmt|mt|mts)(?![a-z0-9])/i.test(s)) e = 'unknown unit (use mm or m)';
   if (!e && /Ø(?! ?\.?\d)/.test(s)) e = 'Ø needs a number';
   s = s.replace(/\b(?:diameter|dia\.?) ?(?=\d)/gi, 'Ø').replace(/Ø /g, 'Ø');
-  var num1 = function (n) { var t = String(Math.round(n * 1000) / 1000); return t.indexOf('.') < 0 ? t + '.0' : t; };
+  var num1 = function (n) { var t = String(Math.round(n * 1e6) / 1e6); return t.indexOf('.') < 0 ? t + '.0' : t; };
   s = s.replace(/(Ø)?(\d*\.?\d+) ?(mm|cm|m)(?![a-z0-9²³])/gi, function (m, dia, n, u) {
     u = u.toLowerCase(); n = +n;
     if (!e && !(n > 0)) e = 'a size cannot be zero';
@@ -6056,7 +6056,7 @@ function qeStd(v){
   return {v:s,e:e};
 }
 /* a tube / ringlock specification: dia 48 unless another is given, parts joined by ×. Other text: standard measures, words as typed */
-function qeSpecStd(x,v){var a=qeStd(v),tube=qeTube(x);if(tube&&!a.e){var o=qeTubeParts(a.v);if(!o.x.length&&(o.d||o.t||o.l)){if(!o.d)o.d='48';return {v:qeTubeTxt(o),e:''};}}
+function qeSpecStd(x,v){var a=qeStd(v),tube=qeTube(x);if(tube&&!a.e){var o=qeTubeParts(a.v);if(o.dup)return {v:a.v,e:'a size is given twice'};if(!o.x.length&&(o.d||o.t||o.l)){if(!o.d)o.d='48';return {v:qeTubeTxt(o),e:''};}}
   return {v:a.v,e:a.e||(!tube&&/^\d+(\.\d+)?$/.test(a.v)?'add a unit (mm or m)':'')};}
 function qeFmt(x,v){if(x&&qeTower(x))return String(v||'');var a=qeSpecStd(x,v);return a.e?String(v||''):a.v;}
 /* equal measures are the same specification: 3.0m = 300cm = 3000mm, 2" = 50.8mm (compare only). Same rule as oKgUnit_ */

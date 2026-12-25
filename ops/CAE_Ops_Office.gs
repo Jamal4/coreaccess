@@ -1954,15 +1954,16 @@ function upgradeB51Live() {
 // Item = name, Specification = Items.Size. A new specification typed on a quote becomes an item (its typed weight / rate = first defaults).
 var OKG_COLS_ = [['Items', 'SaleRateKg'], ['Items', 'HireRateKgMonth'], ['QuoteLines', 'WeightKg'], ['QuoteLines', 'RateBy'], ['InvoiceLines', 'WeightKg'], ['InvoiceLines', 'RateBy']];
 function oKgMiss_(db) { return OKG_COLS_.filter(function (c) { return db.hasTab(c[0]) && db.headers(c[0]).indexOf(c[1]) < 0; }); }
-function oKgUp_(db) { // idempotent; adds columns at the end and rewrites the two Amount formulas (same values for old lines)
-  var m = oKgMiss_(db); if (!m.length) return [];
+function oKgUp_(db, refill) { // refill = also redo the formulas when no column is missing (a run that stopped half way)
+  // idempotent; adds columns at the end and rewrites the two Amount formulas (same values for old lines)
+  var m = oKgMiss_(db); if (!m.length && !refill) return [];
   m.forEach(function (c) { oB4Col_(db, c[0], c[1]); });
   if (typeof db.fillFormulas === 'function') ['QuoteLines', 'InvoiceLines'].forEach(function (t) { if (db.hasTab(t)) db.fillFormulas(t); });
-  var out = m.map(function (c) { return c[0] + ' + ' + c[1]; }); log_(db, 'Upgrade B52', '', out.join('; '));
+  var out = m.map(function (c) { return c[0] + ' + ' + c[1]; }); if (out.length) log_(db, 'Upgrade B52', '', out.join('; '));
   return out;
 }
 function upgradeB52Live() {
-  var env = oEnv_(), o = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oKgUp_(db); });
+  var env = oEnv_(), o = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oKgUp_(db, true); });
   SpreadsheetApp.flush(); Logger.log('B52: ' + (o.join('; ') || 'already up to date'));
 }
 function oKgNorm_(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase(); }
@@ -1977,7 +1978,7 @@ function oKgStd_(v) {
   if (!e && /\d ?(mn|nm|mmm+|mmn|mnm|nmm|cmm|ccm|mcm|mmt|mt|mts)(?![a-z0-9])/i.test(s)) e = 'unknown unit (use mm or m)';
   if (!e && /Ø(?! ?\.?\d)/.test(s)) e = 'Ø needs a number';
   s = s.replace(/\b(?:diameter|dia\.?) ?(?=\d)/gi, 'Ø').replace(/Ø /g, 'Ø');
-  var num1 = function (n) { var t = String(Math.round(n * 1000) / 1000); return t.indexOf('.') < 0 ? t + '.0' : t; };
+  var num1 = function (n) { var t = String(Math.round(n * 1e6) / 1e6); return t.indexOf('.') < 0 ? t + '.0' : t; };
   s = s.replace(/(Ø)?(\d*\.?\d+) ?(mm|cm|m)(?![a-z0-9²³])/gi, function (m, dia, n, u) {
     u = u.toLowerCase(); n = +n;
     if (!e && !(n > 0)) e = 'a size cannot be zero';
@@ -1995,13 +1996,15 @@ function oKgIsTube_(name, cat) { return (cat === 'Ringlock' && /standard|ledger|
 // a typed specification -> its standard form (tube rules: dia 48 unless given, parts joined by ×)
 function oKgSpec_(name, cat, v) {
   var a = oKgStd_(v), tube = oKgIsTube_(name, cat);
-  if (tube && !a.e) { var o = oKgTube_(a.v); if (o) return { v: oKgStd_(['Ø' + (o.d || '48'), o.t ? o.t + 'mm' : '', o.l ? +o.l / 1000 + 'm' : ''].filter(Boolean).join('×')).v, e: '' }; }
+  if (tube && !a.e) { var o = oKgTube_(a.v); if (o && o.dup) return { v: a.v, e: 'a size is given twice' }; if (o) return { v: oKgStd_(['Ø' + (o.d || '48'), o.t ? o.t + 'mm' : '', o.l ? +o.l / 1000 + 'm' : ''].filter(Boolean).join('×')).v, e: '' }; }
   return { v: a.v, e: a.e || (tube ? '' : oKgBare_(a.v)) };
 }
 function oKgTube_(v) { // '' parts = not given; null = not a plain dia × thickness × length
   var o = { d: '', t: '', l: '', x: 0 };
-  String(v).split('×').forEach(function (p) { p = p.trim(); if (!p) return; var m;
-    if ((m = /^Ø\s*([\d.]+)$/i.exec(p))) o.d = String(+m[1]); else if ((m = /^([\d.]+)\s*m$/i.exec(p))) o.l = String(Math.round(m[1] * 1000)); else if ((m = /^(\d{3,5})$/.exec(p))) o.l = m[1]; else if ((m = /^([\d.]+)\s*(mm)?$/i.exec(p)) && +m[1] < 100) o.t = String(+m[1]); else o.x++; });
+  String(v).split('×').forEach(function (p) { p = p.trim(); if (!p) return; var m, had = [o.d, o.t, o.l].filter(Boolean).length;
+    if ((m = /^Ø\s*([\d.]+)$/i.exec(p))) o.d = String(+m[1]); else if ((m = /^([\d.]+)\s*m$/i.exec(p))) o.l = String(Math.round(m[1] * 1000)); else if ((m = /^(\d{3,5})$/.exec(p))) o.l = m[1]; else if ((m = /^([\d.]+)\s*(mm)?$/i.exec(p)) && +m[1] < 100) o.t = String(+m[1]); else { o.x++; return; }
+    if ([o.d, o.t, o.l].filter(Boolean).length === had) o.dup = 1; });
+  if (o.dup) return o;
   return o.x || !(o.d || o.t || o.l) ? null : o;
 }
 // names match with spaces, capital / small letters and singular / plural ignored ("Pipes" = "pipe"; "brass", "glass" stay). Same rule as qeNm in Office.html
@@ -2013,7 +2016,7 @@ function oKgUnit_(v) {
 }
 function oKgKey_(name, cat, v) {
   var s = oKgStd_(v).v, o = oKgIsTube_(name, cat) ? oKgTube_(s) : null;
-  return o ? [o.d || '48', o.t, o.l].join('|') : oKgUnit_(s);
+  return o && !o.dup ? [o.d || '48', o.t, o.l].join('|') : oKgUnit_(s);
 }
 function oKgItems_(db, L, d, a) { // lines marked add: the same name + size is reused (never doubled), else a new item (logins that register items)
   var type = a.header.QuoteType, can = oStCan_(oAcc_(L)), made = [];
@@ -6530,6 +6533,7 @@ function officeInvCorrect(token, no, ev, d, why) {
   officeGate_(token, null);
   var res = oStW_(token, oB32Can_, function (env, db, L) {
     d = d && typeof d === 'object' && !Array.isArray(d) ? d : {}; oArDb_(db); oArSetup_(env, db); oB32Up_(db);
+    if (Array.isArray(d.lines) && d.lines.some(function (l) { return l && (l.by === 'kg' || l.by === 'pc'); }) && oKgUp_(db).length) db = env.db() || db; // B52: weight columns first
     var i = oArInv_(db, no), n = String(i.InvNo), st = String(i.Status || 'Draft');
     if (st === 'Cancelled') oFail_('INVSTATE|Cancelled');
     if (typeof ev !== 'number' || ev !== oB32InvEv_(db, i)) oFail_('STALE');
@@ -6549,14 +6553,16 @@ function officeInvCorrect(token, no, ev, d, why) {
       if (vt.incl !== vatIncl_(i)) { patch.VATIncl = vt.incl ? 'Yes' : ''; ln.push('VAT: ' + (vatIncl_(i) ? 'included' : 'added') + ' → ' + (vt.incl ? 'included' : 'added')); } }
     var old = oB32Lines_(db, n), nl = null;
     if (d.lines != null) {
-      if (!Array.isArray(d.lines) || !d.lines.length || d.lines.length > 60) oFail_('BADINPUT|lines'); var ex = d.lines.length;
-      nl = d.lines.map(function (l, k) { l = oAcObj_(l); var t = 'line ' + (k + 1), o = old[k] || {};
-        if (o.InvNo != null && String(l.desc) === oUncell_(o.Description) && String(l.unit == null ? '' : l.unit) === oUncell_(o.Unit) && num(l.qty) === num(o.Qty) && (blank(l.months) ? blank(o.Months) : num(l.months) === num(o.Months)) && num(l.rate) === num(o.Rate) && (l.kg === undefined || l.kg === '' || num(l.kg) === num(o.WeightKg))) // an unchanged line stays as stored (hire billing can make a negative quantity or a 3-decimal rate)
+      if (!Array.isArray(d.lines) || !d.lines.length || d.lines.length > 60) oFail_('BADINPUT|lines'); var used = {};
+      nl = d.lines.map(function (l, k) { l = oAcObj_(l); var t = 'line ' + (k + 1), at = l.at === undefined ? k : l.at; // at = the stored line this row came from (-1 = new)
+        if (l.at !== undefined && at !== -1 && !(Number.isInteger(at) && at >= 0 && at < old.length && !used[at])) oFail_('BADINPUT|lines');
+        var o = old[at] || {}; if (old[at]) used[at] = 1;
+        if (o.InvNo != null && String(l.desc) === oUncell_(o.Description) && String(l.unit == null ? '' : l.unit) === oUncell_(o.Unit) && num(l.qty) === num(o.Qty) && (blank(l.months) ? blank(o.Months) : num(l.months) === num(o.Months)) && num(l.rate) === num(o.Rate) && (l.kg === undefined || l.kg === '' || num(l.kg) === num(o.WeightKg)) && (l.by !== 'kg' && l.by !== 'pc' || l.by === String(o.RateBy || ''))) // an unchanged line stays as stored (hire billing can make a negative quantity or a 3-decimal rate)
           return Object.assign({ ItemCode: o.ItemCode == null ? '' : o.ItemCode, Description: o.Description, Unit: o.Unit, Qty: num(o.Qty), Months: blank(o.Months) ? '' : num(o.Months), Rate: num(o.Rate) }, oKgCells_(db, o.WeightKg, o.RateBy));
         var pm = /CAE\/PI\/20\d\d\/\d{3,6}/.exec(oUncell_(o.Description)); if (pm && String(l.desc).indexOf(pm[0]) < 0) oFail_('BADINPUT|' + t + ' keeps the proforma no. ' + pm[0]); // the advance line is how the PI is known to be invoiced
         return Object.assign({ ItemCode: o.ItemCode == null ? '' : o.ItemCode, Description: oCell_(oQeTxt_(l.desc, 200, t + ' description', true)), Unit: oCell_(oQeTxt_(l.unit, 20, t + ' unit')), Qty: oQeNum_(l.qty, 0.001, OAC_MAX_, 3, t + ' quantity'),
           Months: l.months === '' || l.months == null ? '' : oQeNum_(l.months, 0.001, 1200, 3, t + ' months'), Rate: oQeNum_(l.rate, 0, OAC_MAX_, 2, t + ' rate') }, oKgCells_(db, l.kg == null || l.kg === '' ? '' : oQeNum_(l.kg, 0.001, 10000, 3, t + ' unit weight'), l.by === 'kg' || l.by === 'pc' ? l.by : '', t)); });
-      old.slice(nl.length).forEach(function (o) { var pm = /CAE\/PI\/20\d\d\/\d{3,6}/.exec(oUncell_(o.Description)); if (pm) oFail_('BADINPUT|the advance line of ' + pm[0] + ' cannot be removed'); });
+      old.filter(function (o, x) { return !used[x]; }).forEach(function (o) { var pm = /CAE\/PI\/20\d\d\/\d{3,6}/.exec(oUncell_(o.Description)); if (pm) oFail_('BADINPUT|the advance line of ' + pm[0] + ' cannot be removed'); });
       var sig = function (a) { return JSON.stringify(a.map(function (l) { return [oUncell_(l.Description), oUncell_(l.Unit), num(l.Qty), blank(l.Months) ? '' : num(l.Months), num(l.Rate)].concat(blank(l.RateBy) ? [] : [String(l.RateBy), num(l.WeightKg)]); })); };
       if (sig(nl) !== sig(old)) ln.push('lines: ' + r2(sum(old, lineAmt)) + ' (' + old.length + ') → ' + r2(sum(nl, lineAmt)) + ' (' + nl.length + ')'); else nl = null; }
     var sub = r2(sum(nl || old, lineAmt)), pct2 = patch.VATPct != null ? patch.VATPct : num(i.VATPct), in2 = patch.VATIncl != null ? patch.VATIncl === 'Yes' : vatIncl_(i), gross = grossOf_(sub, pct2, in2);

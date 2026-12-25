@@ -96,7 +96,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const l2 = db("PD.rows('QuoteLines').slice(-1)[0]");
   ok('P16 saved on the same stock item, printed in metres, no new item', l2.ItemCode === 'TC-0904' && l2.SizeText === 'Ø48×3.0m' && db("PD.rows('Items').length") === n0, [l2.ItemCode, l2.SizeText]);
   const same = (a, b) => V("oKgKey_('Base plate','Other','" + a + "')") === V("oKgKey_('Base plate','Other','" + b + "')") && w.qeKey(null, a) === w.qeKey(null, b);
-  ok('P17 equal measures match, different ones do not (server = page)', same('3000mm', '3 m') && same('300 cm x 2 m', '3m × 2000mm') && same('2"', '50.8 mm') && !same('3m', '3mm') && !same('2 m2', '2000mm2') && V("oKgKey_('GI tube','Tube & coupler','300cm')") === V("oKgKey_('GI tube','Tube & coupler','3000 mm')") && w.qeKey({ name: 'GI tube', cat: 'Tube & coupler' }, '300cm') === w.qeKey({ name: 'GI tube', cat: 'Tube & coupler' }, '3m'));
+  ok('P17 equal measures match, different ones do not (server = page)', same('3000mm', '3 m') && same('300 cm x 2 m', '3m × 2000mm') && same('2"', '50.8 mm') && [['3m', '3mm'], ['2 m2', '2000mm2']].every(([a, b]) => V("oKgKey_('Base plate','Other','" + a + "')") !== V("oKgKey_('Base plate','Other','" + b + "')") && w.qeKey(null, a) !== w.qeKey(null, b)) && V("oKgKey_('GI tube','Tube & coupler','300cm')") === V("oKgKey_('GI tube','Tube & coupler','3000 mm')") && w.qeKey({ name: 'GI tube', cat: 'Tube & coupler' }, '300cm') === w.qeKey({ name: 'GI tube', cat: 'Tube & coupler' }, '3m'));
   let dup = ''; try { srv("officeItemSave(__t, __o)", { code: '', cls: 'TC', nonce: 'b52nonce0002', name: 'GI tube', cat: 'Tube & coupler', size: '3m', sizeFree: true, unit: 'pc', kg: '', reorder: '', status: 'Active', tracked: 'No', isSet: 'No', forHire: 'Yes', forSale: 'Yes' }); } catch (e) { dup = e.message; }
   ok('P18 inventory refuses the same measure written another way', /TC-0904 already has it/.test(dup), dup);
   ok('P19 2m and 2000mm become 2.0m; a mistyped size is named', w.qeSpecStd({ name: 'Plank', cat: 'Ringlock' }, '2m').v === '2.0m' && w.qeSpecStd({ name: 'Plank', cat: 'Ringlock' }, '2000 mm').v === '2.0m' && /two dots/.test(w.qeSpecStd({ name: 'Plank', cat: 'Ringlock' }, '2..0m').e));
@@ -122,5 +122,6 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   const need = w.qeCheck().e.join(); w.qeSave(false); await wait(400);
   const l3 = db("PD.rows('QuoteLines').slice(-1)[0]");
   ok('P21 goods counted in kg need no unit weight: qty x rate, unit kg', !/unit weight/.test(need) && l3.Unit === 'kg' && V("lineAmt(PD.rows('QuoteLines').slice(-1)[0])") === 5000, [need, l3]);
+  ok('P22 small decimals survive, a size given twice is refused (server = page)', V("oKgStd_('100.4mm').v") === '0.1004m' && w.qeStd('100.4mm').v === '0.1004m' && V("oKgSpec_('MS tube','Tube & coupler','Ø48×3mm×2m×3m').e") === 'a size is given twice' && w.qeSpecStd({ name: 'MS tube', cat: 'Tube & coupler' }, 'Ø48×3mm×2m×3m').e === 'a size is given twice');
   console.log('page-b52 ' + pass + '/' + (pass + fail)); if (global.ERRS) console.log(global.ERRS.slice(0, 5)); process.exit(fail ? 1 : 0);
 })();
