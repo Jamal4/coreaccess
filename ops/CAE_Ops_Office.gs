@@ -1965,6 +1965,15 @@ function upgradeB52Live() {
   SpreadsheetApp.flush(); Logger.log('B52: ' + (o.join('; ') || 'already up to date'));
 }
 function oKgNorm_(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase(); }
+// a tube / ringlock specification: dia 48 unless given, length in mm or m are the same ("3000 mm" = "Ø48 × 3m"). Same rule as qeFmt in Office.html
+function oKgKey_(name, cat, v) {
+  if (!((cat === 'Ringlock' && /standard|ledger|diagonal|transom|brace/i.test(name)) || (/\btube\b/i.test(name) && (cat === 'Tube & coupler' || /\bOD\s*\d/i.test(name))))) return oKgNorm_(v);
+  var o = { d: '', t: '', l: '', x: [] };
+  String(v == null ? '' : v).split('×').forEach(function (p) { p = p.trim(); if (!p) return; var m;
+    if ((m = /^Ø\s*([\d.]+)\s*(mm)?$/i.exec(p))) o.d = m[1]; else if ((m = /^([\d.]+)\s*m$/i.exec(p))) o.l = String(Math.round(m[1] * 1000)); else if ((m = /^(\d{3,5})\s*(mm)?$/i.exec(p))) o.l = m[1]; else if ((m = /^([\d.]+)\s*(mm)?$/i.exec(p)) && +m[1] < 100) o.t = m[1]; else o.x.push(p); });
+  if (o.x.length || !(o.d || o.t || o.l)) return oKgNorm_(v);
+  return [o.d || '48', o.t, o.l].join('|');
+}
 function oKgItems_(db, L, d, a) { // lines marked add: the same name + size is reused (never doubled), else a new item (logins that register items)
   var type = a.header.QuoteType, can = oStCan_(oAcc_(L)), made = [];
   if (type !== 'Rental' && type !== 'Sale') return made;
@@ -1975,8 +1984,10 @@ function oKgItems_(db, L, d, a) { // lines marked add: the same name + size is r
     var sibs = db.rows('Items').filter(function (x) { return !blank(x.ItemCode) && oKgNorm_(oUncell_(x.Name)) === n; });
     var sib = sibs.filter(function (x) { return String(x.ItemCode) === String(l.ItemCode); })[0] || sibs.filter(oQeActive_)[0] || sibs[0];
     if (sib && oQeTower_(sib)) return;
-    var hit = sibs.filter(function (x) { return oKgNorm_(oUncell_(x.Size)) === oKgNorm_(size) && oQeActive_(x); })[0];
-    if (hit) { l.ItemCode = String(hit.ItemCode); l.SizeText = ''; return; }
+    var key = function (v) { return oKgKey_(sib ? oUncell_(sib.Name) : name, sib ? oUncell_(sib.Category) : '', v); };
+    var same = sibs.filter(function (x) { return oQeActive_(x) && key(oUncell_(x.Size)) === key(size); });
+    var hit = same.filter(function (x) { return String(x.ItemCode) === String(l.ItemCode); })[0] || same[0];
+    if (hit) { l.ItemCode = String(hit.ItemCode); if (oKgNorm_(oUncell_(hit.Size)) === oKgNorm_(size)) l.SizeText = ''; return; } // another spelling stays on the line as typed
     if (!can) return; // the size stays on the line only
     var cat = sib ? oUncell_(sib.Category) : 'Other', pfx = sib ? String(sib.ItemCode).split('-')[0] : '';
     var cls = OIC_CLS_.filter(function (c) { return c[0] === pfx; })[0] || OIC_CLS_.filter(function (c) { return c[1] === cat; })[0];

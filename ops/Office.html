@@ -330,7 +330,7 @@ span.tv{cursor:default}
 .qe-tab .c.bad{border-color:var(--red);box-shadow:0 0 0 3px var(--redbg)}
 .qe-tab .c.n{text-align:right;font-variant-numeric:tabular-nums}
 .qe-tab td.d{min-width:220px}
-.qe-tab.mat td.d{min-width:150px} .qe-tab.mat td.wt,.qe-tab.mat td.q{width:74px} .qe-tab.mat td.tw{width:80px;padding-top:15px;font-variant-numeric:tabular-nums} .qe-tab.mat td.u{width:104px} .qe-tab.mat td.ra{width:92px} .qe-tab td.per{width:64px}
+.qe-tab.mat td.d{min-width:118px;width:130px} .qe-tab.mat td.sz{width:210px} .qe-tab.mat td.wt,.qe-tab.mat td.q{width:74px} .qe-tab.mat td.tw{width:80px;padding-top:15px;font-variant-numeric:tabular-nums} .qe-tab.mat td.u{width:104px} .qe-tab.mat td.ra{width:92px} .qe-tab td.per{width:64px}
 .qe-pick .fam small{align-self:center;min-width:92px;color:var(--dim)}
 .qe-tab td.sz{width:150px} .qe-tab td.q{width:86px} .qe-tab td.u{width:120px} .qe-tab td.ra{width:120px}
 .qe-tab td.am{width:120px;padding-top:15px;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -5969,12 +5969,12 @@ function qeGenName(x){ /* B37b: keeps the type (single / double width), drops th
 /* B37: an aluminium / tower set line has a Size the person types (the height); every other line's Size stays read-only (from the item or the measure) */
 function qeTower(x){return !!x&&(x.isSet===true||/alu/i.test(String(x.cat||'')))&&/tower/i.test(String(x.name||''));}
 function qeSzAt(l,i){var x=qeItem(l.code);if(qeTower(x))return ' maxlength="40" placeholder="L x W x H" title="Length and width are set by the tower; change the height (3 to 11 m), e.g. 2.0 mL x 1.35 mW x 6.0 mH"';
-  return ' maxlength="40" placeholder="size" title="Type or change the size"'+(qeTube(x)?' list="qesz'+i+'"':'');}
+  return ' maxlength="40" placeholder="'+(qeMatT()?'specification':'size')+'" title="Type or change the size"'+(qeTube(x)?' list="qesz'+i+'"':'');}
 function qeSzEd(l){var x=qeItem(l.code);return !l.dim&&l.basis!=='lump'&&(x?qeTower(x)||!/scope$|^service$/i.test(x.cat):QE.q.type!=='Project'&&QE.q.type!=='Subcontract');}
 /* B38: a tower line's Size starts as "2.0 mL x <width> mW x 6.0 mH" (single 0.75 / double 1.35 from the item name); the person edits the height (3-11 m) */
 function qeTwSize(x){var n=String(x.name||''),w=/double\s+width/i.test(n)?'1.35':/single\s+width/i.test(n)?'0.75':'';return w?'2.0 mL x '+w+' mW x 6.0 mH':'';}
 /* B45: item names carry no diameter / thickness / length; Size is one plain box, prefilled from the item and editable. A tube / ringlock box offers ready-made drafts ("Ø48.3 × 2.65 × 3000 mm"). */
-function qeTube(x){var n=String((x&&x.name)||''),c=String((x&&x.cat)||'');return (c==='Ringlock'&&/standard|ledger|diagonal/i.test(n))||(/\btube\b/i.test(n)&&(c==='Tube & coupler'||/\bOD\s*\d/i.test(n)));}
+function qeTube(x){var n=String((x&&x.name)||''),c=String((x&&x.cat)||'');return (c==='Ringlock'&&/standard|ledger|diagonal|transom|brace/i.test(n))||(/\btube\b/i.test(n)&&(c==='Tube & coupler'||/\bOD\s*\d/i.test(n)));}
 function qeDeck(x){return /metal deck/i.test(String((x&&x.name)||''));}
 function qeSzList(l,i){var x=qeItem(l.code);if(l.dim||!qeTube(x))return '';var len=String(x.size||''),o=[];
   ['48.3','42.4','60.3'].forEach(function(d){['2.65','2.9','3.2'].forEach(function(t){o.push('<option value="Ø'+d+' × '+t+(len?(/^\d/.test(len)?' × ':', ')+esc(len):' mm')+'"></option>');});});
@@ -5990,9 +5990,9 @@ function qeSibs(l){var x=qeItem(l.code),n=qeNorm(x?x.name:l.desc);return n?QE.d.
 function qeDef(x,by){if(!x)return '';var t=QE.q.type,v=t==='Rental'?(by==='kg'?x.hireKg:x.hire):t==='Sale'?(by==='kg'?x.saleKg:x.sale):null;return v==null?'':v;}
 function qeTw(l){var w=qeNum(l.kg),q=qeNum(l.qty);return w===null||q===null||isNaN(w)||isNaN(q)?null:Math.round(w*q*1000)/1000;}
 function qeKgTxt(v){return v===null?'—':String(Math.round(v*1000)/1000);}
-function qeNewSpec(l){var z=qeNorm(l.size);if(!qeSpec(l)||!z)return false;var s=qeSibs(l);return s.length>0&&!s.some(function(i){return qeNorm(i.size)===z;});}
+function qeNewSpec(l){var z=qeNorm(l.size);if(!qeSpec(l)||!z)return false;var s=qeSibs(l),x=qeItem(l.code)||s[0];return s.length>0&&!s.some(function(i){return qeKey(x,i.size)===qeKey(x,l.size);});}
 function qeSame(a,b){return a===''||(b!==''&&qeNum(a)===qeNum(b));}
-function qeSetSpec(i,v){var l=QE.q.lines[i];if(!l)return;var old=qeItem(l.code),z=qeNorm(v),hit=z?qeSibs(l).filter(function(x){return qeNorm(x.size)===z;})[0]:null;
+function qeSetSpec(i,v){var l=QE.q.lines[i];if(!l)return;var old=qeItem(l.code),sibs=qeSibs(l),t=old||sibs[0];v=qeFmt(t,v);var z=qeKey(t,v),hit=z?(old&&qeKey(t,old.size)===z?old:sibs.filter(function(x){return qeKey(t,x.size)===z;})[0]):null;
   l.size=v;
   if(!old||!hit||hit.code!==old.code){var okg=old&&old.kg!=null?old.kg:'';
     if(qeSame(l.kg,okg))l.kg=hit&&hit.kg!=null?hit.kg:'';
@@ -6008,20 +6008,23 @@ function qePaint(i){var l=QE.q.lines[i],tr=document.querySelector('#qerows tr[da
   qeSums();}
 /* tube: Ø dia × thickness × length mm; metal deck: thickness. The chips only write the Specification box, anything can be typed */
 var QE_DIA=['48','48.3','48.6'],QE_THK=['2','2.65','2.9','3','3.2','4'],QE_LEN=['1000','1500','2000','2500','3000','4000','5000','6000'],QE_DECK=['1','1.2','1.5'];
-function qeTubeParts(s){var o={d:'',t:'',l:'',x:[]};String(s||'').split(' × ').forEach(function(p){p=p.trim();if(!p)return;var m;
-  if((m=/^Ø\s*([\d.]+)(\s*mm)?$/.exec(p)))o.d=m[1];else if((m=/^(\d{3,5})(\s*mm)?$/.exec(p)))o.l=m[1];else if((m=/^([\d.]+)(\s*mm)?$/.exec(p))&&+m[1]<100)o.t=m[1];else o.x.push(p);});return o;}
-function qeTubeTxt(o){var a=[];if(o.d)a.push('Ø'+o.d);if(o.t)a.push(o.t);if(o.l)a.push(o.l);a=a.concat(o.x);var s=a.join(' × ');return o.t||o.l?s+(o.x.length?'':' mm'):o.d&&!o.x.length?s+' mm':s;}
+function qeTubeParts(s){var o={d:'',t:'',l:'',x:[]};String(s||'').split('×').forEach(function(p){p=p.trim();if(!p)return;var m;
+  if((m=/^Ø\s*([\d.]+)\s*(mm)?$/i.exec(p)))o.d=m[1];else if((m=/^([\d.]+)\s*m$/i.exec(p)))o.l=String(Math.round(m[1]*1000));else if((m=/^(\d{3,5})\s*(mm)?$/i.exec(p)))o.l=m[1];else if((m=/^([\d.]+)\s*(mm)?$/i.exec(p))&&+m[1]<100)o.t=m[1];else o.x.push(p);});return o;}
+function qeTubeTxt(o){var a=[];if(o.d)a.push('Ø'+o.d);if(o.t)a.push(o.t+'mm');if(o.l)a.push(+o.l/1000+'m');return a.concat(o.x).join(' × ');}
+/* a tube / ringlock specification: dia 48 unless another is given; length in metres ("3000 mm" reads as Ø48 × 3m). Other text is left as typed */
+function qeFmt(x,v){if(!qeTube(x)||!String(v||'').trim())return String(v||'');var o=qeTubeParts(v);if(o.x.length||!(o.d||o.t||o.l))return String(v);if(!o.d)o.d='48';return qeTubeTxt(o);}
+function qeKey(x,v){return qeNorm(qeFmt(x,v));}
 function qeDeckTxt(s,t){var rest=String(s||'').split(' × ').filter(function(p){return p&&!/^[\d.]+\s*mm thk$/i.test(p.trim());});return rest.concat([t+' mm thk']).join(' × ');}
 function qeSpecHead(x,cur){var row=function(lab,k,list,on,txt){return '<div class="fam"><small>'+lab+'</small>'+list.map(function(v){return '<button type="button" data-k="'+k+'" data-v="'+v+'"'+(on===v?' class="on"':'')+'>'+(txt?txt(v):v)+'</button>';}).join('')+'</div>';};
   if(qeTube(x)){var o=qeTubeParts(cur);return row('Dia mm','d',QE_DIA,o.d)+row('Thickness mm','t',QE_THK,o.t)+row('Length','l',QE_LEN,o.l,function(v){return (+v/1000)+' m';});}
   if(qeDeck(x)){var m=/([\d.]+)\s*mm thk/i.exec(cur);return row('Thickness','k',QE_DECK,m?m[1]:'',function(v){return v+' mm';});}
   return '';}
 function qeSpecPick(inp,i){var l=QE.q.lines[i];if(!l||!qeSpec(l))return;var x=qeItem(l.code)||qeSibs(l)[0],all=qeSibs(l).filter(function(s){return s.size;}),t=qeNorm(inp.value),words=t.split(' ').filter(Boolean);
-  var hits=all.some(function(s){return qeNorm(s.size)===t;})?all:all.filter(function(s){var h=qeNorm(s.size);return words.every(function(w){return h.indexOf(w)>=0;});});
+  var hits=all.some(function(s){return qeKey(x,s.size)===qeKey(x,inp.value);})?all:all.filter(function(s){var h=qeKey(x,s.size)+' '+qeNorm(s.size);return words.every(function(w){return h.indexOf(w)>=0;});});
   var head=qeSpecHead(x,inp.value);if(!head&&!hits.length){qePickClose();return;}
-  var p=qePickOpen(inp,hits.map(function(s){return {v:s.size,html:'<b>'+esc(s.size)+'</b><small>'+esc(s.code)+(s.kg!=null?' · '+s.kg+' kg':'')+'</small>'};}),function(v){qeSetSpec(i,v);},head);
+  var p=qePickOpen(inp,hits.map(function(s){return {v:qeFmt(x,s.size),html:'<b>'+esc(qeFmt(x,s.size))+'</b><small>'+esc(s.code)+(s.kg!=null?' · '+s.kg+' kg':'')+'</small>'};}),function(v){qeSetSpec(i,v);},head);
   [].forEach.call(p.querySelectorAll('[data-k]'),function(b){b.onclick=function(e){e.stopPropagation();var k=b.getAttribute('data-k'),v=b.getAttribute('data-v'),s;
-    if(k==='k')s=qeDeckTxt(inp.value,v);else{var o=qeTubeParts(inp.value);o[k]=v;s=qeTubeTxt(o);}
+    if(k==='k')s=qeDeckTxt(inp.value,v);else{var o=qeTubeParts(inp.value);o[k]=v;if(!o.d)o.d='48';s=qeTubeTxt(o);}
     inp.value=s;qeSetSpec(i,s);qeSpecPick(inp,i);};});}
 function qeOff(l){return l.opt&&!l.chosen;} /* in brackets, not in the total */
 function qeUsed(l){return !!(l.desc||l.code||l.qty!==''||l.rate!=='');}
@@ -6460,7 +6463,7 @@ function qeUseItem(i,code){
   var gn=qeGenName(x);l.code=x.code;l.desc=gn;delete l.add;if(!l.dim)l.size=qeTower(x)?qeTwSize(x):(gn!==x.name?'':(x.size||''));
   if(l.basis!=='lump')l.unit=q.type==='Rental'?x.unit+qeMo(q.type,x):q.type==='Project'&&x.cat==='Project scope'?'m² / month':x.unit;
   var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;l.rate=r!=null?r:'';
-  l.kg=qeMatT()&&x.kg!=null?x.kg:'';l.by='pc';if(qeMatT()&&l.rate===''&&qeDef(x,'kg')!==''){l.by='kg';l.rate=qeDef(x,'kg');}
+  l.kg=qeMatT()&&x.kg!=null?x.kg:'';l.by='pc';if(qeMatT()&&!l.dim&&!qeTower(x))l.size=qeFmt(x,l.size);if(qeMatT()&&l.rate===''&&qeDef(x,'kg')!==''){l.by='kg';l.rate=qeDef(x,'kg');}
   QE.dirty=true;qeRedrawRows([i,q.type==='Project'&&x.cat==='Project scope'?'rate':'qty']);
 }
 /* project measure: L × H = m², L × W × H = m³, × sets (same as QF1b qfDim_; the server works it out again) */

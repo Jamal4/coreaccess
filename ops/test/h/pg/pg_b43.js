@@ -56,7 +56,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   focus($('#qesi')); await wait(10); click(pickOp('Tower A')); await wait(10);
   focus(cell(0, 'desc')); await wait(10); click(pickOp('MS tube')); await wait(10);
   const sz = () => cell(0, 'size');
-  ok('T1 picked tube: plain name, one editable Size box prefilled with the length, no dropdowns', cell(0, 'desc').value === 'MS tube' && sz().value === '3000 mm' && !sz().readOnly && !row(0).querySelector('select[data-f="tod"]'), [cell(0, 'desc').value, sz() && sz().value]);
+  ok('T1 picked tube: plain name, one editable Size box prefilled with the length, no dropdowns', cell(0, 'desc').value === 'MS tube' && sz().value === 'Ø48 × 3m' && !sz().readOnly && !row(0).querySelector('select[data-f="tod"]'), [cell(0, 'desc').value, sz() && sz().value]);
   focus(sz()); ok('T2 dia / thickness / length choices offered (B52)', !!$('#qepick [data-k="d"][data-v="48.3"]') && !!$('#qepick [data-k="t"][data-v="3.2"]') && !!$('#qepick [data-k="l"][data-v="6000"]'));
   type(sz(), 'Ø76.1 × 3.2 × 3000 mm');
   ok('T3 the box takes any text', sz().value === 'Ø76.1 × 3.2 × 3000 mm');
