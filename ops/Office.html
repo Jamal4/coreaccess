@@ -796,10 +796,10 @@ function viewLogin(note){
   '<div class="login"><div style="width:100%">'+
    '<div class="lcard" id="lf">'+
     '<div class="brand"><div class="mark">CA</div><div><b>Core Access</b><small>Engineering Ltd. · Office &amp; Site</small></div></div>'+
-    '<h1>Sign in</h1><p class="sub">Use the email and password the admin gave you.</p>'+
+    '<h1>Sign in</h1><p class="sub">Use your short name or email, and the password the admin gave you.</p>'+
     '<div id="lmsg" role="alert" aria-live="assertive">'+(note||'')+'</div>'+
-    '<label class="fld"><span>Email</span><div class="inwrap">'+ic('mail')+
-      '<input class="inp" id="em" type="email" inputmode="email" autocomplete="username" placeholder="name@example.com" required></div></label>'+
+    '<label class="fld"><span>Name or email</span><div class="inwrap">'+ic('mail')+
+      '<input class="inp" id="em" type="text" autocapitalize="none" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="Short name or email" required></div></label>'+
     '<label class="fld"><span>Password</span><div class="inwrap">'+ic('lock')+
       '<input class="inp" id="pw" type="password" autocomplete="current-password" placeholder="••••••••" required style="padding-right:46px">'+
       '<button type="button" class="eye" id="eye" aria-label="Show password">'+ic('eye')+'</button></div></label>'+
@@ -821,7 +821,7 @@ function doLogin(){
   var em=document.getElementById('em'),pw=document.getElementById('pw'),go=document.getElementById('go');
   em.classList.remove('bad');pw.classList.remove('bad');
   var e=em.value.trim(),p=pw.value;
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e)){em.classList.add('bad');showMsg('err','Enter a valid email address.');em.focus();return;}
+  if(!/^([^\s@]+@[^\s@]+\.[^\s@]+|[a-z][a-z0-9._-]{1,29})$/i.test(e)){em.classList.add('bad');showMsg('err','Enter your short name or email address.');em.focus();return;}
   if(!p){pw.classList.add('bad');showMsg('err','Enter your password.');pw.focus();return;}
   go.disabled=true;go.innerHTML='<span class="spin"></span> Signing in…';
   var keep=document.getElementById('keep').checked, my=++LSEQ; LBUSY=true;
@@ -832,10 +832,10 @@ function doLogin(){
     if(my!==LSEQ) return; LBUSY=false;
     go.disabled=false;go.textContent='Sign in';
     var k=code(m).split('|');
-    if(k[0]==='LOCKED') showMsg('warn','Too many wrong tries. This email is locked for <b>'+esc(k[1])+' min</b>. Ask the admin if you need in now.');
+    if(k[0]==='LOCKED') showMsg('warn','Too many wrong tries. This login is locked for <b>'+esc(k[1])+' min</b>. Ask the admin if you need in now.');
     else if(k[0]==='BUSY') showMsg('warn','Too many sign-in attempts right now. Please wait a minute and try again.');
     else if(k[0]==='BLOCKED') showMsg('err','Your access is <b>blocked</b>. Please contact the admin.');
-    else if(k[0]==='BAD'){pw.classList.add('bad');showMsg('err','Wrong email or password.'+(+k[1]<=2?' <b>'+esc(k[1])+'</b> '+(k[1]==='1'?'try':'tries')+' left before a 15 min lock.':''));pw.select();}
+    else if(k[0]==='BAD'){pw.classList.add('bad');showMsg('err','Wrong name, email or password.'+(+k[1]<=2?' <b>'+esc(k[1])+'</b> '+(k[1]==='1'?'try':'tries')+' left before a 15 min lock.':''));pw.select();}
     else showMsg('err','Could not sign in: '+esc(m));
   });
 }
@@ -4897,6 +4897,7 @@ function errText(m){
   switch(k[0]){
     case 'SAVEUNSURE': return 'The save of new quote <b>'+esc(k[1]||'')+'</b> could not be confirmed. Press <b>Save</b> again to finish it: it saves into '+esc(k[1]||'')+', never a second quote.';
     case 'DUP': return 'This email already has a login. Find it in the list and use <b>Edit</b>.';
+    case 'DUPUSER': return 'Another login already uses this short name. Pick a different one.';
     case 'LASTDIR': return 'There must always be at least one <b>enabled Director</b>. Make another Director first.';
     case 'SELF': return 'You can\'t block yourself or change your own access. Ask another Director.';
     case 'BADINPUT': return 'Please check the <b>'+esc(k[1]||'fields')+'</b>.';
@@ -5096,7 +5097,7 @@ var US={rows:[],me:'',q:'',f:'all',seq:0,staff:null};
 function nrow(r){
   r=r||{};
   var a=cleanAccess(r.depts)||{}, n=+r.sessions;
-  return {name:String(r.name||'—'),email:String(r.email||''),depts:a,enabled:r.status==='Enabled',
+  return {name:String(r.name||'—'),email:String(r.email||''),user:String(r.user||''),depts:a,enabled:r.status==='Enabled',
     last:(typeof r.last==='number'&&isFinite(r.last))?r.last:null,sessions:(n>0&&isFinite(n))?Math.floor(n):0,staff:String(r.staff||''),sig:r.sig===true};
 }
 function viewUsers(){
@@ -5145,12 +5146,12 @@ function usersDraw(){
   document.getElementById('ucnt').textContent=rows.length+' login'+(rows.length===1?'':'s')+' · '+on+' enabled · '+(rows.length-on)+' blocked · '+live+' signed in now';
   var show=rows.filter(function(r){
     if(US.f==='on'&&!r.enabled||US.f==='off'&&r.enabled||US.f==='live'&&!r.sessions)return false;
-    return !US.q||r.name.toLowerCase().indexOf(US.q)>=0||r.email.toLowerCase().indexOf(US.q)>=0;
+    return !US.q||r.name.toLowerCase().indexOf(US.q)>=0||r.email.toLowerCase().indexOf(US.q)>=0||r.user.indexOf(US.q)>=0;
   });
   if(!show.length){L.innerHTML='<div class="empty">'+(rows.length?'No logins match.':'No logins yet. Use <b>Add login</b>.')+'</div>';return;}
   var acc=function(r){return isDirector(r.depts)?'Director (all)':DEPTS.filter(function(D){return r.depts[D.d];}).map(function(D){return D.d+' '+LVL[Math.min(r.depts[D.d],3)];}).join(', ')||'No access';};
   tbDraw(L,{id:'users',title:'Users & access',rows:show,key:tbF('email'),count:function(t){return t+' login'+(t===1?'':'s');},rowCls:function(r){return r.enabled?'':'ch-cx';},
-    cols:[{k:'name',t:'Name',v:tbF('name'),h:function(r){return esc(r.name)+(r.email===US.me?' <span class="pill p-me">You</span>':'');}},{k:'email',t:'Email',v:tbF('email')},
+    cols:[{k:'name',t:'Name',v:tbF('name'),h:function(r){return esc(r.name)+(r.email===US.me?' <span class="pill p-me">You</span>':'');}},{k:'user',t:'Sign-in name',v:tbF('user')},{k:'email',t:'Email',v:tbF('email')},
       {k:'acc',t:'Access',v:acc,h:function(r){return '<div class="badges">'+accBadges(r.depts)+'</div>';}},{k:'en',t:'Status',v:function(r){return r.enabled?'Enabled':'Blocked';},h:function(r){return '<span class="pill '+(r.enabled?'st-on':'st-off')+'">'+(r.enabled?'Enabled':'Blocked')+'</span>';}},
       {k:'last',t:'Last sign-in',v:tbF('last'),f:fmtWhen},{k:'live',t:'Signed in now',v:function(r){return r.sessions?r.sessions+' device'+(r.sessions===1?'':'s'):'No';},h:function(r){return r.sessions?'<i class="live"></i>'+r.sessions+' device'+(r.sessions===1?'':'s'):'No';}},
       {k:'money',t:'Prices & amounts',v:function(r){return seesMoney(r.depts)?'Sees them':'Hidden';},off:1},{k:'staff',t:'Staff record',v:tbF('staff'),off:1},
@@ -5193,13 +5194,14 @@ function editDlg(r){
     (me?'<div class="msg warn">'+ic('alert')+'<div>This is <b>your own</b> login. You can change the name; another Director must change your access.</div></div>':'')+
     '<label class="fld"><span>Name</span><input class="inp np" id="fn" maxlength="80" autocomplete="off" placeholder="Full name" value="'+esc(r?r.name:'')+'"></label>'+
     '<label class="fld"><span>Staff record (signature, Prepared by)</span><select class="inp np" id="fsf" disabled><option value="">Loading the Staff list…</option></select><small id="fst">'+(r&&r.staff?'Staff record '+esc(r.staff):'Not linked to a Staff record')+'</small></label>'+
-    '<label class="fld"><span>Email (this is the sign-in name)</span><input class="inp np" id="fe" type="email" inputmode="email" maxlength="120" autocomplete="off" placeholder="name@example.com" value="'+esc(r?r.email:'')+'"'+(isNew?'':' readonly')+'>'+(isNew?'<small>Any email works, personal ones too.</small>':'<small>The email can\'t be changed. Add a new login and block this one instead.</small>')+'</label>'+
+    '<label class="fld"><span>Short sign-in name</span><input class="inp np" id="fu" maxlength="30" autocapitalize="none" spellcheck="false" autocomplete="off" placeholder="made from the name if left blank" value="'+esc(r?r.user:'')+'"><small>They can sign in with this or with the email.</small></label>'+
+    '<label class="fld"><span>Email</span><input class="inp np" id="fe" type="email" inputmode="email" maxlength="120" autocomplete="off" placeholder="name@example.com" value="'+esc(r?r.email:'')+'"'+(isNew?'':' readonly')+'>'+(isNew?'<small>Any email works, personal ones too.</small>':'<small>The email can\'t be changed. Add a new login and block this one instead.</small>')+'</label>'+
     '<span class="lbl">Access</span>'+
     '<label class="check" style="margin:0 0 6px"><input type="checkbox" id="fdir"'+(dir?' checked':'')+(me?' disabled':'')+'> <span><b style="color:var(--text)">Director</b> — all departments, all actions, admin (L4)</span></label>'+
     '<div id="fdr"'+(dir?' hidden':'')+'>'+rowsH()+'</div>'+
     '<div class="note" id="fmo"></div>'+
     '<div class="dfoot"><button type="button" class="btn btn-ghost" id="fcan">Cancel</button><button type="button" class="btn btn-primary" id="fsave">'+(isNew?'Add login':'Save')+'</button></div>');
-  var fn=document.getElementById('fn'),fe=document.getElementById('fe'),fdir=document.getElementById('fdir'),fdr=document.getElementById('fdr'),save=document.getElementById('fsave');
+  var fu=document.getElementById('fu'),fn=document.getElementById('fn'),fe=document.getElementById('fe'),fdir=document.getElementById('fdir'),fdr=document.getElementById('fdr'),save=document.getElementById('fsave');
   var staffId=r?r.staff:'';
   var money=function(){var x=dir?allDir():a;document.getElementById('fmo').innerHTML=ic('alert')+'<div>'+(seesMoney(x)?'<b>Sees prices and amounts</b> (Sales, Procurement, Accounts or Director).':'<b>No prices or amounts</b> are sent to this login (only Sales, Procurement, Accounts and Directors see them).')+'</div>';};
   var segs=function(){if(me)[].forEach.call(fdr.querySelectorAll('button'),function(b){b.disabled=true;});};
@@ -5232,24 +5234,26 @@ function editDlg(r){
   document.getElementById('fcan').onclick=function(){if(!DLG.busy)closeDlg();};
   var doSave=function(){
     if(DLG.busy)return;
-    fn.classList.remove('bad');fe.classList.remove('bad');dlgErr('');
+    fn.classList.remove('bad');fe.classList.remove('bad');fu.classList.remove('bad');dlgErr('');
     var name=fn.value.trim(),email=fe.value.trim().toLowerCase(),acc=dir?allDir():a;
     if(!name){fn.classList.add('bad');dlgErr('Enter the name.');fn.focus();return;}
     if(isNew&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)){fe.classList.add('bad');dlgErr('Enter a valid email address.');fe.focus();return;}
+    var user=fu.value.trim().toLowerCase();
+    if(user&&!/^[a-z][a-z0-9._-]{1,29}$/.test(user)){fu.classList.add('bad');dlgErr('Short name: 2 to 30 letters or numbers, starting with a letter, no spaces.');fu.focus();return;}
     if(!dir&&!Object.keys(a).length){dlgErr('Give at least one department, or tick <b>Director</b>.');return;}
     DLG.busy=true;busyBtn(save,true,'Saving…');
-    call('officeUserSave',S.token,{email:isNew?email:r.email,name:name,depts:acc,staff:staffId,isNew:isNew}).then(function(res){
+    call('officeUserSave',S.token,{email:isNew?email:r.email,name:name,depts:acc,staff:staffId,user:user,isNew:isNew}).then(function(res){
       if(my!==DLG.seq)return;DLG.busy=false;closeDlg();usersLoad();
-      if(isNew) pwDlg(name,String(res&&res.password||''),'Give the person this password and the web-app link. They can\'t change it themselves; a Director can reset it any time.');
+      if(isNew) pwDlg(name,String(res&&res.password||''),(res&&res.user?'Sign-in name: '+esc(res.user)+'. ':'')+'Give the person this password and the web-app link. They can\'t change it themselves; a Director can reset it any time.');
       else {var x=+(res&&res.ended)||0;toast('Saved.'+(x?' '+name+' was signed out on '+x+' device'+(x===1?'':'s')+'.':''));}
     },function(m){
       if(my!==DLG.seq)return;DLG.busy=false;if(srvGate(m))return;busyBtn(save,false);
-      var k=code(m).split('|');if(k[0]==='BADINPUT'&&k[1]==='email')fe.classList.add('bad');if(k[0]==='BADINPUT'&&k[1]==='name')fn.classList.add('bad');
+      var k=code(m).split('|');if(k[0]==='BADINPUT'&&k[1]==='email')fe.classList.add('bad');if(k[0]==='BADINPUT'&&k[1]==='name')fn.classList.add('bad');if(k[0]==='DUPUSER'||(k[0]==='BADINPUT'&&k[1]==='user'))fu.classList.add('bad');
       dlgErr(errText(m));if(k[0]==='NOTFOUND')usersLoad();
     });
   };
   save.onclick=doSave;
-  [fn,fe].forEach(function(x){x.onkeydown=function(ev){if(ev.key==='Enter'&&!(x===fn&&ev.isComposing)){ev.preventDefault();doSave();}};});
+  [fn,fu,fe].forEach(function(x){x.onkeydown=function(ev){if(ev.key==='Enter'&&!(x===fn&&ev.isComposing)){ev.preventDefault();doSave();}};});
   setTimeout(function(){if(my===DLG.seq)(isNew?fn:fn).focus();},30);
 }
 

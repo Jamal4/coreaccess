@@ -127,6 +127,34 @@ if (typeof uiDo === 'function' && !uiDo.officeLk_) {
 }
 function oEmail_(e) { var s = typeof e === 'string' ? e : ''; return s.length > 254 ? '' : s.trim().toLowerCase(); } // strings only; huge input never reaches the regex
 function oEmailOk_(e) { return e.length <= 120 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e); }
+// B49 short sign-in name: L.user, else made from the person's name ("Md. Junaid" -> junaid, "Yard 1" -> yard1).
+function oShortOk_(s) { return /^[a-z][a-z0-9._-]{1,29}$/.test(s); }
+function oShortBase_(L) {
+  var w = String(L.name || '').toLowerCase().split(/[^a-z0-9]+/).filter(function (x) { return x && !/^(md|mohd|mohammad|mohammed|muhammad|mr|mrs|ms|engr|dr)$/.test(x); });
+  var first = w.filter(function (x) { return /^[a-z]/.test(x); })[0] || '', num = w.filter(function (x) { return /^[0-9]+$/.test(x); })[0] || '';
+  var s = (first + num).slice(0, 30);
+  return oShortOk_(s) ? s : 'user';
+}
+function oLogins_(env) { return env.keys().filter(function (k) { return k.indexOf('OL:') === 0; }).map(function (k) { return env.get(k); }).filter(function (L) { return L && typeof L.email === 'string'; }); }
+// email -> short name, unique: saved names first, then the oldest login gets the plain name, later ones name2, name3.
+function oShorts_(list) {
+  var out = Object.create(null), used = Object.create(null);
+  list.forEach(function (L) { if (L.user && !used[L.user]) { out[L.email] = L.user; used[L.user] = true; } });
+  list.filter(function (L) { return !out[L.email]; }).sort(function (a, b) { return (a.created || 0) - (b.created || 0) || (a.email < b.email ? -1 : 1); }).forEach(function (L) {
+    var base = oShortBase_(L), s = base, i = 2;
+    while (used[s]) s = base.slice(0, 27) + (i++);
+    out[L.email] = s; used[s] = true;
+  });
+  return out;
+}
+// Save every login's short name, so a later login or a rename never changes it. Call inside the script lock.
+function oShortFill_(env) {
+  var list = oLogins_(env), m = oShorts_(list);
+  list.forEach(function (L) { if (L.user !== m[L.email]) { L.user = m[L.email]; env.put('OL:' + L.email, L); } });
+  return m;
+}
+// Typed short name -> that login's email ('' when nobody has it).
+function oByShort_(env, s) { var m = oShorts_(oLogins_(env)); for (var e in m) if (m[e] === s) return e; return ''; }
 function oHash_(env, salt, pw) { var h = salt + '|' + pw; for (var i = 0; i < OFFICE_CFG_.iters; i++) h = env.sha(salt + h); return h; } // old v1, verify only
 // SHA-256 + HMAC in plain JS (FIPS 180-4 / RFC 2104). In: byte arrays (signed or not). Out: 32 bytes 0..255.
 var OSHA_ = (function () {
@@ -254,7 +282,8 @@ function oFPut_(env, email, L, f) {
 function officeLogin(email, pw, keep) {
   var env = oEnv_(), C = OFFICE_CFG_, win = C.lockMin * 6e4;
   email = oEmail_(email); pw = typeof pw === 'string' ? pw : ''; keep = keep === true;
-  if (!oEmailOk_(email) || !pw || pw.length > C.maxPw) oFail_('BAD|' + C.maxFails);
+  var short = email.indexOf('@') < 0; // B49: a short name signs in too; both share one try count and lock
+  if (!(short ? oShortOk_(email) : oEmailOk_(email)) || !pw || pw.length > C.maxPw) oFail_('BAD|' + C.maxFails);
   // 1) short lock: 0) all addresses together at most maxPerMin password checks a minute (a flood cannot eat the owner's
   //    executions; one {m, n} record in Script Properties, the cache may drop it early); then refuse while locked,
   //    else book this try first (parallel guesses still count: max 5 per window)
@@ -262,6 +291,7 @@ function officeLogin(email, pw, keep) {
     var now = env.now(), m = Math.floor(now / 6e4), t = env.get('OT') || {};
     if (t.m === m && t.n >= C.maxPerMin) oFail_('BUSY|1');
     env.put('OT', { m: m, n: t.m === m ? (+t.n || 0) + 1 : 1 });
+    if (short) email = oByShort_(env, email) || email; // unknown names stay as typed and lock like unknown emails
     var L = env.get('OL:' + email), f = oFGet_(env, email, L);
     if (f.until > now) oFail_('LOCKED|' + Math.ceil((f.until - now) / 6e4));
     if (f.until || (f.at && now - f.at >= win)) f = { n: 0, until: 0, at: 0 };
@@ -282,6 +312,7 @@ function officeLogin(email, pw, keep) {
       oFail_('BAD|' + Math.max(0, C.maxFails - f.n));
     }
     delete L.fails; env.cdel('OF:' + email);
+    if (short) L.user = oShortFill_(env)[email];
     if (up) { L.alg = up.alg; L.iters = up.iters; L.salt = up.salt; L.hash = up.hash; }
     if (L.status !== 'Active') { env.put('OL:' + email, L); oFail_('BLOCKED'); } // only told after a correct password
     oSweep_(env, now);
@@ -352,6 +383,7 @@ function oSaveLogin_(env, o) {
     acc = oRoleAcc_(r);
   }
   return env.lock(function () {
+    oShortFill_(env);
     var L = env.get('OL:' + email), isNew = !L;
     L = L || { email: email, name: '', status: 'Active', salt: '', hash: '', epoch: 0, created: env.now(), last: 0 };
     var ep0 = L.epoch;
@@ -375,6 +407,7 @@ function oSaveLogin_(env, o) {
     if (wasDir && !(L.status === 'Active' && oIsDir_(oAcc_(L))) && !oOtherDir_(env, email)) throw new Error('There must always be at least one enabled Director. Make another Director first.');
     if (isNew) { L.epoch = env.now(); oCapSessions_(env, email, 0); } // a re-added email never revives old sessions
     env.put('OL:' + email, L);
+    oShortFill_(env);
     if (L.epoch !== ep0) oSweep_(env, env.now()); // revoked sessions go at once
     return oPublic_(L);
   });
@@ -440,11 +473,11 @@ function oEndOthers_(env, L, token, now) {
 }
 function officeUsersList(token) {
   return oAdmin_(token, function (env, me, now) {
-    var live = oLive_(env, now);
+    var live = oLive_(env, now), short = oShorts_(oLogins_(env));
     var rows = env.keys().filter(function (k) { return k.indexOf('OL:') === 0; }).map(function (k) { return env.get(k); })
       .filter(function (L) { return L && typeof L.email === 'string'; }).map(function (L) {
         var on = L.status === 'Active';
-        return { name: String(L.name || ''), email: L.email, depts: oAcc_(L), status: on ? 'Enabled' : 'Blocked', last: +L.last || 0, sessions: on ? (live[L.email] || 0) : 0, staff: String(L.staff || ''), sig: !!L.staff && !!oSgRec_(env, 'OSG:' + String(L.staff)) };
+        return { name: String(L.name || ''), email: L.email, user: short[L.email], depts: oAcc_(L), status: on ? 'Enabled' : 'Blocked', last: +L.last || 0, sessions: on ? (live[L.email] || 0) : 0, staff: String(L.staff || ''), sig: !!L.staff && !!oSgRec_(env, 'OSG:' + String(L.staff)) };
       }).sort(function (a, b) { return a.email < b.email ? -1 : 1; });
     return { me: me.email, rows: rows };
   }, true);
@@ -462,7 +495,7 @@ function officeStaffList(token) {
   });
   return out;
 }
-// r = {email, name, depts, staff, isNew}. New -> {password} (shown once). Edit -> {ok, ended}.
+// r = {email, name, depts, staff, user, isNew}. New -> {password} (shown once). Edit -> {ok, ended}.
 function officeUserSave(token, r) {
   return oAdmin_(token, function (env, me, now) {
     r = r && typeof r === 'object' && !Array.isArray(r) ? r : {};
@@ -471,6 +504,9 @@ function officeUserSave(token, r) {
     if (!oEmailOk_(email) || (r.isNew === true && !/^[a-z0-9._%+'-]+@[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(email))) oFail_('BADINPUT|email'); // new logins: plain addresses only
     if (!acc) oFail_('BADINPUT|departments');
     if (staff === null) oFail_('BADINPUT|staff');
+    var short = oShortFill_(env), user = r.user == null ? '' : (typeof r.user === 'string' && r.user.length <= 60 ? r.user.trim().toLowerCase() : '?'); // blank = keep / make one
+    if (user && !oShortOk_(user)) oFail_('BADINPUT|user');
+    if (user && Object.keys(short).some(function (e) { return e !== email && short[e] === user; })) oFail_('DUPUSER');
     var L = env.get('OL:' + email);
     if (r.staff === undefined) staff = L && L.staff || ''; // not sent: keep the link
     if (r.isNew === true) {
@@ -478,8 +514,9 @@ function officeUserSave(token, r) {
       var pw = oMakePassword_(env);
       L = { email: email, name: name, staff: staff, status: 'Active', salt: '', hash: '', epoch: now, created: now, last: 0, by: me.email }; // epoch = now: a re-added email never revives old sessions
       oSetAcc_(L, acc); oSetPw_(env, L, pw); oCapSessions_(env, email, 0);
+      if (user) L.user = user;
       env.put('OL:' + email, L);
-      return { password: pw };
+      return { password: pw, user: oShortFill_(env)[email] };
     }
     if (!L) oFail_('NOTFOUND');
     var cur = oAcc_(L), same = oSameAcc_(cur, acc), ended = 0;
@@ -487,6 +524,7 @@ function officeUserSave(token, r) {
     if (!same && L.status === 'Active' && oIsDir_(cur) && !oIsDir_(acc) && !oOtherDir_(env, email)) oFail_('LASTDIR');
     if (!same) ended = oLive_(env, now)[email] || 0;
     L.name = name; L.staff = staff; oSetAcc_(L, acc);
+    if (user) L.user = user;
     if (!same) L.epoch = (L.epoch || 0) + 1;
     env.put('OL:' + email, L);
     if (!same) oSweep_(env, now);
