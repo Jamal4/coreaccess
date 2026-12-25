@@ -5,6 +5,7 @@
 4. Repo mirror: `ops/plan/` in Jamal4/coreaccess holds the same files (project: `claude/ops/plan/`) — keep both equal at each commit.
 
 ## LOCKED (short — details in the archive)
+- **B50 split addresses, country, several contacts LIVE 25 Dec 2026**: main deployment = **V199** (`246db45`; rollback V197). Customers, sites and vendors. Harness 2110 / 0, pg_b50 7/7. Versions kept: 195–199.
 - **B49 sign in with a short name LIVE 25 Dec 2026**: main deployment = **V197** (`a98f9ae`; rollback V195). Every login signs in with a short name or email; passwords unchanged; a Director edits the name in Users & access (Junait's comes out as `junait1`, from his login name). Harness 2102 / 0, pg_b49 4/4.
 - B46: Size column on all item lists, names carry no size (V194, 23 Dec 2026).
 - App complete 30 Nov 2026 (B1–B23 + AC1 / AC2; final CodeRabbit run: no findings). Manual docs M0–M19 published (Index https://claude.ai/artifact/3SDRboEARDWTYPV6Lmf3BG).
