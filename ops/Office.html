@@ -5706,8 +5706,8 @@ function quoteDraw(){
     h+='<table class="ltab"><thead><tr><th class="ln">#</th>'+(W?'<th>Item</th><th>Specification</th><th class="r">Unit wt (kg)</th><th class="r">Qty</th><th class="r">Total wt (kg)</th>':'<th>Description</th><th>Size</th><th class="r">Qty</th>')+'<th>Unit</th>'+(M?'<th class="r">Rate</th><th class="r">Amount</th>':'')+'</tr></thead><tbody>'+
       q.lines.map(function(l){var off=l.optional&&!l.selected,mo=(l.months!==''&&l.months>0?(l.billing==='Milestone'?' (stages)':' / month'):(l.billing==='Daily'?' / day':l.billing==='Weekly'?' / week':''))+(l.months!==''&&l.months>1&&l.billing!=='Milestone'?' × '+num(l.months)+' months':'');
         return '<tr'+(off?' class="opt"':'')+'><td class="ln">'+l.n+'</td><td class="d">'+(l.code?qthImg(l.code):'')+(l.optional?'<b>Optional:</b> ':'')+esc(l.desc)+(off?'<small>Not included in the total</small>':'')+'</td>'+
-          '<td class="sz">'+(l.size?esc(l.size):'—')+'</td>'+(W?'<td class="r">'+(l.by?esc(String(l.kg)):'—')+'</td>':'')+'<td class="r q">'+esc(num(l.qty))+'</td>'+(W?'<td class="r">'+(l.by?(off?0:(tw+=l.kg*l.qty),qeKgTxt(l.kg*l.qty)):'—')+'</td>':'')+'<td class="un">'+esc(l.unit)+esc(mo)+'</td>'+
-          (M?'<td class="r ra">'+(l.rate===null?'—':tk(l.rate)+(W&&l.by?' / '+l.by:''))+'</td><td class="r">'+(l.amount===null?'—':off?'('+tk(l.amount)+')':tk(l.amount))+'</td>':'')+'</tr>';}).join('')+'</tbody></table>';
+          '<td class="sz">'+(l.size?esc(l.size):'—')+'</td>'+(W?'<td class="r">'+(l.by?esc(String(l.kg)):'—')+'</td>':'')+'<td class="r q">'+esc(num(l.qty))+'</td>'+(W?'<td class="r">'+(l.by?(off?0:(tw+=l.kg*l.qty),qeKgTxt(l.kg*l.qty)):'—')+'</td>':'')+'<td class="un">'+esc(W&&l.by==='kg'?qeKgU(l.unit):l.unit)+esc(mo)+'</td>'+
+          (M?'<td class="r ra">'+(l.rate===null?'—':tk(l.rate))+'</td><td class="r">'+(l.amount===null?'—':off?'('+tk(l.amount)+')':tk(l.amount))+'</td>':'')+'</tr>';}).join('')+'</tbody></table>';
     if(W&&tw)h+='<p><b>Total weight:</b> '+qeKgTxt(tw)+' kg</p>';
     if(M)h+='<div class="tots"><span>'+(q.tot.incl?'Price incl. VAT':'Subtotal')+'</span><b>Tk '+tk(q.tot.sub)+'</b><span>'+(q.tot.vatPct?(q.tot.incl?'of which VAT ':'VAT ')+esc(num(q.tot.vatPct))+' %':'VAT')+'</span><b>'+(q.tot.vatPct?'Tk '+tk(q.tot.vat):'none')+'</b>'+(q.tot.cash?'<span>Payment</span><b>cash accepted</b>':'')+
       (q.tot.at?'<span>AT '+esc(num(q.tot.atPct))+' %</span><b>Tk '+tk(q.tot.at)+'</b>':'')+(q.tot.ait?'<span>AIT '+esc(num(q.tot.aitPct))+' %</span><b>Tk '+tk(q.tot.ait)+'</b>':'')+
@@ -5958,7 +5958,7 @@ function qeR2(x){return Math.round(x*100)/100;}
 function qeDp(v,dp){return Math.abs(Math.round(v*Math.pow(10,dp))-v*Math.pow(10,dp))<1e-6;}
 function qeAddDays(s,n){var p=s.split('-'),d=new Date(Date.UTC(+p[0],+p[1]-1,+p[2]+n));return d.toISOString().slice(0,10);}
 function qeDays(a,b){var f=function(s){var p=s.split('-');return Date.UTC(+p[0],+p[1]-1,+p[2]);};return Math.round((f(b)-f(a))/864e5);}
-function qeLine(o){o=o||{};return {code:String(o.code||''),desc:String(o.desc||''),size:String(o.size||''),qty:o.qty==null?'':o.qty,unit:String(o.unit||''),rate:o.rate==null?'':o.rate,opt:o.opt===true,chosen:o.opt===true&&o.chosen===true,basis:o.basis==='lump'?'lump':'unit',dim:o.dim&&typeof o.dim==='object'?o.dim:null,kg:o.kg==null?'':o.kg,by:o.by==='kg'?'kg':'pc'};}
+function qeLine(o){o=o||{};return {code:String(o.code||''),desc:String(o.desc||''),size:String(o.size||''),qty:o.qty==null?'':o.qty,unit:String(o.unit||''),rate:o.rate==null?'':o.rate,opt:o.opt===true,chosen:o.opt===true&&o.chosen===true,basis:o.basis==='lump'?'lump':'unit',dim:o.dim&&typeof o.dim==='object'?o.dim:null,kg:o.kg==null?'':o.kg,by:o.by==='kg'||qeIsKg(o.unit)?'kg':'pc'};}
 function qeItem(code){var o=null;(QE.d.items||[]).forEach(function(i){if(i.code===code)o=i;});return o;}
 function qeMonthly(u){return /\/\s*month$/i.test(String(u||''));}
 function qeDaily(u){return /\/\s*day$/i.test(String(u||''));}
@@ -5982,7 +5982,11 @@ function qeSzList(l,i){var x=qeItem(l.code);if(l.dim||!qeTube(x))return '';var l
   ['48.3','42.4','60.3'].forEach(function(d){['2.65','2.9','3.2'].forEach(function(t){o.push('<option value="Ø'+d+' × '+t+(len?(/^\d/.test(len)?' × ':', ')+esc(len):' mm')+'"></option>');});});
   return '<datalist id="qesz'+i+'">'+o.join('')+'</datalist>';}
 function qeItemSize(x){return qeTower(x)?qeTwSize(x):String(x.size||'');}
-function qeAmt(l){var q=qeNum(l.qty),r=qeNum(l.rate),w=1;if(qeMat(l)&&l.by==='kg'){w=qeNum(l.kg);if(w===null||isNaN(w))return null;}return q===null||r===null||isNaN(q)||isNaN(r)?null:qeR2(q*w*r);}
+/* B52 r6: no "Rate per" box. Picking the unit "kg" prices the line by weight; l.unit keeps the counting unit (challans and stock count pieces) */
+function qeIsKg(u){return /^kg(\s*\/|$)/i.test(String(u||''));}
+function qeKgU(u){return 'kg'+String(u||'').slice(qeBaseUnit(u).length);}
+function qeKgQty(l){var x=qeItem(l.code);return qeMat(l)&&l.by==='kg'&&l.kg===''&&(!x||x.unit==='kg');} /* goods counted in kg: qty is already kg */
+function qeAmt(l){var q=qeNum(l.qty),r=qeNum(l.rate),w=1;if(qeMat(l)&&l.by==='kg'&&!qeKgQty(l)){w=qeNum(l.kg);if(w===null||isNaN(w))return null;}return q===null||r===null||isNaN(q)||isNaN(r)?null:qeR2(q*w*r);}
 /* B52: material lines (Rental / Sale): Item = name, Specification = size, unit weight, rate per piece or per kg. Inventory values only fill the line (defaults) */
 function qeMatT(){var t=QE.q&&QE.q.type;return t==='Rental'||t==='Sale';}
 function qeMat(l){return qeMatT()&&!l.dim&&l.basis!=='lump';}
@@ -6173,7 +6177,7 @@ function qeDraw(){
   '</div><div class="f2">'+scSel('qesc',q.sc)+'<label class="fld"><span>Sector</span><input class="inp np" id="qesec" list="qeseclist" value="'+esc(q.sector)+'" placeholder="Type or pick" maxlength="40" autocomplete="off"><datalist id="qeseclist">'+(D.sectors||[]).map(function(x){return '<option value="'+esc(x)+'">';}).join('')+'</datalist></label></div>'+(M?b4Fields('qevt','qecs',q.vat,q.cash):'')+'</div>';
   /* 4 lines */
   h+='<div class="box"><div class="qrow" style="margin-bottom:8px"><h4 style="margin:0">4 · Lines</h4><span class="sp"></span><span class="tag">'+esc(q.type==='Project'?'Pick a scope or type your own; 📐 works out m² / m³':q.type==='Subcontract'?'Pick a scope; rate per m³ (labour only); 📐 works out m³ from length × width × height':q.type==='Manpower'?'Pick a worker type: qty = workers, unit = man-day / man-hour / man-month':q.type==='Rental'?'Pick an item: unit becomes "… / month", rate = per month':'Pick an item: rate = sale price')+'</span></div>'+
-    '<table class="qe-tab'+(qeMatT()?' mat':'')+'"><thead><tr><th>#</th>'+(qeMatT()?'<th>Item</th><th>Specification</th><th class="r">Unit wt (kg)</th><th class="r">Qty</th><th class="r">Total wt (kg)</th><th>Unit</th>'+(M?'<th class="r">Rate</th><th>Rate per</th><th class="r">Amount</th>':''):'<th>Description</th><th>Size</th><th class="r">Qty</th><th>Unit</th>'+(M?'<th class="r">Rate</th><th class="r">Amount</th>':''))+'<th></th></tr></thead><tbody id="qerows">'+qeRowsHtml()+'</tbody></table>'+
+    '<table class="qe-tab'+(qeMatT()?' mat':'')+'"><thead><tr><th>#</th>'+(qeMatT()?'<th>Item</th><th>Specification</th><th class="r">Unit wt (kg)</th><th class="r">Qty</th><th class="r">Total wt (kg)</th><th>Unit</th>'+(M?'<th class="r">Rate</th><th class="r">Amount</th>':''):'<th>Description</th><th>Size</th><th class="r">Qty</th><th>Unit</th>'+(M?'<th class="r">Rate</th><th class="r">Amount</th>':''))+'<th></th></tr></thead><tbody id="qerows">'+qeRowsHtml()+'</tbody></table>'+
     '<div class="qe-under"><button type="button" class="btn btn-ghost btn-sm" id="qeaddr">'+ic('plus')+'Add row</button>'+
       (q.type!=='Project'&&!qeMpT(q.type)?'<button type="button" class="btn btn-ghost btn-sm" id="qekit">'+ic('box')+'Add a set / kit</button><button type="button" class="btn btn-ghost btn-sm" id="qepaste">'+ic('copy')+'Paste rows</button>':'')+'</div>'+
     (M?'<div class="tots" id="qetot"></div><div class="words" id="qewords"></div>':'')+
@@ -6366,15 +6370,15 @@ function qeRowsHtml(){
       (W?'<td class="wt">'+(qeMat(l)?'<input class="c n" data-f="kg" inputmode="decimal" value="'+esc(l.kg)+'" aria-label="Line '+(i+1)+' unit weight in kg">':'')+'</td>':'')+
       '<td class="q"><input class="c n" data-f="qty" inputmode="decimal" value="'+esc(l.qty)+'"'+(l.basis==='lump'||l.dim?' readonly':'')+' aria-label="Line '+(i+1)+' quantity"></td>'+
       (W?'<td class="tw r" data-tw>'+(qeMat(l)?qeKgTxt(qeTw(l)):'—')+'</td>':'')+
-      '<td class="u"><select class="c" data-f="unit" aria-label="Line '+(i+1)+' unit">'+qeUnitOpts(l.unit)+'</select></td>'+
-      (M?'<td class="ra"><input class="c n" data-f="rate" inputmode="decimal" value="'+esc(l.rate)+'" aria-label="Line '+(i+1)+' rate"></td>'+(W?'<td class="per">'+(qeMat(l)?'<select class="c" data-f="by" aria-label="Line '+(i+1)+' rate per"><option value="pc"'+(l.by!=='kg'?' selected':'')+'>pc</option><option value="kg"'+(l.by==='kg'?' selected':'')+'>kg</option></select>':'')+'</td>':'')+'<td class="am r" data-am>'+(a===null?'—':(qeOff(l)?'(':'')+tk(a)+(qeOff(l)?')':''))+'</td>':'')+
+      '<td class="u"><select class="c" data-f="unit" aria-label="Line '+(i+1)+' unit">'+qeUnitOpts(qeMat(l)&&l.by==='kg'?qeKgU(l.unit):l.unit)+'</select></td>'+
+      (M?'<td class="ra"><input class="c n" data-f="rate" inputmode="decimal" value="'+esc(l.rate)+'" aria-label="Line '+(i+1)+' rate"></td>'+'<td class="am r" data-am>'+(a===null?'—':(qeOff(l)?'(':'')+tk(a)+(qeOff(l)?')':''))+'</td>':'')+
       '<td class="ac"><button type="button" class="mini" data-a="menu" title="More: optional, lump sum, copy, move" aria-label="More for line '+(i+1)+'">⋯</button> '+
         '<button type="button" class="mini del" data-a="del" title="Delete row" aria-label="Delete line '+(i+1)+'">🗑</button></td></tr>';
   }).join('');
 }
 function qeUnits(){
   var base=QE.d.units.length?QE.d.units:['pc','set','m','m²','m³','ft','sq ft','cu ft','kg','trip','lot','visit','day'],t=QE.q.type,u; /* B42: ft / sq ft / cu ft come from the server list (next to m³); no daily / weekly / monthly variants */
-  if(t==='Rental')u=['pc','set','m²','m','lot'].filter(function(x){return base.indexOf(x)>=0;}).reduce(function(a,x){return a.concat([x+' / month',x+' / week',x+' / day']);},[]).concat(base);
+  if(t==='Rental')u=['pc','set','m²','m','kg','lot'].filter(function(x){return base.indexOf(x)>=0;}).reduce(function(a,x){return a.concat([x+' / month',x+' / week',x+' / day']);},[]).concat(base);
   else if(t==='Project'&&!QE.q.svc)u=['m²','m³','set'].filter(function(x){return base.indexOf(x)>=0;}).reduce(function(a,x){return a.concat([x+' / month',x+' / week',x+' / day']);},[]).concat(base);
   else if(t==='Manpower'||t==='Subcontract'){var pf=t==='Manpower'?['man-day','man-hour','man-month','trip','lot']:['m³','m²','man-hour','man-day','set','lot'];u=pf.filter(function(x){return base.indexOf(x)>=0;}).concat(base.filter(function(x){return pf.indexOf(x)<0;}));}
   else u=base.slice();
@@ -6415,10 +6419,14 @@ function qeBindRows(){
   var tb=document.getElementById('qerows'),q=QE.q;
   [].forEach.call(tb.querySelectorAll('textarea.c'),qeGrow);
   tb.oninput=function(e){var f=e.target.getAttribute('data-f');if(!f||e.target.readOnly)return;var tr=e.target.closest('tr'),i=+tr.getAttribute('data-r'),l=q.lines[i];
-    if(f==='unit'&&e.target.value!==l.unit&&(l.basis==='lump'||(l.dim&&qeBaseUnit(e.target.value)!==qeBaseUnit(l.unit)))){ /* any unit on any line: another unit ends lump sum / the measure (qty typed) */
-      l.unit=e.target.value;l.basis='unit';if(l.dim)l.size='';l.dim=null;QE.dirty=true;qeRedrawRows([i,'qty']);return;}
-    if(f==='by'){var od=qeDef(qeItem(l.code),l.by);if(qeSame(l.rate,od))l.rate=qeDef(qeItem(l.code),e.target.value);else l.rate='';l.by=e.target.value;QE.dirty=true;qePaint(i);return;}
-    l[f]=e.target.value;QE.dirty=true;
+    var v0=e.target.value;
+    if(f==='unit'&&qeMatT()&&!l.dim){var nb=qeIsKg(v0)?'kg':'pc',x0=qeItem(l.code);
+      if(nb!==l.by){var od=qeDef(x0,l.by);l.rate=qeSame(l.rate,od)?qeDef(x0,nb):'';l.by=nb;}
+      if(nb==='kg'){var bu=qeBaseUnit(l.unit);if(!bu||bu==='kg'||bu==='lot')bu=(x0&&x0.unit)||'pc';v0=bu+v0.slice(qeBaseUnit(v0).length);}}
+    if(f==='unit'&&v0!==l.unit&&(l.basis==='lump'||(l.dim&&qeBaseUnit(v0)!==qeBaseUnit(l.unit)))){ /* any unit on any line: another unit ends lump sum / the measure (qty typed) */
+      l.unit=v0;l.basis='unit';if(l.dim)l.size='';l.dim=null;QE.dirty=true;qeRedrawRows([i,'qty']);return;}
+    l[f]=v0;QE.dirty=true;
+    if(f==='unit'){qePaint(i);return;}
     if(f==='desc'){qeGrow(e.target);qeItemPick(e.target,i);}
     if(f==='size'&&qeSpec(l))qeSpecPick(e.target,i);
     if(f==='kg'){var w=qeNum(e.target.value);e.target.classList.toggle('bad',e.target.value!==''&&(w===null||isNaN(w)||w<=0));}
@@ -6611,7 +6619,7 @@ function qeCheck(){
     else if(M&&r!==null&&!isNaN(r)&&qt*r>1e12)e.push(n+'amount too large');
     if(!u)e.push(n+'unit');else if(units.length&&units.indexOf(u)<0)e.push(n+'unit (pick one from the list)');
     else if((q.type==='Sale'||q.svc)&&(qeMonthly(l.unit)||qeWeekly(l.unit)||qeDaily(l.unit)))e.push(n+(q.svc?'a Service quote has no “/ month”, “/ week” or “/ day” unit':'a sale has no “/ month”, “/ week” or “/ day” unit'));
-    if(qeMat(l)){var w=qeNum(l.kg);if(l.kg!==''&&(w===null||isNaN(w)||w<0.001||w>10000||!qeDp(w,3)))e.push(n+'unit weight (0.001 to 10000 kg)');else if(l.by==='kg'&&l.kg==='')e.push(n+'unit weight (needed for a rate per kg)');}
+    if(qeMat(l)){var w=qeNum(l.kg);if(l.kg!==''&&(w===null||isNaN(w)||w<0.001||w>10000||!qeDp(w,3)))e.push(n+'unit weight (0.001 to 10000 kg)');else if(l.by==='kg'&&l.kg===''&&!qeKgQty(l))e.push(n+'unit weight (needed for a rate per kg)');}
     if(qeSpec(l)&&!String(l.size||'').trim()&&qeSibs(l).length>1)e.push(n+'specification');
     if(qeMat(l)&&qeSzEd(l)&&String(l.size||'').trim()){var xi=qeItem(l.code),se=qeTower(xi)?'':qeSpecStd(xi||qeSibs(l)[0],l.size).e;if(se&&!(xi&&String(l.size).trim()===String(xi.size||'')))e.push(n+'specification: '+se);}
     if(M&&(r===null||isNaN(r)||r<0||r>1e9||!qeDp(r,2)))e.push(n+'rate');});
@@ -6628,7 +6636,7 @@ function qeSave(pdf){
   box.innerHTML='';
   var b1=document.getElementById('qesave');if(b1&&b1.disabled)return;
   var d={no:q.no,ev:q.ev,type:q.type,cust:q.cust,site:q.site,billAddr:q.billAddr||undefined,attention:q.attention.trim()||((qeCust()||{}).contact||''),subject:q.subject.trim()||qeSubj(),date:q.date,valid:q.valid,prep:q.prep,adv:qeNum(q.adv),vat:QE.d&&QE.d.money===true?b4Vat(q.vat):undefined,cash:QE.d&&QE.d.money===true?q.cash===true:undefined,sc:scOk(q.sc),sector:qeSec(q.sector),pdf:false,pic:QE.d&&QE.d.picOk?(q.type==='Project'?String(q.pic||''):''):undefined,
-    lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};var xs=qeItem(l.code);if(qeSzEd(l)&&String(l.size||'').trim()&&(qeTower(xs)||!xs||String(l.size).trim()!==String(xs.size||'')))o.size=String(l.size).trim();o.rate=qeNum(l.rate)||0;if(qeMat(l)){o.kg=l.kg===''?'':qeNum(l.kg);o.by=l.by==='kg'?'kg':'pc';if(o.size&&!qeTower(xs)&&QE.d.items.some(function(x){return qeNorm(x.name)===qeNorm(o.desc);}))o.add=true;}return o;})};
+    lines:c.lines.map(function(l){var o={code:l.code,desc:l.desc.trim(),qty:l.basis==='lump'?1:qeNum(l.qty),unit:l.unit.trim(),opt:l.opt===true,chosen:l.chosen===true,basis:l.basis,dim:l.dim||null};var xs=qeItem(l.code);if(qeSzEd(l)&&String(l.size||'').trim()&&(qeTower(xs)||!xs||String(l.size).trim()!==String(xs.size||'')))o.size=String(l.size).trim();o.rate=qeNum(l.rate)||0;if(qeMat(l)){o.kg=l.kg===''?'':qeNum(l.kg);o.by=l.by==='kg'?'kg':'pc';if(qeKgQty(l)){o.by='pc';o.unit=qeKgU(l.unit);}if(o.size&&!qeTower(xs)&&QE.d.items.some(function(x){return qeNorm(x.name)===qeNorm(o.desc);}))o.add=true;}return o;})};
   var cu=qeCust(),si=qeSite(),s={d:d,q:JSON.parse(JSON.stringify(q)),qd:QE.d,cust:cu?cu.name:'',project:si?si.project:'',type:q.type};
   if(!J)J=QE.job={id:++QB.n,busy:false,next:null,pdf:false,no:q.no||'',ev:q.ev};
   if(pdf)J.pdf=true;

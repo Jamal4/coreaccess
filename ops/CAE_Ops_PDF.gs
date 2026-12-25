@@ -118,7 +118,7 @@ function sums_(sub, vatPct, extra, incl) { // B4: incl = prices include VAT; VAT
   return { vat: vat, total: tot, rows: rows };
 }
 
-// B52: Unit wt / Total wt around Qty and "Per" after Rate; Item = name, Specification = size; the total weight under the grid
+// B52: Unit wt / Total wt around Qty; a per-kg line prints "kg" as its Unit; Item = name, Specification = size, equal widths; the total weight under the grid
 function kgGrid_(spec, g, lines, counted) {
   var at = function (re) { for (var i = 0; i < g.cols.length; i++) if (re.test(g.cols[i].h)) return i; return -1; };
   var qi = at(/^Qty/), total = 0, kgs = lines.map(function (l) { return blank(l.WeightKg) ? null : r3_(num(l.WeightKg)); });
@@ -130,14 +130,15 @@ function kgGrid_(spec, g, lines, counted) {
   });
   g.cols = g.cols.map(function (c) { var o = {}; Object.keys(c).forEach(function (k) { o[k] = c[k]; }); return o; });
   g.cols.splice(qi + 1, 0, { h: 'Total wt (kg)', w: 42, al: 'R' }); g.cols.splice(qi, 0, { h: 'Unit wt (kg)', w: 36, al: 'R' });
-  var ri = at(/^Rate/);
-  if (ri >= 0) { g.cols.splice(ri + 1, 0, { h: 'Per', w: 24, al: 'C' }); g.rows.forEach(function (r, i) { r.splice(ri + 1, 0, kgBy_(lines[i]) ? 'kg' : 'pc'); }); }
+  var ui = at(/^Unit$/); // B52 r6: no "Per" column, the unit says what the rate is per (the stored unit stays the counting unit)
+  if (ui >= 0) g.rows.forEach(function (r, i) { if (kgBy_(lines[i])) r[ui] = String(r[ui]).replace(/^[^\s\/×]+/, 'kg'); });
   var dur = at(/^Duration/) >= 0; // B52 r4: a wide Specification (the tight form has no spaces to wrap at)
-  var W = { 'No.': 22, Size: dur ? 80 : 90, Qty: 32, Unit: dur ? 34 : 44, Duration: 46, 'Rate (BDT)': 48, 'Amount (BDT)': dur ? 58 : 66 }, di = at(/^Description/), used = 0;
-  g.cols.forEach(function (c, i) { if (W[c.h]) c.w = W[c.h]; if (i !== di) used += c.w; });
-  if (di >= 0) { g.cols[di].h = 'Item'; g.cols[di].w = Math.max(482 - used, 60); }
-  var si = at(/^Size/); if (si >= 0) g.cols[si].h = 'Specification';
-  g.cols.forEach(function (c) { if (c.h === 'No.' || c.h === 'Per') c.pad = [4, 4, 3, 3]; }); // B52 r5: these headings wrapped with the usual 6 pt sides; widths stay (no spare width with Duration)
+  var W = { 'No.': 22, Qty: 32, Unit: dur ? 34 : 44, Duration: 46, 'Rate (BDT)': 48, 'Amount (BDT)': dur ? 58 : 66 }, di = at(/^Description/), used = 0;
+  var si = at(/^Size/);
+  g.cols.forEach(function (c, i) { if (W[c.h]) c.w = W[c.h]; if (i !== di && i !== si) used += c.w; });
+  if (si >= 0) g.cols[si].h = 'Specification';
+  if (di >= 0) { g.cols[di].h = 'Item'; g.cols[di].w = si >= 0 ? Math.floor((482 - used) / 2) : 482 - used; if (si >= 0) g.cols[si].w = g.cols[di].w; }
+  g.cols.forEach(function (c) { if (c.h === 'No.') c.pad = [4, 4, 3, 3]; }); // B52 r5: the heading wrapped with the usual 6 pt sides
   if (total) spec.blocks.splice(spec.blocks.indexOf(g) + 1, 0, { t: 'p', text: [['Total weight:  ', { bold: true }], [qtyTxt(r3_(total)) + ' kg', {}]], size: 9, before: 4, after: 2 });
   return spec;
 }
@@ -533,10 +534,28 @@ function renderInto(doc, spec, co) {
     if (sec) Object.keys(tok).forEach(function (k) { sec.replaceText('\\{\\{' + k + '\\}\\}', String(tok[k] == null ? '' : tok[k]).replace(/\\/g, '\\\\').replace(/\$/g, '\\$')); });
     if (sec) try { var st = sec.editAsText(); if (st.getText().length) st.setForegroundColor('#000000'); } catch (e) { /* B21: letterhead / footer text in black; a section that can't be edited stays as it is */ }
   }
-  spec.blocks.forEach(function (b) { if (!BLOCKS_[b.t]) throw new Error('Unknown block ' + b.t); BLOCKS_[b.t](body, b); });
+  var heads = []; // B52 r6: which of the body's tables are line tables (their heading row is pinned after saving)
+  spec.blocks.forEach(function (b) { if (!BLOCKS_[b.t]) throw new Error('Unknown block ' + b.t); BLOCKS_[b.t](body, b);
+    if (b.t === 'grid') { var n = 0; for (var k = 0; k < body.getNumChildren(); k++) if (body.getChild(k).getType() === T.TABLE) n++; heads.push(n - 1); } });
+  spec.heads = heads;
   var first = body.getChild(0);
   if (body.getNumChildren() > 1 && first.getType() === T.PARAGRAPH && first.asParagraph().getText() === '') first.removeFromParent();
   return doc;
+}
+
+// B52 r6: a line table that runs onto the next page repeats its heading row there, and no row is cut in two.
+// DocumentApp cannot set this; the Docs service can (editor: Services > Google Docs API). Without it the PDF is still made.
+function pinHeads_(docId, at) {
+  if (!at || !at.length || typeof Docs === 'undefined') return;
+  try {
+    var tables = Docs.Documents.get(docId, { fields: 'body(content(startIndex,table(rows)))' }).body.content.filter(function (c) { return c.table; }), reqs = [];
+    at.forEach(function (i) {
+      if (!tables[i]) return; var loc = { index: tables[i].startIndex };
+      reqs.push({ pinTableHeaderRows: { tableStartLocation: loc, pinnedHeaderRowsCount: 1 } },
+        { updateTableRowStyle: { tableStartLocation: loc, tableRowStyle: { preventOverflow: true }, fields: 'preventOverflow' } });
+    });
+    if (reqs.length) Docs.Documents.batchUpdate({ requests: reqs }, docId);
+  } catch (e) { console.log('B52 table headings not pinned: ' + e); }
 }
 
 // ======================================================================= Drive files
@@ -565,6 +584,7 @@ function makePdf(db, what, no, o) {
   trashSame_(docDir, spec.file); trashSame_(root, spec.file + '.pdf');
   var copy = DriveApp.getFileById(baseDocId_(db)).makeCopy(spec.file, docDir), doc = DocumentApp.openById(copy.getId());
   renderInto(doc, spec, co); doc.saveAndClose();
+  pinHeads_(copy.getId(), spec.heads);
   var pdf = root.createFile(copy.getAs(MimeType.PDF).setName(spec.file + '.pdf'));
   if (!keep) copy.setTrashed(true);
   var row = find(db.rows(spec.kind), spec.key, no);

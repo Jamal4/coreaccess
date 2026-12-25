@@ -62,7 +62,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('T3 the box takes any text', sz().value === 'Ø76.1 × 3.2 × 3000 mm');
   ok('T8 kg is in the unit list', [...cell(0, 'unit').options].some(o => o.value === 'kg'));
   change(cell(0, 'unit'), 'kg'); cell(0, 'unit').dispatchEvent(new w.Event('input', { bubbles: true }));
-  type(cell(0, 'qty'), '5'); type(cell(0, 'rate'), '100'); click($('#qesave')); await wait(80);
+  type(cell(0, 'kg'), '12'); type(cell(0, 'qty'), '5'); type(cell(0, 'rate'), '100'); click($('#qesave')); await wait(80);
   const no = db("PD.rows('Quotes').slice(-1)[0].QuoteNo");
   ok('T9 saved', sizes(no) === 'Ø76.1×3.2mm×3.0m', [toast(), sizes(no)]);
   await wait(40); click($('#qedit')); await wait(60);

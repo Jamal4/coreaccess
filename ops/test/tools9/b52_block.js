@@ -9,7 +9,8 @@
           EQ('B52-6 mistyped sizes are refused', ['2..0m', '2,5m', '2mn', '2000m', '0mm', 'Ø', '2mmm'].filter(function (v) { return !oKgStd_(v).e; }).join(), '');
           EQ('B52-7 good text passes; a bare number needs a unit', [oKgStd_('M16 4-way 90° 6000psi, 3m').e, oKgSpec_('Jack base', 'Ringlock', '30').e !== '', oKgSpec_('MS tube', 'Tube & coupler', '3000').v].join(), ',true,Ø48×3.0m');
           EQ('B52-8 the same size in any spelling is one key', ['3000 mm', 'Ø48x3 m', '3m'].map(function (v) { return oKgKey_('MS tube', 'Tube & coupler', v); }).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(), '48||3000');
-          var G = { t: 'grid', cols: [{ h: 'No.', w: 28 }, { h: 'Description', w: 224 }, { h: 'Qty', w: 45 }, { h: 'Rate (BDT)', w: 62 }], rows: [['1', 'x', '2', '5']] };
-          kgGrid_({ blocks: [G] }, G, [{ WeightKg: 1, Qty: 2, RateBy: 'kg' }]);
-          EQ('B52-9 No. and Per headings get narrow side padding, others the usual', G.cols.filter(function (c) { return c.pad; }).map(function (c) { return c.h + ' ' + c.w + ' ' + c.pad.join('/'); }).join(), 'No. 22 4/4/3/3,Per 24 4/4/3/3');
+          var G = { t: 'grid', cols: [{ h: 'No.', w: 28 }, { h: 'Description', w: 162 }, { h: 'Size', w: 62 }, { h: 'Qty', w: 45 }, { h: 'Unit', w: 38 }, { h: 'Rate (BDT)', w: 62 }, { h: 'Amount (BDT)', w: 85 }], rows: [['1', 'x', 's', '2', 'pc / month', '5', '10'], ['2', 'y', 's', '2', 'pc', '5', '10']] };
+          kgGrid_({ blocks: [G] }, G, [{ WeightKg: 1, Qty: 2, RateBy: 'kg' }, { WeightKg: 1, Qty: 2, RateBy: 'pc' }]);
+          EQ('B52-9 no Per column; a per-kg line prints kg as its unit', G.cols.map(function (c) { return c.h; }).join() + '|' + G.rows.map(function (r) { return r[6]; }).join(), 'No.,Item,Specification,Unit wt (kg),Qty,Total wt (kg),Unit,Rate (BDT),Amount (BDT)|kg / month,pc');
+          EQ('B52-10 Item and Specification the same width', G.cols[1].w === G.cols[2].w && G.cols[1].w > 60, true);
         } catch (x) { eq('B52 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();
