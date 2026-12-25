@@ -2003,7 +2003,9 @@ function oKgTube_(v) { // '' parts = not given; null = not a plain dia × thickn
     if ((m = /^Ø\s*([\d.]+)$/i.exec(p))) o.d = String(+m[1]); else if ((m = /^([\d.]+)\s*m$/i.exec(p))) o.l = String(Math.round(m[1] * 1000)); else if ((m = /^(\d{3,5})$/.exec(p))) o.l = m[1]; else if ((m = /^([\d.]+)\s*(mm)?$/i.exec(p)) && +m[1] < 100) o.t = String(+m[1]); else o.x++; });
   return o.x || !(o.d || o.t || o.l) ? null : o;
 }
-function oKgNm_(v) { return String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase(); } // names match with spaces ignored
+// names match with spaces, capital / small letters and singular / plural ignored ("Pipes" = "pipe"; "brass", "glass" stay). Same rule as qeNm in Office.html
+function oKgSing_(w) { return w.length < 4 || /(ss|us|is)$/.test(w) ? w : w.length > 4 && /ies$/.test(w) ? w.slice(0, -3) + 'y' : /(sses|xes|ches|shes|zzes)$/.test(w) ? w.slice(0, -2) : /s$/.test(w) ? w.slice(0, -1) : w; }
+function oKgNm_(v) { return String(v == null ? '' : v).toLowerCase().replace(/[a-z]+/g, oKgSing_).replace(/\s+/g, ''); }
 // equal measures are the same specification: 3.0m = 300cm = 3000mm, 2" = 50.8mm (compare only). Same rule as qeUnit in Office.html
 function oKgUnit_(v) {
   return oKgStd_(v).v.toLowerCase().replace(/(\d+(?:\.\d+)?)\s*(mm|cm|m|feet|foot|ft|inches|inch|in|")(?![a-z0-9²³])/g, function (m, n, u) { var f = u === 'mm' ? 1 : u === 'cm' ? 10 : u === 'm' ? 1000 : u.charAt(0) === 'f' ? 304.8 : 25.4; return Math.round(n * f * 1000) / 1000 + 'mm'; }).replace(/\s+/g, '');
@@ -2945,10 +2947,10 @@ function officeItemSave(token, x) {
     var dn = row && (ch.indexOf('RepairRate') >= 0 || ch.indexOf('ReplacementCost') >= 0) ? oStDraftDN_(db, code) : '';
     if (dn) oFail_('DNOPEN|' + dn); // the draft note would print the new rate next to its stored amount: issue or cancel it first
     oQeRate_(env, L);
-    if (t.Size && (nw || ch.indexOf('Size') >= 0 || ch.indexOf('Name') >= 0 || ch.indexOf('Category') >= 0)) { // B52: same name + category + equal measure = the same item, never a second one
+    if (nw || ch.indexOf('Size') >= 0 || ch.indexOf('Name') >= 0 || ch.indexOf('Category') >= 0) { // B52: same name + category + equal measure (or both without one) = the same item, never a second one
       var key = function (v) { return oKgKey_(oUncell_(t.Name), oUncell_(t.Category), oUncell_(v)); };
-      var dup = db.rows('Items').filter(function (r) { return String(r.ItemCode) !== code && oKgNm_(oUncell_(r.Name)) === oKgNm_(oUncell_(t.Name)) && oKgNorm_(oUncell_(r.Category)) === oKgNorm_(oUncell_(t.Category)) && !blank(r.Size) && oQeActive_(r) && key(r.Size) === key(t.Size); })[0];
-      if (dup) oFail_('BADINPUT|specification: ' + dup.ItemCode + ' already has it');
+      var dup = db.rows('Items').filter(function (r) { return String(r.ItemCode) !== code && oKgNm_(oUncell_(r.Name)) === oKgNm_(oUncell_(t.Name)) && oKgNorm_(oUncell_(r.Category)) === oKgNorm_(oUncell_(t.Category)) && oQeActive_(r) && (blank(r.Size) ? !t.Size : !!t.Size && key(r.Size) === key(t.Size)); })[0];
+      if (dup) oFail_('BADINPUT|' + (t.Size ? 'specification: ' + dup.ItemCode + ' already has it' : 'name: ' + dup.ItemCode + ' is already this item'));
     }
     if (x.sizeNew === true && oB30Mm_(listSize) && oB30Ls_(db).length) oB30Add_(db, listSize); // B30 (CR): a new size joins the shared list before the item is written (a failed append writes nothing; a retry adds the item once)
     var w, old = 0;
@@ -2957,6 +2959,36 @@ function officeItemSave(token, x) {
     if (nk) env.cput(nk, { code: code }, 21600);
     var o = { code: code }; if (row) o.old = old; if (w) o.warn = w;
     return o;
+  });
+}
+// B52 r6: item entry picks from inventory; a new one comes only from "Add". Names and codes only, no money
+function oItOut_(r) { return { code: String(r.ItemCode), name: oUncell_(r.Name), size: oUncell_(r.Size), unit: oUncell_(r.Unit), cat: oUncell_(r.Category), kg: blank(r.WeightKg) ? null : num(r.WeightKg), set: oStYes_(r.IsSet), tracked: oStYes_(r.StockTracked) }; }
+function officeItemList(token) {
+  officeGate_(token, null);
+  var db = oEnv_().db(); if (!db) oFail_('BUSY');
+  return { items: db.rows('Items').filter(function (r) { return !blank(r.ItemCode) && oQeActive_(r); }).map(oItOut_), cats: oStLs_(db, 'ItemCategory'), units: uiList_(db, 'Unit') };
+}
+// the same name + specification is never added twice: the existing item comes back
+function officeItemAdd(token, x) {
+  officeGate_(token, null);
+  return oStW_(token, oStCan_, function (env, db, L) {
+    x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+    var name = oQeTxt_(x.name, 80, 'name', true).replace(/\s+/g, ' '), size = oQeTxt_(x.size, 40, 'specification'), n = oKgNm_(name);
+    var sibs = db.rows('Items').filter(function (r) { return !blank(r.ItemCode) && oKgNm_(oUncell_(r.Name)) === n; }), sib = sibs.filter(oQeActive_)[0] || sibs[0];
+    var cat = sib ? oUncell_(sib.Category) : oStList_(db, 'ItemCategory', x.cat, null, 'category'), unit = oStList_(db, 'Unit', x.unit, sib ? oUncell_(sib.Unit) : null, 'unit');
+    if (sib) name = oUncell_(sib.Name);
+    if (size && !(sib && oQeTower_(sib))) { var sp = oKgSpec_(name, cat, size); if (sp.e) oFail_('BADINPUT|typed: ' + sp.e); size = sp.v.slice(0, 40); }
+    var key = function (v) { return oKgKey_(name, cat, v); };
+    var same = sibs.filter(function (r) { return blank(r.Size) ? !size : !!size && key(oUncell_(r.Size)) === key(size); }), hit = same.filter(oQeActive_)[0] || same[0];
+    if (hit) { if (!oQeActive_(hit)) oFail_('BADINPUT|item: ' + hit.ItemCode + ' is inactive — make it Active in Inventory'); return { code: String(hit.ItemCode), again: true, item: oItOut_(hit) }; }
+    var goods = !/scope$|^service$/i.test(cat), pfx = sib ? String(sib.ItemCode).split('-')[0] : '';
+    var cls = OIC_CLS_.filter(function (c) { return c[0] === pfx; })[0] || OIC_CLS_.filter(function (c) { return c[1] === cat; })[0] || [goods ? 'OT' : 'SV'];
+    var def = oStDefs_(db).filter(function (d) { return d[0] === cat; })[0] || [cat, 'Yes', 'No'], kg = oStNum_(x.kg, 0, 10000, 3, 'weight');
+    oQeRate_(env, L);
+    var r = { ItemCode: oIcNext_(db, cls[0]), Name: oCell_(name), Category: oCell_(cat), Size: oCell_(size), Unit: oCell_(unit), StockTracked: sib ? String(sib.StockTracked || 'No') : goods ? 'Yes' : 'No', IsSet: '',
+      ForHire: x.use === 'hire' ? 'Yes' : sib ? String(sib.ForHire || '') : def[1], ForSale: x.use === 'sale' ? 'Yes' : sib ? String(sib.ForSale || '') : def[2], Status: 'Active', WeightKg: kg };
+    db.insert('Items', [r]); oCtLog_(db, 'Item added', r.ItemCode, name + (size ? ' · ' + size : '') + ' (Add)');
+    return { code: r.ItemCode, item: oItOut_(r) };
   });
 }
 function officeStockOpening(token, d) {
@@ -5660,7 +5692,7 @@ var OFFICE_WEB_API_ = ['doGet', 'officeLogin', 'officeMe', 'officeLogout', // la
   'officeQuoteForm', 'officeCustomerAdd', 'officeSiteAdd', 'officeQuoteSave',
   'officeCustList', 'officeCustGet', 'officeCustomerSave', 'officeSiteSave',
   'officeContractList', 'officeContractGet', 'officeContractMake', 'officeContractSave', 'officeContractFab', 'officePiCorrect', 'officePiRevise', 'officeContractCorrect', 'officeContractAdvance', 'officeContractCancel',
-  'officeStockList', 'officeStockItem', 'officeItemSave', 'officeStockOpening', 'officeLocList', 'officeLocSave',
+  'officeStockList', 'officeStockItem', 'officeItemSave', 'officeItemList', 'officeItemAdd', 'officeStockOpening', 'officeLocList', 'officeLocSave',
   'officeChallanList', 'officeChallanGet', 'officeChallanSave', 'officeChallanPost', 'officeChallanReopen', 'officeChallanCancel', 'officeChallanPdf',
   'officeAcList', 'officeBillSave', 'officeBillCancel', 'officePaySave', 'officePayCancel', 'officePayCleared', 'officeSupSave', 'officeSupActive', // B13
   'officeArList', 'officeInvGet', 'officeInvMake', 'officeInvSend', 'officeInvCancel', 'officeInvPdf', 'officeRcSave', 'officeRcAlloc', 'officeRcM66', 'officeRcCheque', 'officeRcCancel', 'officeRcPdf', 'officePiPdf', 'officeDocEmail', 'officeQuoteCancel',

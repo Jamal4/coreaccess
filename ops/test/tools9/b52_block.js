@@ -11,6 +11,12 @@
           EQ('B52-8 the same size in any spelling is one key', ['3000 mm', 'Ø48x3 m', '3m'].map(function (v) { return oKgKey_('MS tube', 'Tube & coupler', v); }).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(), '48||3000');
           var G = { t: 'grid', cols: [{ h: 'No.', w: 28 }, { h: 'Description', w: 162 }, { h: 'Size', w: 62 }, { h: 'Qty', w: 45 }, { h: 'Unit', w: 38 }, { h: 'Rate (BDT)', w: 62 }, { h: 'Amount (BDT)', w: 85 }], rows: [['1', 'x', 's', '2', 'pc / month', '5', '10'], ['2', 'y', 's', '2', 'pc', '5', '10']] };
           kgGrid_({ blocks: [G] }, G, [{ WeightKg: 1, Qty: 2, RateBy: 'kg' }, { WeightKg: 1, Qty: 2, RateBy: 'pc' }]);
+          EQ('B52-8b names: spaces, case, singular / plural are one item', ['Pipes', 'P ipe', 'PIPE'].map(oKgNm_).join() + '|' + [oKgNm_('Brass'), oKgNm_('Glasses'), oKgNm_('Boxes'), oKgNm_('Braces')].join(), 'pipe,pipe,pipe|brass,glass,box,brace');
+          (function () { var had = typeof Docs === 'undefined' ? null : Docs, got = null;
+            Docs = { Documents: { get: function () { return { body: { content: [{ startIndex: 1, endIndex: 9, paragraph: { elements: [{ textRun: { content: '2.  TERMS\n' } }] } }, { startIndex: 9, endIndex: 40, table: { rows: 2, tableRows: [{ tableCells: [{ content: [{ startIndex: 12, endIndex: 15 }] }] }, { tableCells: [{ content: [{ startIndex: 20, endIndex: 25 }] }] }] } }] } }; }, batchUpdate: function (b) { got = b.requests; } } };
+            pinHeads_('x', [0], { texts: ['2.  TERMS'], tables: [0] });
+            EQ('B52-11 headings and short tables are kept with what follows', got.map(function (r) { var k = Object.keys(r)[0]; return k === 'updateParagraphStyle' ? 'keep' + r[k].range.startIndex : k; }).join(), 'pinTableHeaderRows,updateTableRowStyle,keep1,keep12');
+            Docs = had || undefined; })();
           EQ('B52-9 no Per column; a per-kg line prints kg as its unit', G.cols.map(function (c) { return c.h; }).join() + '|' + G.rows.map(function (r) { return r[6]; }).join(), 'No.,Item,Specification,Unit wt (kg),Qty,Total wt (kg),Unit,Rate (BDT),Amount (BDT)|kg / month,pc');
           EQ('B52-10 Item and Specification the same width', G.cols[1].w === G.cols[2].w && G.cols[1].w > 60, true);
         } catch (x) { eq('B52 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();

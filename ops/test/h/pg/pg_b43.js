@@ -29,6 +29,7 @@ function makeDom() {
         } }); return p; } } };
       w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ w.HTMLElement.prototype.scrollIntoView = function () {};
     } });
+  dom.window.qeDescOk = dom.window.qeSizeOk = () => true; /* B52 r6: these lines are free text; pick-only is tested in pg_b52 */
   return dom;
 }
 let pass = 0, fail = 0;

@@ -52,7 +52,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('B10P1b list empty, actions shown, tabs PO / RFQ', /No purchase orders yet/.test($('#pol').textContent) && !!$('#ponp') && !!$('#ponr') && $$('#potb .chip').length === 2, $('#pol').textContent);
   click($('#ponp')); await wait(30);
   sel('#pes', 'SUP-0001'); const r0 = $$('#pel .po-ln')[0]; sel(r0.querySelector('.pli'), 'TC-TUBE-3'); type(r0.querySelector('.plq'), '10'); type(r0.querySelector('.plr'), '900');
-  click($('#pela')); await wait(5); const r1 = $$('#pel .po-ln')[1]; type(r1.querySelector('.pld'), 'Transport to yard'); type(r1.querySelector('.plu'), 'trip'); type(r1.querySelector('.plq'), '1'); type(r1.querySelector('.plr'), '2000');
+  click($('#pela')); await wait(5); const r1 = $$('#pel .po-ln')[1]; r1._old = { nm: 'Transport to yard', sz: '' }; /* B52 r6: saved free text */ type(r1.querySelector('.pld'), 'Transport to yard'); type(r1.querySelector('.plu'), 'trip'); type(r1.querySelector('.plq'), '1'); type(r1.querySelector('.plr'), '2000');
   ok('B10P2 new PO form: item fills description + unit; total line Tk 11,000 + VAT 15%', r0.querySelector('.pld').value.length > 0 && r0.querySelector('.plu').value === 'pc' && /11,000\.00 \+ VAT Tk 1,650\.00 = Tk 12,650\.00/.test($('#petot').textContent), [r0.querySelector('.plu').value, $('#petot').textContent]);
   click($('#dyes')); await wait(150);
   const PN = V("PD.rows('POs').filter(function (p) { return p.SupID === 'SUP-0001' && p.Status === 'Draft'; }).map(function (p) { return p.PONo; }).slice(-1)[0] || ''");

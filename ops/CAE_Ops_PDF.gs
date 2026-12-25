@@ -535,27 +535,38 @@ function renderInto(doc, spec, co) {
     if (sec) try { var st = sec.editAsText(); if (st.getText().length) st.setForegroundColor('#000000'); } catch (e) { /* B21: letterhead / footer text in black; a section that can't be edited stays as it is */ }
   }
   var heads = []; // B52 r6: which of the body's tables are line tables (their heading row is pinned after saving)
-  spec.blocks.forEach(function (b) { if (!BLOCKS_[b.t]) throw new Error('Unknown block ' + b.t); BLOCKS_[b.t](body, b);
-    if (b.t === 'grid') { var n = 0; for (var k = 0; k < body.getNumChildren(); k++) if (body.getChild(k).getType() === T.TABLE) n++; heads.push(n - 1); } });
-  spec.heads = heads;
+  var keep = { texts: [], tables: [] }; // B52 r6: headings (and short tables) that must not be left at the foot of a page without what follows
+  var tables = function () { var n = 0; for (var k = 0; k < body.getNumChildren(); k++) if (body.getChild(k).getType() === T.TABLE) n++; return n; };
+  spec.blocks.forEach(function (b, at) { if (!BLOCKS_[b.t]) throw new Error('Unknown block ' + b.t); var was = tables(); BLOCKS_[b.t](body, b);
+    if (b.t === 'grid') heads.push(tables() - 1);
+    var next = spec.blocks[at + 1], text = segs_(b.text || '').map(function (s) { return s[0]; }).join('').trim();
+    if (b.t === 'h' || (b.t === 'p' && next && (next.t === 'grid' || next.t === 'sig' || next.t === 'seal' || next.t === 'kv' || /:$/.test(text) || /^(We trust|Yours faithfully)/.test(text) || (next.t === 'p' && /^Yours faithfully/.test(segs_(next.text || '')[0][0]))))) keep.texts.push(text);
+    if (b.head) keep.texts.push(String(b.head).trim());
+    if (b.t === 'sig' && b.cols.length === 1) keep.texts.push(String(b.cols[0].head).trim());
+    if (b.t === 'sums' || b.t === 'sig' || b.t === 'kv' || (b.t === 'grid' && b.rows.length <= 5)) for (var j = was; j < tables(); j++) keep.tables.push(j); });
+  spec.heads = heads; spec.keep = keep;
   var first = body.getChild(0);
   if (body.getNumChildren() > 1 && first.getType() === T.PARAGRAPH && first.asParagraph().getText() === '') first.removeFromParent();
   return doc;
 }
 
-// B52 r6: a line table that runs onto the next page repeats its heading row there, and no row is cut in two.
+// B52 r6: page breaks. A line table repeats its heading row on the next page; no table row is cut in two; a heading goes to the
+// next page with what follows it; a short table (totals, signature) stays in one piece.
 // DocumentApp cannot set this; the Docs service can (editor: Services > Google Docs API). Without it the PDF is still made.
-function pinHeads_(docId, at) {
-  if (!at || !at.length || typeof Docs === 'undefined') return;
+function pinHeads_(docId, at, keep) {
+  if (typeof Docs === 'undefined') return;
   try {
-    var tables = Docs.Documents.get(docId, { fields: 'body(content(startIndex,table(rows)))' }).body.content.filter(function (c) { return c.table; }), reqs = [];
-    at.forEach(function (i) {
-      if (!tables[i]) return; var loc = { index: tables[i].startIndex };
-      reqs.push({ pinTableHeaderRows: { tableStartLocation: loc, pinnedHeaderRowsCount: 1 } },
-        { updateTableRowStyle: { tableStartLocation: loc, tableRowStyle: { preventOverflow: true }, fields: 'preventOverflow' } });
-    });
+    var all = Docs.Documents.get(docId, { fields: 'body(content(startIndex,endIndex,paragraph(elements(textRun(content))),table(rows,tableRows(tableCells(content(startIndex,endIndex))))))' }).body.content;
+    var tables = all.filter(function (c) { return c.table; }), reqs = [];
+    var hold = function (from, to) { reqs.push({ updateParagraphStyle: { range: { startIndex: from, endIndex: to }, paragraphStyle: { keepWithNext: true, keepLinesTogether: true }, fields: 'keepWithNext,keepLinesTogether' } }); };
+    (at || []).forEach(function (i) { if (tables[i]) reqs.push({ pinTableHeaderRows: { tableStartLocation: { index: tables[i].startIndex }, pinnedHeaderRowsCount: 1 } }); });
+    tables.forEach(function (t) { reqs.push({ updateTableRowStyle: { tableStartLocation: { index: t.startIndex }, tableRowStyle: { preventOverflow: true }, fields: 'preventOverflow' } }); });
+    if (keep) {
+      all.forEach(function (c) { if (!c.paragraph) return; var t = (c.paragraph.elements || []).map(function (e) { return (e.textRun && e.textRun.content) || ''; }).join('').trim(); if (t && keep.texts.indexOf(t) >= 0) hold(c.startIndex, c.endIndex); });
+      keep.tables.forEach(function (i) { var rows = tables[i] && tables[i].table.tableRows || []; rows.slice(0, -1).forEach(function (r) { (r.tableCells || []).forEach(function (cl) { (cl.content || []).forEach(function (p) { hold(p.startIndex, p.endIndex); }); }); }); });
+    }
     if (reqs.length) Docs.Documents.batchUpdate({ requests: reqs }, docId);
-  } catch (e) { console.log('B52 table headings not pinned: ' + e); }
+  } catch (e) { console.log('B52 page breaks not set: ' + e); }
 }
 
 // ======================================================================= Drive files
@@ -584,7 +595,7 @@ function makePdf(db, what, no, o) {
   trashSame_(docDir, spec.file); trashSame_(root, spec.file + '.pdf');
   var copy = DriveApp.getFileById(baseDocId_(db)).makeCopy(spec.file, docDir), doc = DocumentApp.openById(copy.getId());
   renderInto(doc, spec, co); doc.saveAndClose();
-  pinHeads_(copy.getId(), spec.heads);
+  pinHeads_(copy.getId(), spec.heads, spec.keep);
   var pdf = root.createFile(copy.getAs(MimeType.PDF).setName(spec.file + '.pdf'));
   if (!keep) copy.setTrashed(true);
   var row = find(db.rows(spec.kind), spec.key, no);
