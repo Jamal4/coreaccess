@@ -5242,7 +5242,7 @@ function officeArList(token) {
 function officeInvGet(token, no) {
   var L = officeGate_(token, null), a = oAcc_(L); if (!oArSee_(a)) oFail_('NOACCESS');
   var env = oEnv_(), db = oArDb_(env.db()); if (!db) oFail_('BUSY');
-  var i = oArInv_(db, no), X = oChCtx_(db), n = String(i.InvNo), ls = db.rows('InvoiceLines').filter(function (l) { return String(l.InvNo) === n; }), SU = oStMap_(); SU[n] = r2(sum(ls, lineAmt));
+  var i = oArInv_(db, no), X = oChCtx_(db), n = String(i.InvNo), ls = oB32Lines_(db, n) /* the order a correction's "at" counts in */, SU = oStMap_(); SU[n] = r2(sum(ls, lineAmt));
   var ps = oStMap_(); db.rows('Payments').forEach(function (p) { ps[String(p.PayID)] = p; });
   var m = oStMap_(); db.rows('Allocations').forEach(function (x) { if (String(x.DocType) === 'INV' && String(x.DocNo) === n) { var k = String(x.PayID); m[k] = r2((m[k] || 0) + num(x.Amount)); } });
   var ms = db.hasTab('Milestones') ? db.rows('Milestones').filter(function (s) { return String(s.InvNo) === n; }).map(function (s) { return num(s.StageNo); }) : [];
