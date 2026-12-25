@@ -1312,7 +1312,7 @@ function oQView_(db, env, q, L) {
   });
   return {
     no: no, rev: num(q.Rev), date: oQDay_(d0), type: oQType_(q), status: String(q.Status || 'Draft'),
-    cust: String(cu.Name || q.CustID || ''), contact: String(q.Attention || cu.ContactPerson || ''), phone: String(cu.Phone || ''), email: String(cu.Email || ''), address: oUncell_(cu.Address),
+    cust: String(cu.Name || q.CustID || ''), contact: String(q.Attention || cu.ContactPerson || ''), phone: String(cu.Phone || ''), email: String(oPtMail_(find(db.rows('Customers'), 'CustID', q.CustID) || {}, q).Email || ''), address: oUncell_(cu.Address),
     project: site && !blank(site.Project) ? String(site.Project) : String(q.Subject || ''), site: site ? String(site.Address || '') : '', subject: String(q.Subject || ''), sc: oB9Sc_(q),
     job: job ? String(job.JobNo) : '', ct: !!(job && oCtLive_(job)), preparedBy: stf ? String(stf.Name || '') : String(q.PreparedBy || ''), valid: d0 == null ? '' : oQDay_(d0 + vd),
     pdf: oQPdfFresh_(env, q, pv.v, true) || (oQLocked_(db, q) ? String(q.PDF || '') : ''), myEmail: String(L.email), tv: tv, money: M, can: oQCan_(a), locked: oQLocked_(db, q), lines: lines,
@@ -1618,6 +1618,7 @@ function oQeEv_(db, q) {
   var h = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'AdvancePct', 'VATPct', 'Attention', 'Subject', 'PreparedBy', 'ValidityDays', 'YourRef', 'Notes', 'PicID', 'VATIncl', 'CashOK'].map(function (k) { var x = q[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); });
   if (oB9Sc_(q)) h.push(oB9Sc_(q)); // B9: only when set (the ev of every other quote stays as it was)
   if (oD10Sec_(q)) h.push('S:' + oD10Sec_(q)); // D10: the same way
+  var pk = oPtKey_(oPtRead_(q)); if (pk) h.push('P:' + pk); // B51: a picked address / contact change makes an older open form stale
   return oQHash_(JSON.stringify([h, L]));
 }
 // B37: an aluminium / tower set line carries its own Size text (QuoteLines.SizeText, typed by hand: the height); the item's Size is never used for it (it only said "set on quotation")
@@ -1825,7 +1826,9 @@ function oPtAct_(row, tab) { // the addresses / contacts in use, the default fir
 }
 function oPtFind_(list, att) { // the contact an Attention text names
   var t = String(att || '').trim().toLowerCase(); if (!t) return null;
-  return list.filter(function (c) { var n = String(c.name || '').trim().toLowerCase(); return n && (t === n || t === oPtName_(c).toLowerCase() || t.indexOf(n + ',') === 0); })[0] || null;
+  var full = list.filter(function (c) { return c.name && t === oPtName_(c).toLowerCase(); })[0]; if (full) return full; // the whole label first: two contacts may share a name
+  var by = list.filter(function (c) { var n = String(c.name || '').trim().toLowerCase(); return n && (t === n || t.indexOf(n + ',') === 0); });
+  return by.length === 1 ? by[0] : null;
 }
 function oPtRefs_(db, tab, row) { // -> {cid, sid, q: the quote behind it, sup}
   var quote = function (no) { return blank(no) ? null : find(db.rows('Quotes'), 'QuoteNo', no); }, job = function (no) { return blank(no) ? null : find(db.rows('Jobs'), 'JobNo', no); };
@@ -1854,13 +1857,20 @@ function oPtMake_(db, tab, row, asPrinted) {
     if (qp && qp.id !== r.cid) qp = null;
     if (qp && act.a.indexOf(qp.a) >= 0) o.a = qp.a;
     var att = src ? oUncell_(src.Attention).trim() : '', m = oPtFind_(act.all, att);
-    if (att && !(m && m.left)) { o.c = att; if (qp) { o.p = qp.p; o.e = qp.e; } else if (m) { o.p = oB50Phone_(m); o.e = m.email || ''; } }
+    var gone = !!(qp && qp.k && !m); // the quote named a contact that is no longer on the record
+    if (att && !(m && m.left) && !gone) { o.c = att; if (qp) { o.p = qp.p; o.e = qp.e; } else if (m) { o.p = oB50Phone_(m); o.e = m.email || ''; } }
   }
   var s = oPtSiteOf_(db, r.sid); Object.keys(s).forEach(function (k) { o[k] = s[k]; });
   return o;
 }
 function oPtPut_(db, tab, row, o) { oB4Col_(db, tab, 'Party'); db.update(tab, row, { Party: oCell_(JSON.stringify(o)) }); }
 function oPtStamp_(db, what, no) { // makePdf: an issued document fixes its address + contact (nothing before the upgrade added the column)
+  if (OLK_.s || (typeof LockService === 'undefined' && !OLK_.ls) || !OPT_[what]) return oPtStamp0_(db, what, no);
+  var l = oLs_().getScriptLock(); try { l.waitLock(30000); } catch (x) { oFail_('BUSY'); }
+  OLK_.s++; OLK_.g++; var ok = false; // a PDF runs outside the lock: read again inside it, so a save made meanwhile is not overwritten
+  try { if (typeof SheetDb === 'function' && db instanceof SheetDb) { delete db.c[OPT_[what][0]]; delete db.c.Quotes; } oPtStamp0_(db, what, no); ok = true; } finally { oLkEnd_(l, ok); }
+}
+function oPtStamp0_(db, what, no) {
   var t = OPT_[what]; if (!t || db.headers(t[0]).indexOf('Party') < 0) return;
   var row = find(db.rows(t[0]), t[1], no); if (!row) return;
   var r = oPtRefs_(db, t[0], row), old = oPtRead_(row);
@@ -1897,13 +1907,15 @@ function oPtPick_(db, prev, d, cid, sid, att) {
     a = d.billAddr;
   }
   att = String(att || '').trim();
-  var same = !!old && !!prev && att === oUncell_(prev.Attention).trim(), m = oPtFind_(act.all, att), p, e;
+  var same = !!old && !!prev && att === oUncell_(prev.Attention).trim() && !(old.w && old.c !== att), m = oPtFind_(act.all, att), p, e; // w = written by a pick: its c is the Attention it was made for (a half-finished save leaves them apart)
   if (same) { p = old.p; e = old.e; }
   else {
     if (m && m.left) oFail_('BADINPUT|contact (marked as left)');
     p = m ? oB50Phone_(m) : oUncell_(cu.Phone); e = m ? m.email || '' : oUncell_(cu.Email);
   }
-  var o = { id: String(cid), a: a, c: att, p: p, e: e }, s = oPtSiteOf_(db, sid); Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+  var o = { id: String(cid), a: a, c: att, p: p, e: e, w: 1 }, s = oPtSiteOf_(db, sid);
+  if (same ? old.k || m : m) o.k = 1; // Attention names a contact on the record (not free text)
+  Object.keys(s).forEach(function (k) { o[k] = s[k]; });
   return o;
 }
 function oPtKey_(o) { return o ? JSON.stringify([o.id, o.a, o.p, o.e]) : ''; }
@@ -1921,6 +1933,12 @@ function oPtUp_(db) {
     var n = 0; db.rows(tab).forEach(function (row) { if (blank(row[key]) || !blank(row.Party)) return; var o = oPtMake_(db, tab, row, true); if (o) { db.update(tab, row, { Party: oCell_(JSON.stringify(o)) }); n++; } });
     if (n) out.push(tab + ' ' + n);
   });
+  var k = 0; if (db.hasTab('Quotes')) db.rows('Quotes').forEach(function (row) { // quotes stamped before the mark existed
+    var o = oPtRead_(row); if (!o || o.k) return;
+    var cu = find(db.rows('Customers'), 'CustID', o.id); if (!cu || !oPtFind_(oPtAct_(cu, 'Customers').all, oUncell_(row.Attention))) return;
+    o.k = 1; db.update('Quotes', row, { Party: oCell_(JSON.stringify(o)) }); k++;
+  });
+  if (k) out.push('contact marks ' + k);
   if (out.length) log_(db, 'Upgrade B51', '', out.join('; '));
   return out;
 }
@@ -3525,6 +3543,7 @@ function officeChallanCancel(token, no, ev, why) {
 // was rendered (OCHP:no = its ev + the editable Doc); otherwise the new files go to the bin and the old link stays.
 function oChPdf_(env, no) {
   var db = env.db(); if (!db) oFail_('BUSY');
+  oPtStamp_(db, 'Challan', no); // B51: before the fingerprint
   var c = oChRow_(db, no), ev = oChEv_(db, c), fp = oChFp_(db, no), bin = [], k0 = OPDF_BIN_, st = QF5_STUB_ || {}, r, kept = null;
   OPDF_BIN_ = bin;
   try { r = (st.make || makePdf)(db, 'Challan', no, { noLink: true }); } finally { OPDF_BIN_ = k0; }
@@ -3746,7 +3765,7 @@ function oQeArgs_(db, d, q, env) {
   if (dv == null || dv - dd < 1 || dv - dd > 365) oFail_('BADINPUT|valid until');
   var prep = d.prep == null || d.prep === '' ? '' : (typeof d.prep === 'string' && find(db.rows('Staff'), 'StaffID', d.prep) ? d.prep : oFail_('BADINPUT|prepared by'));
   var adv = oQeNum_(d.adv, 0, 100, 2, 'advance');
-  var att = oQeTxt_(d.attention, 120, 'attention'), sub = oQeTxt_(d.subject, 200, 'subject');
+  var att = oQeTxt_(d.attention, 170, 'attention'), sub = oQeTxt_(d.subject, 200, 'subject');
   if (!Array.isArray(d.lines) || !d.lines.length || d.lines.length > OQE_MAXL_) oFail_('BADINPUT|lines');
   var type = d.type === 'Project' && q && oQType_(q) === 'Service' ? 'Service' : d.type; // an old Service quote keeps its type + terms (one-off lines only)
   var units = uiList_(db, 'Unit').map(String), items = {}, mine = {};
@@ -5254,6 +5273,7 @@ function oArPdf_(token, what, no) {
   if (!blank(row.PDF) && was && was.f === fp && was.p === oPdfIdOf_(row.PDF)) return { url: String(row.PDF), doc: typeof was.d === 'string' ? was.d : '' }; // the linked PDF prints the record as it is now
   if (!can(a)) { if (!blank(row.PDF) && !(was && was.p === oPdfIdOf_(row.PDF) && was.f !== fp)) return { url: String(row.PDF), doc: '' }; oFail_('NOPDF'); } // CR AC2 F5: a linked PDF known to print old data is not given out
   if ((what === 'Invoice' || what === 'PI' || what === 'Note') && String(row.Status) === 'Cancelled') oFail_('INVSTATE|Cancelled');
+  oPtStamp_(db, what, key); fp = oArFp_(db, what, key); // B51: stamped first, so the first PDF does not come back STALE
   var bin = [], k0 = OPDF_BIN_, st = QF5_STUB_ || {}, prev = OQ_ACT_, r, ok = false, fl = false;
   OPDF_BIN_ = bin; OQ_ACT_ = 'office:' + L.email;
   try { r = (st.make || makePdf)(db, what, key, { noLink: true }); } finally { OPDF_BIN_ = k0; OQ_ACT_ = prev; }
@@ -5301,8 +5321,8 @@ function officeDocEmail(token, what, no, o) {
   var own = oB21Body_(o), r0 = what === 'Challan' ? oChRow_(db0, no) : OAR_PDF_[what][2](db0, no); // NOTFOUND first
   var wasD = ['PO', 'Invoice', 'Note'].indexOf(what) >= 0 && (blank(r0.Status) || String(r0.Status) === 'Draft'); // B35: read before the PDF is made (its PDF turns a Draft Sent, so the Draft -> Sent test below no longer sees Draft)
   if (what === 'Receipt') oArRcLive_(r0); else if (what !== 'Challan' && String(r0.Status) === 'Cancelled') oFail_('INVSTATE|Cancelled');
-  if (!to.length) { to = qf3List_(oUncell_(oDeCust_(db0, what, no).Email)).map(function (e) { return e.toLowerCase(); }).filter(function (e) { return QF3_RE_.test(e); }).slice(0, 10); if (!to.length) oFail_('NOEMAIL'); }
   var pdf = what === 'PO' ? officePoPdf(token, no) : what === 'Challan' ? officeChallanPdf(token, no) : what === 'PI' ? officePiPdf(token, no) : oArPdf_(token, what, no), url = String(pdf && pdf.url || ''); if (!url) oFail_('NOPDF');
+  if (!to.length) { to = qf3List_(oUncell_(oDeCust_(env0.db() || db0, what, no).Email)).map(function (e) { return e.toLowerCase(); }).filter(function (e) { return QF3_RE_.test(e); }).slice(0, 10); if (!to.length) oFail_('NOEMAIL'); } // after the PDF: its stamp names the document's contact
   var rev0 = num(r0.Rev) || 0, rt = { Invoice: ['Invoices', 'InvNo'], Receipt: ['Payments', 'PayID'], Note: ['Notes', 'NoteNo'], PI: ['Proformas', 'PINo'], PO: ['POs', 'PONo'] }[what];
   return oStW_(token, can, function (env, db, L) {
     var k = 'ODE:' + what + ':' + no; if (env.cget(k)) oFail_('SENTNOW');
