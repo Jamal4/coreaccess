@@ -5,6 +5,7 @@
 4. Repo mirror: `ops/plan/` in Jamal4/coreaccess holds the same files (project: `claude/ops/plan/`) — keep both equal at each commit.
 
 ## LOCKED (short — details in the archive)
+- **B51 default address / contact, picked per document LIVE 25 Dec 2026**: main deployment = **V201** (`e16e5f8`; rollback V199; TEST V200). Issued documents keep their address and contact (column Party). Customer addresses split (8 of 9; Adrian left as written). Harness 2113 / 0, pg_b51 18/18. Versions kept: 5.
 - **B50 split addresses, country, several contacts LIVE 25 Dec 2026**: main deployment = **V199** (`246db45`; rollback V197). Customers, sites and vendors. Harness 2110 / 0, pg_b50 7/7. Versions kept: 195–199.
 - **B49 sign in with a short name LIVE 25 Dec 2026**: main deployment = **V197** (`a98f9ae`; rollback V195). Every login signs in with a short name or email; passwords unchanged; a Director edits the name in Users & access (Junait's comes out as `junait1`, from his login name). Harness 2102 / 0, pg_b49 4/4.
 - B46: Size column on all item lists, names carry no size (V194, 23 Dec 2026).
