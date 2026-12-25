@@ -1716,6 +1716,7 @@ function officeCustomerAdd(token, c) {
   officeGate_(token, OQ_NEED_);
   return oQW_(token, function (env, db, L) {
     c = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
+    var x = oB50In_(c); if (x) c = Object.assign({}, c, x.flat);
     var f = oCuF_(c);
     oQeRate_(env, L); // every try counts (a flood of refused tries too)
     oCuChk_(f);
@@ -1724,6 +1725,7 @@ function officeCustomerAdd(token, c) {
     catch (e) { oFail_('BADINPUT|details'); }
     qfReadyUp_(db);
     var w = qfCustWrite_(db, cp);
+    if (x) oB50Put_(env.db() || db, 'Customers', 'CustID', w.id, x);
     return oQeCustOut_(must(env.db() || db, 'Customers', 'CustID', w.id));
   });
 }
@@ -1734,14 +1736,81 @@ function officeSiteAdd(token, s) {
     var cust = typeof s.cust === 'string' && s.cust ? find(db.rows('Customers'), 'CustID', s.cust) : null;
     if (!cust) oFail_('BADINPUT|customer');
     oQeRate_(env, L);
+    var x = oB50In_(s); if (x) s = Object.assign({}, s, { address: x.flat.address, siteRep: x.flat.contact, siteRepPhone: x.flat.phone });
     var f = oSiF_(s);
     var dup = oQeDupSite_(db, String(cust.CustID), f.project, f.address); if (dup) oFail_('DUP|' + dup.SiteID + '|project');
     var sp; try { sp = qfSitePlan_(db, { mode: 'new', fields: oSiPatch_(f) }, { row: cust, patch: {} }); }
     catch (e) { oFail_('BADINPUT|details'); }
     qfReadyUp_(db);
     var w = qfSiteWrite_(db, sp, String(cust.CustID));
+    if (x) oB50Put_(env.db() || db, 'Sites', 'SiteID', w.id, x);
     return oQeSiteOut_(must(env.db() || db, 'Sites', 'SiteID', w.id));
   });
+}
+// ----------------------------------------------------------------- B50 (25 Dec): split addresses + country, several contacts (customers, suppliers, sites)
+// Stored as JSON in AddrList / ContactList. The old single columns stay = the MAIN address / contact, so documents and emails read them as before.
+var OB50_A_ = [['type', 30], ['flat', 80], ['house', 60], ['road', 60], ['block', 40], ['area', 60], ['thana', 60], ['district', 60], ['postcode', 12], ['country', 40], ['extra', 200]];
+var OB50_C_ = [['name', 80], ['title', 80], ['dept', 60], ['mobile', 40], ['mobile2', 40], ['office', 40], ['email', 160]];
+var OB50_EV_ = ['AddrList', 'ContactList'];
+function oB50Ev_(row, base) { return (base || []).concat(OB50_EV_.filter(function (k) { return !blank(row[k]); })); } // a row without lists hashes as before
+var OB50_F_ = { Customers: { name: 'ContactPerson', title: 'Designation', phone: 'Phone', email: 'Email' }, Suppliers: { name: 'ContactPerson', phone: 'Phone', email: 'Email' }, Sites: { name: 'SiteRep', phone: 'SiteRepPhone' } };
+function oB50Line_(a) { // the printed one line; Bangladesh is not printed
+  var town = [a.district, a.postcode].filter(Boolean).join(' '), th = a.thana && a.thana !== a.area && a.thana !== a.district ? a.thana : '';
+  return [a.flat, a.house, a.road, a.block, a.extra, a.area, th, town, a.country && a.country !== 'Bangladesh' ? a.country : ''].filter(Boolean).join(', ');
+}
+function oB50Phone_(c) { return c.mobile || c.office || c.mobile2 || ''; }
+function oB50Row_(x, keys, flags) {
+  var o = {}; x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
+  keys.forEach(function (k) { o[k[0]] = oQeTxt_(x[k[0]], k[1], k[0]); });
+  flags.forEach(function (k) { o[k] = x[k] === true; });
+  return o;
+}
+function oB50Main_(list, off) { // exactly one main among those in use
+  var m = list.filter(function (x) { return x.main && !x[off]; })[0] || list.filter(function (x) { return !x[off]; })[0] || null;
+  list.forEach(function (x) { x.main = x === m; });
+  return m;
+}
+function oB50In_(d) { // {addresses, contacts} from a form -> checked lists + the main values; null = the form sent none
+  if (!d || typeof d !== 'object' || (!Array.isArray(d.addresses) && !Array.isArray(d.contacts))) return null;
+  var A = Array.isArray(d.addresses) ? d.addresses : [], C = Array.isArray(d.contacts) ? d.contacts : [];
+  if (A.length > 10) oFail_('BADINPUT|addresses (10 at most)');
+  if (C.length > 15) oFail_('BADINPUT|contacts (15 at most)');
+  A = A.map(function (x) { var a = oB50Row_(x, OB50_A_, ['main', 'old']); a.country = a.country || 'Bangladesh'; return a; })
+    .filter(function (a) { return OB50_A_.some(function (k) { return k[0] !== 'type' && k[0] !== 'country' && a[k[0]]; }); });
+  A.forEach(function (a) {
+    if (!['flat', 'house', 'road', 'block', 'area', 'thana', 'district', 'postcode'].some(function (k) { return a[k]; })) return; // one free line only
+    if (a.country === 'Bangladesh' ? !(a.area && a.district) : !a.district) oFail_('BADINPUT|' + (a.country === 'Bangladesh' ? 'area and district' : 'city'));
+  });
+  C = C.map(function (x) { return oB50Row_(x, OB50_C_, ['main', 'left']); }).filter(function (c) { return OB50_C_.some(function (k) { return c[k[0]]; }); });
+  C.forEach(function (c) {
+    ['mobile', 'mobile2', 'office'].forEach(function (k) { if (c[k] && (!/^[\d+(]/.test(c[k]) || !/^(?:[\d\s+\-\/,().]|ext\.?|x)+$/i.test(c[k]))) oFail_('BADINPUT|' + (k === 'office' ? 'office phone' : 'mobile')); });
+    if (c.email && !c.email.split(/[,;]/).every(function (e) { return /^[^\s@=+\-][^\s@]*@[^\s@]+\.[^\s@]+$/.test(e.trim()); })) oFail_('BADINPUT|email');
+  });
+  var a = oB50Main_(A, 'old'), c = oB50Main_(C, 'left'), line = a ? oB50Line_(a) : '';
+  if (line.length > 200) oFail_('BADINPUT|address (too long: 200 characters at most)');
+  return { a: A, c: C, flat: { address: line, contact: c ? c.name : '', designation: c ? c.title : '', phone: c ? oB50Phone_(c) : '', email: c ? c.email : '' } };
+}
+function oB50Json_(v) { try { var x = JSON.parse(oUncell_(v) || '[]'); return Array.isArray(x) ? x : []; } catch (e) { return []; } }
+// the lists of a saved row; a single column changed elsewhere (or a row from before B50) wins over the stored list
+function oB50View_(row, tab) {
+  var F = OB50_F_[tab], v = function (k) { return k ? oUncell_(row[k]).trim() : ''; }, A = oB50Json_(row.AddrList), C = oB50Json_(row.ContactList);
+  var line = v('Address'), m = A.filter(function (a) { return a.main; })[0];
+  if ((m ? oB50Line_(m) : '') !== line) { A.forEach(function (a) { a.main = false; }); if (line) A.unshift({ extra: line, country: 'Bangladesh', main: true }); }
+  var p = { name: v(F.name), title: v(F.title), phone: v(F.phone), email: v(F.email) }, c = C.filter(function (x) { return x.main; })[0];
+  var same = c ? c.name === p.name && oB50Phone_(c) === p.phone && (!F.email || (c.email || '') === p.email) && (!F.title || (c.title || '') === p.title) : !(p.name || p.phone || p.email);
+  if (!same) {
+    if (!c || (p.name && c.name !== p.name)) { C.forEach(function (x) { x.main = false; }); c = { main: true }; if (p.name || p.phone || p.email) C.unshift(c); }
+    c.name = p.name; if (F.title) c.title = p.title; if (F.email) c.email = p.email;
+    if (oB50Phone_(c) !== p.phone) { c.mobile = p.phone; c.office = ''; c.mobile2 = ''; }
+  }
+  if (tab === 'Sites') A = A.filter(function (a) { return a.main; }).slice(0, 1); // a site has one address
+  return { addresses: A, contacts: C };
+}
+function oB50Put_(db, tab, key, id, x) { // after the normal write: the two lists (columns added on first use)
+  oB4Col_(db, tab, 'AddrList'); oB4Col_(db, tab, 'ContactList');
+  var r = must(db, tab, key, id), a = oCell_(JSON.stringify(x.a)), c = oCell_(JSON.stringify(x.c));
+  if (String(r.AddrList || '') === a && String(r.ContactList || '') === c) return;
+  db.update(tab, r, { AddrList: a, ContactList: c }); log_(db, 'Contacts / addresses saved', id, '');
 }
 // ======================================================================= M1 customers & projects (SC)
 function oCuSt_(c) { return String(c && c.Status == null ? '' : c.Status).trim() === 'Inactive' ? 'Inactive' : 'Active'; }
@@ -1804,10 +1873,10 @@ function officeCustGet(token, id) {
   });
   var o = oQeCustOut_(c);
   o.designation = oUncell_(c.Designation); o.bin = oUncell_(c.BIN); o.paymentDays = blank(c.PaymentDays) ? '' : num(c.PaymentDays); o.status = oCuSt_(c);
-  o.money = M; o.can = oQCan_(a); o.quotes = quotes; o.ev = oCuEv_(c, QF_CF_, ['Status']);
+  o.money = M; o.can = oQCan_(a); o.quotes = quotes; o.ev = oCuEv_(c, QF_CF_, oB50Ev_(c, ['Status'])); o.lists = oB50View_(c, 'Customers');
   o.sites = ss.map(function (s) {
     var x = oQeSiteOut_(s);
-    x.siteRep = oUncell_(s.SiteRep); x.siteRepPhone = oUncell_(s.SiteRepPhone); x.start = oDay_(s.StartDate); x.status = String(s.Status || 'Planned'); x.quotes = sq[x.id] || 0; x.ev = oCuEv_(s, QF_SF_);
+    x.siteRep = oUncell_(s.SiteRep); x.siteRepPhone = oUncell_(s.SiteRepPhone); x.start = oDay_(s.StartDate); x.status = String(s.Status || 'Planned'); x.quotes = sq[x.id] || 0; x.ev = oCuEv_(s, QF_SF_, oB50Ev_(s)); x.lists = oB50View_(s, 'Sites');
     return x;
   });
   return o;
@@ -1819,7 +1888,8 @@ function officeCustomerSave(token, c) {
     c = c && typeof c === 'object' && !Array.isArray(c) ? c : {};
     var row = typeof c.id === 'string' && c.id ? find(db.rows('Customers'), 'CustID', c.id) : null;
     if (!row || blank(row.CustID)) oFail_('NOTFOUND');
-    if (c.ev !== oCuEv_(row, QF_CF_, ['Status'])) oFail_('STALE');
+    if (c.ev !== oCuEv_(row, QF_CF_, oB50Ev_(row, ['Status']))) oFail_('STALE');
+    var x = oB50In_(c); if (x) c = Object.assign({}, c, x.flat);
     var f = oCuF_(c);
     if (c.status !== 'Active' && c.status !== 'Inactive') oFail_('BADINPUT|status');
     oQeRate_(env, L);
@@ -1831,6 +1901,7 @@ function officeCustomerSave(token, c) {
     qfReadyUp_(db);
     if (Object.keys(cp.patch).some(function (k) { return k !== 'Status'; })) oCuPdfOld_(env, db, 'CustID', id); // CR7 rule: before the write
     qfCustWrite_(db, cp);
+    if (x) oB50Put_(env.db() || db, 'Customers', 'CustID', id, x);
     var r = must(env.db() || db, 'Customers', 'CustID', id), o = oQeCustOut_(r); o.status = oCuSt_(r);
     return o;
   });
@@ -1844,8 +1915,9 @@ function officeSiteSave(token, s) {
     if (!row || blank(row.SiteID)) oFail_('NOTFOUND');
     var cust = find(db.rows('Customers'), 'CustID', row.CustID);
     if (!cust) oFail_('NOTFOUND');
-    if (s.ev !== oCuEv_(row, QF_SF_)) oFail_('STALE');
+    if (s.ev !== oCuEv_(row, QF_SF_, oB50Ev_(row))) oFail_('STALE');
     oQeRate_(env, L);
+    var x = oB50In_(s); if (x) s = Object.assign({}, s, { address: x.flat.address, siteRep: x.flat.contact, siteRepPhone: x.flat.phone });
     var f = oSiF_(s), id = String(row.SiteID);
     var dup = oQeDupSite_(db, String(cust.CustID), f.project, f.address, id); if (dup) oFail_('DUP|' + dup.SiteID + '|project');
     var sp; try { sp = qfSitePlan_(db, { mode: 'existing', id: id, fields: oSiPatch_(f) }, { row: cust, patch: {} }); }
@@ -1853,6 +1925,7 @@ function officeSiteSave(token, s) {
     qfReadyUp_(db);
     if (Object.keys(sp.patch || {}).length) oCuPdfOld_(env, db, 'SiteID', id); // CR7 rule: before the write
     qfSiteWrite_(db, sp, String(cust.CustID));
+    if (x) oB50Put_(env.db() || db, 'Sites', 'SiteID', id, x);
     return oQeSiteOut_(must(env.db() || db, 'Sites', 'SiteID', id));
   });
 }
@@ -4607,7 +4680,7 @@ function officeAcList(token) {
       st: String(p.ChequeStatus || ''), notes: oUncell_(p.Notes), by: oUncell_(p.MadeBy), reason: oUncell_(p.CancelReason), free: r2(payAvailable(db, p)),
       al: Object.keys(m).filter(function (k) { return Math.abs(m[k]) > 0.005; }).sort().map(function (k) { return { no: k, amt: m[k] }; }), dbill: dbl[String(p.PayID)] || '',
       was: payVoid_(String(p.ChequeStatus)) ? Object.keys(was[String(p.PayID)] || {}).sort().map(function (k) { return { no: k, amt: was[String(p.PayID)][k] }; }) : [] }; });
-  var sups = Object.keys(X.sups).map(function (s) { var r = X.sups[s], o = { id: s, name: oUncell_(r.Name || s), phone: oUncell_(r.Phone), owed: owed[s] || 0, email: oUncell_(r.Email), addr: oUncell_(r.Address), bin: oUncell_(r.BIN), contact: oUncell_(r.ContactPerson), terms: oUncell_(r.Terms), ev: oB13SupEv_(r) }; if (String(r.Status) === 'Inactive') o.off = true; return o; }); // B13: + details, ev
+  var sups = Object.keys(X.sups).map(function (s) { var r = X.sups[s], o = { id: s, name: oUncell_(r.Name || s), phone: oUncell_(r.Phone), owed: owed[s] || 0, email: oUncell_(r.Email), addr: oUncell_(r.Address), bin: oUncell_(r.BIN), contact: oUncell_(r.ContactPerson), terms: oUncell_(r.Terms), ev: oB13SupEv_(r), lists: oB50View_(r, 'Suppliers') }; if (String(r.Status) === 'Inactive') o.off = true; return o; }); // B13: + details, ev
   var jobs = Object.keys(X.jobs).sort().map(function (n) { var j = X.jobs[n]; return { no: n, quote: blank(j.QuoteNo) ? '' : String(j.QuoteNo), cust: X.cust(j), st: String(j.Status || '') }; });
   var qj = oStMap_(); Object.keys(X.jobs).forEach(function (n) { var q = X.jobs[n].QuoteNo; if (!blank(q)) qj[String(q)] = n; });
   var quotes = Object.keys(X.quotes).filter(function (n) { return oChQOk_(X.quotes[n]) && !qj[n]; }).sort().map(function (n) { return { no: n, cust: X.cust(X.quotes[n]) }; });
@@ -4721,7 +4794,7 @@ function officePayCancel(token, id, why) {
 // officeSupActive(token, id, ev, on)    on false = deactivate (refused while we owe it money, a PO to it is open or its rented items are still on a site); on true = active again -> {id, ev, off}
 // Codes: NOACCESS, BUSY, SLOW, NOTFOUND, STALE, BADINPUT|field, PAYSTATE|status, DUPNAME|SupID, SUPOWED|amount, SUPPO|PONo or RFQNo, SUPOUT|JobNo (open job).
 var OB13_SUP_ = ['Name', 'Phone', 'Email', 'Address', 'BIN', 'ContactPerson', 'Terms', 'Status'], OB13_SID_ = /^SUP-\d{3,6}$/, OB13_EM_ = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-function oB13SupEv_(r) { return oQHash_(JSON.stringify(OB13_SUP_.map(function (k) { return String(r[k] == null ? '' : r[k]); }))); }
+function oB13SupEv_(r) { return oQHash_(JSON.stringify(oB50Ev_(r, OB13_SUP_).map(function (k) { return String(r[k] == null ? '' : r[k]); }))); }
 function oB13Sup_(db, id) { var s = typeof id === 'string' && OB13_SID_.test(id) && db.hasTab('Suppliers') ? find(db.rows('Suppliers'), 'SupID', id) : null; if (!s || blank(s.SupID)) oFail_('NOTFOUND'); return s; }
 function oB13Put_(db, s, row) { var h = db.headers('Suppliers'), o = {}; Object.keys(row).forEach(function (k) { if (h.indexOf(k) >= 0) o[k] = row[k]; }); db.update('Suppliers', s, o); } // only columns the sheet has
 function officePayCleared(token, id) {
@@ -4738,12 +4811,14 @@ function officeSupSave(token, x) {
   officeGate_(token, null);
   return oStW_(token, oAcBillCan_, function (env, db, L) {
     x = oAcObj_(x); oAcDb_(db); var s = oB13Sup_(db, x.id); if (typeof x.ev !== 'number' || x.ev !== oB13SupEv_(s)) oFail_('STALE');
+    var L50 = oB50In_(x); if (L50) x = Object.assign({}, x, { phone: L50.flat.phone, email: L50.flat.email, addr: L50.flat.address, contact: L50.flat.contact });
     var name = oQeTxt_(x.name, 80, 'vendor name', true), phone = oQeTxt_(x.phone, 30, 'phone'), email = oQeTxt_(x.email, 80, 'email'), addr = oQeTxt_(x.addr, 200, 'address');
     var bin = oQeTxt_(x.bin, 30, 'BIN'), contact = oQeTxt_(x.contact, 60, 'contact person'), terms = oQeTxt_(x.terms, 100, 'terms');
     if (email && !OB13_EM_.test(email)) oFail_('BADINPUT|email');
     var key = oAcVendorKey_(name); db.rows('Suppliers').forEach(function (o) { if (!blank(o.SupID) && String(o.SupID) !== String(s.SupID) && oAcVendorKey_(o.Name) === key) oFail_('DUPNAME|' + String(o.SupID)); }); // one name = one vendor (New vendor finds it by name)
     oQeRate_(env, L);
     oB13Put_(db, s, { Name: oCell_(name), Phone: oCell_(phone), Email: oCell_(email), Address: oCell_(addr), BIN: oCell_(bin), ContactPerson: oCell_(contact), Terms: oCell_(terms) });
+    if (L50) oB50Put_(db, 'Suppliers', 'SupID', String(s.SupID), L50);
     var n = find(db.rows('Suppliers'), 'SupID', String(s.SupID)), w = oCtLog_(db, 'Vendor edited', String(s.SupID), name), o = { id: String(s.SupID), ev: oB13SupEv_(n) }; if (w) o.warn = w; return o;
   });
 }
