@@ -4862,6 +4862,7 @@ function stItemDlg(o){
       if(k[0]==='EXISTS'){dlgErr('Code <b>'+esc(k[1]||c)+'</b> already exists. Nothing saved.');return;}
       if(k[0]==='NOTFOUND'){closeDlg();viewStock();toast('This item no longer exists.');return;}
       if(k[0]==='DNOPEN'){dlgErr('Debit note <b>'+esc(k[1]||'')+'</b> (Draft) prints this item\'s repair / replacement rate. Issue or cancel it first, then change the rate. Nothing saved.');return;}
+      if(k[0]==='BADINPUT'&&/^specification: /.test(k[1]||'')){dlgErr('That is the same measure as item <b>'+esc(String(k[1]).replace(/^specification: | already has it$/g,''))+'</b>, written another way. Use that item. Nothing saved.');return;}
       if(k[0]==='BADINPUT'&&k[1]==='set'){dlgErr('"Is a set" can\'t change: this item already has stock moves or set parts. Nothing saved.');return;}
       if(k[0]==='BADINPUT'&&k[1]==='unit'){dlgErr('The unit can\'t change: stock, moves, set parts or challan / damage / PO lines already count this item in '+esc(o.unit)+'. Nothing saved.');return;}
       if(k[0]==='BADINPUT'&&k[1]==='stock tracked'){dlgErr('Stock tracking can\'t be switched off while this item has stock. Nothing saved.');return;}
@@ -6009,11 +6010,13 @@ function qePaint(i){var l=QE.q.lines[i],tr=document.querySelector('#qerows tr[da
 /* tube: Ø dia × thickness × length mm; metal deck: thickness. The chips only write the Specification box, anything can be typed */
 var QE_DIA=['48','48.3','48.6'],QE_THK=['2','2.65','2.9','3','3.2','4'],QE_LEN=['1000','1500','2000','2500','3000','4000','5000','6000'],QE_DECK=['1','1.2','1.5'];
 function qeTubeParts(s){var o={d:'',t:'',l:'',x:[]};String(s||'').split('×').forEach(function(p){p=p.trim();if(!p)return;var m;
-  if((m=/^Ø\s*([\d.]+)\s*(mm)?$/i.exec(p)))o.d=m[1];else if((m=/^([\d.]+)\s*m$/i.exec(p)))o.l=String(Math.round(m[1]*1000));else if((m=/^(\d{3,5})\s*(mm)?$/i.exec(p)))o.l=m[1];else if((m=/^([\d.]+)\s*(mm)?$/i.exec(p))&&+m[1]<100)o.t=m[1];else o.x.push(p);});return o;}
+  if((m=/^([\d.]+)\s*cm$/i.exec(p)))p=Math.round(m[1]*10)+'mm';if((m=/^Ø\s*([\d.]+)\s*(mm)?$/i.exec(p)))o.d=m[1];else if((m=/^([\d.]+)\s*m$/i.exec(p)))o.l=String(Math.round(m[1]*1000));else if((m=/^(\d{3,5})\s*(mm)?$/i.exec(p)))o.l=m[1];else if((m=/^([\d.]+)\s*(mm)?$/i.exec(p))&&+m[1]<100)o.t=m[1];else o.x.push(p);});return o;}
 function qeTubeTxt(o){var a=[];if(o.d)a.push('Ø'+o.d);if(o.t)a.push(o.t+'mm');if(o.l)a.push(+o.l/1000+'m');return a.concat(o.x).join(' × ');}
 /* a tube / ringlock specification: dia 48 unless another is given; length in metres ("3000 mm" reads as Ø48 × 3m). Other text is left as typed */
 function qeFmt(x,v){if(!qeTube(x)||!String(v||'').trim())return String(v||'');var o=qeTubeParts(v);if(o.x.length||!(o.d||o.t||o.l))return String(v);if(!o.d)o.d='48';return qeTubeTxt(o);}
-function qeKey(x,v){return qeNorm(qeFmt(x,v));}
+/* equal measures are the same specification: 3000mm = 300cm = 3m, 2" = 50.8mm (compare only; the text stays as typed). Same rule as oKgUnit_ */
+function qeUnit(v){return String(v==null?'':v).toLowerCase().replace(/(\d+(?:\.\d+)?)\s*(mm|cm|m|feet|foot|ft|inches|inch|in|")(?![a-z0-9²³])/g,function(m,n,u){var f=u==='mm'?1:u==='cm'?10:u==='m'?1000:u.charAt(0)==='f'?304.8:25.4;return Math.round(n*f*1000)/1000+'mm';}).replace(/\s*[×x*]\s*(?=[\dø])/g,'×').replace(/\s+/g,'');}
+function qeKey(x,v){return qeUnit(qeFmt(x,v));}
 function qeDeckTxt(s,t){var rest=String(s||'').split(' × ').filter(function(p){return p&&!/^[\d.]+\s*mm thk$/i.test(p.trim());});return rest.concat([t+' mm thk']).join(' × ');}
 function qeSpecHead(x,cur){var row=function(lab,k,list,on,txt){return '<div class="fam"><small>'+lab+'</small>'+list.map(function(v){return '<button type="button" data-k="'+k+'" data-v="'+v+'"'+(on===v?' class="on"':'')+'>'+(txt?txt(v):v)+'</button>';}).join('')+'</div>';};
   if(qeTube(x)){var o=qeTubeParts(cur);return row('Dia mm','d',QE_DIA,o.d)+row('Thickness mm','t',QE_THK,o.t)+row('Length','l',QE_LEN,o.l,function(v){return (+v/1000)+' m';});}

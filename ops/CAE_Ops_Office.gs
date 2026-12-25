@@ -1966,12 +1966,17 @@ function upgradeB52Live() {
 }
 function oKgNorm_(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase(); }
 // a tube / ringlock specification: dia 48 unless given, length in mm or m are the same ("3000 mm" = "Ø48 × 3m"). Same rule as qeFmt in Office.html
+// equal measures are the same specification: 3000mm = 300cm = 3m, 2" = 50.8mm (compare only). Same rule as qeUnit in Office.html
+function oKgUnit_(v) {
+  return String(v == null ? '' : v).toLowerCase().replace(/(\d+(?:\.\d+)?)\s*(mm|cm|m|feet|foot|ft|inches|inch|in|")(?![a-z0-9²³])/g, function (m, n, u) { var f = u === 'mm' ? 1 : u === 'cm' ? 10 : u === 'm' ? 1000 : u.charAt(0) === 'f' ? 304.8 : 25.4; return Math.round(n * f * 1000) / 1000 + 'mm'; }).replace(/\s*[×x*]\s*(?=[\dø])/g, '×').replace(/\s+/g, '');
+}
 function oKgKey_(name, cat, v) {
-  if (!((cat === 'Ringlock' && /standard|ledger|diagonal|transom|brace/i.test(name)) || (/\btube\b/i.test(name) && (cat === 'Tube & coupler' || /\bOD\s*\d/i.test(name))))) return oKgNorm_(v);
+  if (!((cat === 'Ringlock' && /standard|ledger|diagonal|transom|brace/i.test(name)) || (/\btube\b/i.test(name) && (cat === 'Tube & coupler' || /\bOD\s*\d/i.test(name))))) return oKgUnit_(v);
   var o = { d: '', t: '', l: '', x: [] };
   String(v == null ? '' : v).split('×').forEach(function (p) { p = p.trim(); if (!p) return; var m;
+    if ((m = /^([\d.]+)\s*cm$/i.exec(p))) p = Math.round(m[1] * 10) + 'mm';
     if ((m = /^Ø\s*([\d.]+)\s*(mm)?$/i.exec(p))) o.d = m[1]; else if ((m = /^([\d.]+)\s*m$/i.exec(p))) o.l = String(Math.round(m[1] * 1000)); else if ((m = /^(\d{3,5})\s*(mm)?$/i.exec(p))) o.l = m[1]; else if ((m = /^([\d.]+)\s*(mm)?$/i.exec(p)) && +m[1] < 100) o.t = m[1]; else o.x.push(p); });
-  if (o.x.length || !(o.d || o.t || o.l)) return oKgNorm_(v);
+  if (o.x.length || !(o.d || o.t || o.l)) return oKgUnit_(v);
   return [o.d || '48', o.t, o.l].join('|');
 }
 function oKgItems_(db, L, d, a) { // lines marked add: the same name + size is reused (never doubled), else a new item (logins that register items)
@@ -2900,6 +2905,11 @@ function officeItemSave(token, x) {
     var dn = row && (ch.indexOf('RepairRate') >= 0 || ch.indexOf('ReplacementCost') >= 0) ? oStDraftDN_(db, code) : '';
     if (dn) oFail_('DNOPEN|' + dn); // the draft note would print the new rate next to its stored amount: issue or cancel it first
     oQeRate_(env, L);
+    if (nw && t.Size) { // B52: the same measure written another way is the same item, not a new one
+      var key = function (v) { return oKgKey_(oUncell_(t.Name), oUncell_(t.Category), oUncell_(v)); };
+      var dup = db.rows('Items').filter(function (r) { return oKgNorm_(oUncell_(r.Name)) === oKgNorm_(oUncell_(t.Name)) && oKgNorm_(oUncell_(r.Category)) === oKgNorm_(oUncell_(t.Category)) && !blank(r.Size) && oQeActive_(r) && oKgNorm_(oUncell_(r.Size)) !== oKgNorm_(oUncell_(t.Size)) && key(r.Size) === key(t.Size); })[0];
+      if (dup) oFail_('BADINPUT|specification: ' + dup.ItemCode + ' already has it');
+    }
     if (x.sizeNew === true && oB30Mm_(t.Size) && oB30Ls_(db).length) oB30Add_(db, t.Size); // B30 (CR): a new size joins the shared list before the item is written (a failed append writes nothing; a retry adds the item once)
     var w, old = 0;
     if (!row) { var r = { ItemCode: code }; Object.keys(p).forEach(function (k) { r[k] = p[k]; }); db.insert('Items', r); w = oCtLog_(db, 'Item added', code, t.Name); }
