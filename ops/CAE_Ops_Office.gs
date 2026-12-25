@@ -6554,8 +6554,8 @@ function officeInvCorrect(token, no, ev, d, why) {
     var old = oB32Lines_(db, n), nl = null;
     if (d.lines != null) {
       if (!Array.isArray(d.lines) || !d.lines.length || d.lines.length > 60) oFail_('BADINPUT|lines'); var used = {};
-      nl = d.lines.map(function (l, k) { l = oAcObj_(l); var t = 'line ' + (k + 1), at = l.at === undefined ? k : l.at; // at = the stored line this row came from (-1 = new)
-        if (l.at !== undefined && at !== -1 && !(Number.isInteger(at) && at >= 0 && at < old.length && !used[at])) oFail_('BADINPUT|lines');
+      nl = d.lines.map(function (l, k) { l = oAcObj_(l); var t = 'line ' + (k + 1), at = l.at !== undefined ? l.at : k < old.length ? k : -1; // at = the stored line this row came from (-1 = new)
+        if (at !== -1 && !(Number.isInteger(at) && at >= 0 && at < old.length && !used[at])) oFail_('BADINPUT|lines');
         var o = old[at] || {}; if (old[at]) used[at] = 1;
         if (o.InvNo != null && String(l.desc) === oUncell_(o.Description) && String(l.unit == null ? '' : l.unit) === oUncell_(o.Unit) && num(l.qty) === num(o.Qty) && (blank(l.months) ? blank(o.Months) : num(l.months) === num(o.Months)) && num(l.rate) === num(o.Rate) && (l.kg === undefined || l.kg === '' || num(l.kg) === num(o.WeightKg)) && (l.by !== 'kg' && l.by !== 'pc' || l.by === String(o.RateBy || ''))) // an unchanged line stays as stored (hire billing can make a negative quantity or a 3-decimal rate)
           return Object.assign({ ItemCode: o.ItemCode == null ? '' : o.ItemCode, Description: o.Description, Unit: o.Unit, Qty: num(o.Qty), Months: blank(o.Months) ? '' : num(o.Months), Rate: num(o.Rate) }, oKgCells_(db, o.WeightKg, o.RateBy));
