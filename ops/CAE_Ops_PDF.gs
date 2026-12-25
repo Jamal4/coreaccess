@@ -137,6 +137,7 @@ function kgGrid_(spec, g, lines, counted) {
   g.cols.forEach(function (c, i) { if (W[c.h]) c.w = W[c.h]; if (i !== di) used += c.w; });
   if (di >= 0) { g.cols[di].h = 'Item'; g.cols[di].w = Math.max(482 - used, 60); }
   var si = at(/^Size/); if (si >= 0) g.cols[si].h = 'Specification';
+  g.cols.forEach(function (c) { if (c.h === 'No.' || c.h === 'Per') c.pad = [4, 4, 3, 3]; }); // B52 r5: these headings wrapped with the usual 6 pt sides; widths stay (no spare width with Duration)
   if (total) spec.blocks.splice(spec.blocks.indexOf(g) + 1, 0, { t: 'p', text: [['Total weight:  ', { bold: true }], [qtyTxt(r3_(total)) + ' kg', {}]], size: 9, before: 4, after: 2 });
   return spec;
 }
@@ -482,10 +483,10 @@ var BLOCKS_ = {
   },
   h: function (body, b) { para_(body, b.text, { size: 10.5, bold: true, color: 'teal', before: 15, after: 6 }); },
   grid: function (body, b) {
-    var head = b.cols.map(function (c) { return { v: c.h, fill: 'ink', color: 'white', bold: true, align: c.al, size: b.size }; }); // b.size / b.pad: optional (B7 track record, many columns)
+    var head = b.cols.map(function (c) { return { v: c.h, fill: 'ink', color: 'white', bold: true, align: c.al, size: b.size, pad: c.pad }; }); // b.size / b.pad: optional (B7 track record, many columns)
     var rows = b.rows.map(function (r, i) {
       var last = b.boldLast && i === b.rows.length - 1;
-      return r.map(function (v, j) { return { v: v, align: b.cols[j].al, fill: last ? 'sky' : (i % 2 ? 'band' : null), bold: last, size: b.size }; });
+      return r.map(function (v, j) { return { v: v, align: b.cols[j].al, fill: last ? 'sky' : (i % 2 ? 'band' : null), bold: last, size: b.size, pad: b.cols[j].pad }; });
     });
     var tb = table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }), b.pad ? { pad: b.pad } : undefined);
     if (b.pics && b.pics.length && typeof oSgImgAt_ === 'function') b.pics.forEach(function (f, i) { /* B2: the item's photo at the start of its line's cell; a file that can't be read = no photo (the PDF is still made) */
