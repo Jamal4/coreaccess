@@ -208,8 +208,15 @@ quoteTokens = function (db, q) {
   if (qtHas_(q, 'LateInterestPct')) t.LateInterest = pctTxt(q.LateInterestPct);
   if (qtHas_(q, 'PartPeriodRule')) t.PartPeriod = qtRuleTxt_(String(q.PartPeriodRule));
   if (qtMp_(String(q.QuoteType || ''))) qtMpTokens_(db, q, t);
+  t.LineAmount = qtLineAmt_(db, q);
   return t;
 };
+// B52 r7: what "BDT [amount]" in the terms reads: the lines' subtotal before VAT / AT / AIT; rental = one month of it
+function qtLineAmt_(db, q) {
+  var rent = String(q.QuoteType || 'Rental') === 'Rental';
+  var v = r2(sum(quoteLines(db, q.QuoteNo), rent ? function (l) { return r2(num(l.Qty) * (blank(l.Months) ? 1 : Math.min(num(l.Months), 1)) * pcRate_(l)); } : lineAmt));
+  return v > 0 ? oB22Tk_(v) : '[amount]';
+}
 function qtBdt_(n) { return 'BDT ' + String(tk(n)).replace(/\.00$/, ''); }
 function qtCycleTxt_(c) {
   return c === 'Twice a month' ? 'Invoices are raised twice a month: on the 16th for work done from the 1st to the 15th, and on the 1st of the next month for work done from the 16th to the end of the month.'

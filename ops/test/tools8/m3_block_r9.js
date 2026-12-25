@@ -7,7 +7,7 @@
           var row = function (t, c) { return (t.rows || []).filter(function (x) { return x.code === c; })[0]; };
           var OP = function (t, d) { rc(); return officeStockOpening(t, d); }, IS = function (t, d) { rc(); return officeItemSave(t, d); }, LS = function (t, d) { rc(); return officeLocSave(t, d); };
           var ok1 = function (o) { return Object.assign({ item: 'RL-STD-20', loc: 'LOC-YARD', qty: 1 }, o || {}); };
-          var NI = function (o) { return Object.assign({ code: 'M3-NEW-1', name: 'M3 new', cat: 'Ringlock', size: '1 m', unit: 'pc', kg: 4.5, reorder: 10, status: 'Active', tracked: 'Yes', isSet: 'No', forHire: 'Yes', forSale: 'No' }, o || {}); };
+          var NI = function (o) { return Object.assign({ code: 'M3-NEW-1', name: 'M3 new', cat: 'Ringlock', size: o && o.code ? o.code : '1 m', unit: 'pc', kg: 4.5, reorder: 10, status: 'Active', tracked: 'Yes', isSet: 'No', forHire: 'Yes', forSale: 'No' }, o || {}); };
           var ED = function (t, c, o) { var g = officeStockItem(t, c); return Object.assign({ code: c, ev: g.ev, name: g.name, cat: g.cat, size: g.size, unit: g.unit, kg: g.kg == null ? '' : g.kg, reorder: g.reorder || '', status: g.status, tracked: g.tracked ? 'Yes' : 'No', isSet: g.isSet ? 'Yes' : 'No', forHire: g.forHire ? 'Yes' : 'No', forSale: g.forSale ? 'Yes' : 'No' }, o || {}); };
           if (!find(db.rows('Locations'), 'LocID', 'LOC-SCRAP')) db.insert('Locations', { LocID: 'LOC-SCRAP', Name: 'Scrap', Type: 'Scrap', SiteID: '', Status: 'Active' });
           db.insert('Locations', { LocID: 'LOC-OLDBAY', Name: 'Old bay', Type: 'Repair', SiteID: '', Status: 'Inactive' });

@@ -43,9 +43,9 @@
             var S = function (o) { rc(); return officeItemSave(tY, D(o)); }, n0 = db.rows('Items').length;
             var a = S({ cls: 'RL', nonce: 'b2nonce-0001' }); res.push(a.code, String(must(db, 'Items', 'ItemCode', a.code).Name));
             var b = S({ cls: 'RL', nonce: 'b2nonce-0001' }); res.push(b.code === a.code && b.again === true ? 'same item' : JSON.stringify(b), db.rows('Items').length - n0);
-            res.push(S({ cls: 'RL', nonce: 'b2nonce-0002' }).code, S({ cls: 'CON', nonce: 'b2nonce-0003' }).code);
+            res.push(S({ cls: 'RL', nonce: 'b2nonce-0002', name: 'B2 other item' }).code, S({ cls: 'CON', nonce: 'b2nonce-0003', name: 'B2 third item' }).code);
             res.push(E(function () { S({ cls: 'XX', nonce: 'b2nonce-0004' }); }), E(function () { S({ cls: 'RL', code: 'RL-0100', nonce: 'b2nonce-0005' }); }), E(function () { S({ cls: 'RL', nonce: 'x' }); }), E(function () { S({ cls: 'RL' }); }));
-            res.push(S({ code: 'B2-TYPED' }).code, (officeStockList(tY).classes.filter(function (c) { return c[0] === 'RL'; })[0] || [])[2]);
+            res.push(S({ code: 'B2-TYPED', name: 'B2 typed item' }).code, (officeStockList(tY).classes.filter(function (c) { return c[0] === 'RL'; })[0] || [])[2]);
             EQ('B2-4 item code by class: next no., retry = same item, refusals, typed code still accepted by the server, classes listed', res.join('|'),
               'RL/Ringlock/RL-0008|RL,CL,TC,STL,ALU,BD,CON,RM,SCR,SV,OT|RL-0008|B2 new item|same item|1|RL-0009|CON-0001|BADINPUT|class|BADINPUT|class|BADINPUT|nonce|BADINPUT|nonce|B2-TYPED|RL-0010'); })();
         } catch (e) { eq('B2 crashed after ' + LAST.slice(0, 6), String(e && e.stack || e).slice(0, 400), 'no crash'); } finally { OSG_DRV_ = kd; } })();

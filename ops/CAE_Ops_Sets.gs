@@ -473,7 +473,7 @@ function oneOffLines_(db, q, job) {
     if (num(l.Months) > 0 || isMilestone(l) || /^(Daily|Weekly)$/.test(String(l.Billing || ''))) return false; // per-day / per-week lines are invoiced by hand
     var it = find(items, 'ItemCode', l.ItemCode);
     return !(job.HireBasis === 'Item' && it && (it.StockTracked === 'Yes' || isSet_(it)));
-  }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: l.Description, Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }; });
+  }).map(function (l) { return Object.assign({ ItemCode: l.ItemCode || '', Description: l.Description, Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }, kgOf_(l)); });
 }
 // Project (m² / m³ / set / lump sum) monthly lines: qty on day d = latest Measures row for that quote line on or before d,
 // else the quote qty. Item basis unchanged (sets come from jobEvents).
@@ -484,7 +484,7 @@ function hireUnits(db, job, q, start, end) {
     Object.keys(ev).forEach(function (code) {
       var it = find(items, 'ItemCode', code) || {}, l = find(ql, 'ItemCode', code), e = ev[code];
       units.push({
-        code: code, name: it.Name || code, unit: it.Unit || 'pc', rate: l ? num(l.Rate) : num(it.HireRateMonth),
+        code: code, name: it.Name || code, unit: it.Unit || 'pc', rate: l ? pcRate_(l) : num(it.HireRateMonth), w: kgW_(l),
         q: function (d) { return qtyOnDay(e, d); },
         adv: function (k, a) { return k === 0 ? qtyOnDay(e, a) : sum(e, function (x) { return x.q > 0 ? (x.d <= a - 1 ? x.q : 0) : (x.d - 1 <= a - 1 ? x.q : 0); }); },
       });
@@ -499,7 +499,7 @@ function hireUnits(db, job, q, start, end) {
         var v = qq; for (var i = 0; i < lm.length && lm[i].d <= d; i++) v = lm[i].q;
         return v;
       };
-      units.push({ code: l.ItemCode || '', name: l.Description, unit: l.Unit || 'lot', rate: num(l.Rate), q: on, adv: function (k, a) { return on(a); } });
+      units.push({ code: l.ItemCode || '', name: l.Description, unit: l.Unit || 'lot', rate: pcRate_(l), w: kgW_(l), q: on, adv: function (k, a) { return on(a); } });
     });
   }
   return units;

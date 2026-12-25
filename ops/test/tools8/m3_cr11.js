@@ -3,7 +3,7 @@
         (function () {
           var J = JSON.stringify, rc = function () { ['yard4@t.com', 'dir4@t.com', 'sales4@t.com'].forEach(function (e) { e5.cdel('OQEW:' + e); }); };
           var IS = function (t, d) { rc(); return officeItemSave(t, d); };
-          var NI = function (o) { return Object.assign({ code: 'CR11-IT-1', name: 'CR11 item', cat: 'Ringlock', size: '1 m', unit: 'pc', kg: 4, reorder: 0, status: 'Active', tracked: 'Yes', isSet: 'No', forHire: 'Yes', forSale: 'No' }, o || {}); };
+          var NI = function (o) { return Object.assign({ code: 'CR11-IT-1', name: 'CR11 item', cat: 'Ringlock', size: o && o.code ? o.code : '1 m', unit: 'pc', kg: 4, reorder: 0, status: 'Active', tracked: 'Yes', isSet: 'No', forHire: 'Yes', forSale: 'No' }, o || {}); };
           var ED = function (t, c, o) { var g = officeStockItem(t, c); return Object.assign({ code: c, ev: g.ev, name: g.name, cat: g.cat, size: g.size, unit: g.unit, kg: g.kg == null ? '' : g.kg, reorder: g.reorder || '', status: g.status, tracked: g.tracked ? 'Yes' : 'No', isSet: g.isSet ? 'Yes' : 'No', forHire: g.forHire ? 'Yes' : 'No', forSale: g.forSale ? 'Yes' : 'No' }, o || {}); };
           var K = { Challans: 'ChallanNo', Invoices: 'InvNo', Notes: 'NoteNo', Quotes: 'QuoteNo' }, PD = function (t, n) { return String(must(db, t, K[t], n).PDF || ''); };
           var KEPT = function (ref) { return db.rows('Log').filter(function (l) { return l.Action === 'PDF link kept' && l.Ref === ref; }).length; };
@@ -76,7 +76,7 @@
             eq('CR11-11 write failed but the fresh read shows the item changed / can\'t be made: marker stays (quote PDF old), links stay cleared',
               [e11, !!m11 && m11.v === 0, c11, e11b, !!EV.get(QK) && EV.get(QK).v === 0, FR(), PD('Challans', 'DC-C11A')].join('|'), 'sheet down|true||sheet down|true||');
             BK(); var r12 = IS(tY, ED(tY, 'CR11-IT-1', { name: 'CR11 item 2', size: '2 m' }));
-            eq('CR11-12 a good Name + Size save: quote marked old, challan links cleared, counted 3', [r12.old, EV.get(QK).v, FR(), PD('Challans', 'DC-C11A'), PD('Challans', 'DC-C11B'), NMx()].join('|'), '3|0||||CR11 item 2/2 m');
+            eq('CR11-12 a good Name + Size save: quote marked old, challan links cleared, counted 3', [r12.old, EV.get(QK).v, FR(), PD('Challans', 'DC-C11A'), PD('Challans', 'DC-C11B'), NMx()].join('|'), '3|0||||CR11 item 2/2.0m');
             // (4) #4 contract WO change: undo on a throw part way / a failed contract write; links stay cleared once it is saved
             var cW = mkC({ no: 'CR11-WO-1' }), I1 = UR('i'), C1 = UR('c'), WO = function () { return String(must(db, 'Jobs', 'JobNo', cW.job).ClientWONo); };
             db.insert('Invoices', { InvNo: 'INV-C11A', JobNo: cW.job, Status: 'Draft', PDF: I1 }); db.insert('Challans', { ChallanNo: 'DC-C11W', Kind: 'Delivery', JobNo: cW.job, Status: 'Draft', PDF: C1 });

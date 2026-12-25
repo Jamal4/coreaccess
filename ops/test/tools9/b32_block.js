@@ -35,6 +35,7 @@
               E(function () { COR(tH, A1, { date: '2999-01-01' }); }), E(function () { COR(tH, A1, { lines: [] }); }), INV(A1).Rev].join('|'), 'NOTHING|STALE|BADINPUT|reason|BADINPUT|line 1 quantity|BADINPUT|line 1 rate|BADINPUT|invoice date|BADINPUT|lines|1');
             COR(tH, A1, { lines: [{ desc: 'Ringlock standard 2.0 m', unit: 'pc', qty: 8, months: 1, rate: 900 }, { desc: 'Transport', unit: 'lot', qty: 1, months: '', rate: 500 }] });
             EQ('B32-2c a line added, then one removed: totals follow, rows match', [II(A1).sub, oB32Lines_(db, A1).length].join('|'), '7700|2');
+            EQ('B32-2c2 one stored line is never used twice (at given on one row, left out on the next)', E(function () { COR(tH, A1, { lines: [{ at: 1, desc: 'Transport', unit: 'lot', qty: 1, months: '', rate: 500 }, { desc: 'Transport', unit: 'lot', qty: 1, months: '', rate: 500 }] }); }), 'BADINPUT|lines');
             COR(tH, A1, { lines: LN(8, 900) }); EQ('B32-2d the extra line removed again (row deleted)', [II(A1).sub, oB32Lines_(db, A1).length, INV(A1).Rev].join('|'), '7200|1|3');
             // B32-3 Sent invoice: the flag; email-sent marks it too; a resend clears it (officeDocEmail path is covered by B31)
             rc(); if (String(INV(A1).Status) === 'Draft') officeInvSend(tH, A1, II(A1).ev, 'M63-77'); var c3 = COR(tH, A1, { lines: LN(8, 950) }, 'rate 950 after all');
