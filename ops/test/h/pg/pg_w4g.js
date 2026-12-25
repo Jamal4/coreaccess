@@ -60,7 +60,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('P5 project chosen', /Tower A/.test($('#qesi').value));
   focus(cell(0, 'desc')); await wait(10);
   const groups = $$('#qepick .gh').map(x => x.textContent);
-  ok('P6 picker: hire items grouped by family, services not offered for rental', groups.indexOf('Ringlock') >= 0 && groups.indexOf('Aluminium mobile') >= 0 && !pickOp('Transport'), groups);
+  ok('P6 picker (B47): every item listed by family, services offered too', groups.indexOf('Ringlock') >= 0 && groups.indexOf('Aluminium mobile') >= 0 && !!pickOp('Transport') && $$('#qepick [data-fam]').length > 2, groups);
   click(pickOp('Ringlock standard')); await wait(10);
   ok('P7 picked item: unit pc / month, rate 90, size read-only', cell(0, 'unit').value === 'pc / month' && cell(0, 'rate').value === '90' && !!cell(0, 'size'), [cell(0, 'unit').value, cell(0, 'rate').value]);
   type(cell(0, 'qty'), '100');
