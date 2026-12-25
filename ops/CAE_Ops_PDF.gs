@@ -132,7 +132,8 @@ function kgGrid_(spec, g, lines, counted) {
   g.cols.splice(qi + 1, 0, { h: 'Total wt (kg)', w: 42, al: 'R' }); g.cols.splice(qi, 0, { h: 'Unit wt (kg)', w: 36, al: 'R' });
   var ri = at(/^Rate/);
   if (ri >= 0) { g.cols.splice(ri + 1, 0, { h: 'Per', w: 24, al: 'C' }); g.rows.forEach(function (r, i) { r.splice(ri + 1, 0, kgBy_(lines[i]) ? 'kg' : 'pc'); }); }
-  var W = { 'No.': 22, Size: 66, Qty: 32, Unit: 44, Duration: 46, 'Rate (BDT)': 48, 'Amount (BDT)': 66 }, di = at(/^Description/), used = 0;
+  var dur = at(/^Duration/) >= 0; // B52 r4: a wide Specification (the tight form has no spaces to wrap at)
+  var W = { 'No.': 22, Size: dur ? 80 : 90, Qty: 32, Unit: dur ? 34 : 44, Duration: 46, 'Rate (BDT)': 48, 'Amount (BDT)': dur ? 58 : 66 }, di = at(/^Description/), used = 0;
   g.cols.forEach(function (c, i) { if (W[c.h]) c.w = W[c.h]; if (i !== di) used += c.w; });
   if (di >= 0) { g.cols[di].h = 'Item'; g.cols[di].w = Math.max(482 - used, 60); }
   var si = at(/^Size/); if (si >= 0) g.cols[si].h = 'Specification';

@@ -15,7 +15,7 @@
           // B30-1 before the upgrade: no list -> free text as before; the screens send no sizes
           var a1 = [E(function () { S('B30-LEG', { size: '0.6 m' }); }), IT('B30-LEG').Size, J(officeStockList(tY).sizes), J(officeStockItem(tY, 'B30-LEG').lists.sizes)];
           db.update('Items', IT('B30-LEG'), { Size: 'CT8' });
-          EQ('B30-1 before the upgrade: Size stays free text, no size list sent', a1.join('|'), 'ok|0.6 m|[]|[]');
+          EQ('B30-1 before the upgrade: Size stays free text, no size list sent', a1.join('|'), 'ok|0.6m|[]|[]');
           // B30-2 the upgrade: list made once, table renamed (codes kept), lines + sent / locked documents unchanged, repeat = no change
           var QT = IT('TC-TUBE-4.5'), qp = function (no) { return 'https://drive.google.com/file/d/B30PDF' + no.slice(-2) + '/view'; }; db.update('Items', QT, { Size: '9.9 m' }); // CR: the upgrade changes its Size (a field the quote prints)
           db.insert('Quotes', [{ QuoteNo: 'B30-QS', Rev: 0, QuoteType: 'Rental', CustID: 'CUST-0001', Status: 'Sent', PDF: qp('B30-QS') }, { QuoteNo: 'B30-QD', Rev: 0, QuoteType: 'Rental', CustID: 'CUST-0001', Status: 'Draft', PDF: qp('B30-QD') }]);
@@ -35,7 +35,7 @@
           r3.push(E(function () { S('RL-STD-20', { size: '2345 mm', sizeNew: true }); }), IT('RL-STD-20').Size, oB30Ls_(db).indexOf('2345 mm'), oB30Ls_(db).length, E(function () { S('RL-STD-20', { size: '2000 mm', sizeNew: true }); }), oB30Ls_(db).length);
           r3.push(officeStockList(tY).sizes[11], officeStockItem(tY, 'RL-STD-20').lists.sizes.length);
           EQ('B30-3 item save: listed ok, off-list / bad new sizes refused, legacy value kept on edit, blank ok, a new size added once in number order, screens get the list',
-            r3.join('|'), 'ok|2500 mm|BADINPUT|size|BADINPUT|size|ok|CT8/B30 legacy part 2|BADINPUT|size|ok||BADINPUT|size|BADINPUT|size|BADINPUT|size|BADINPUT|size|BADINPUT|size|BADINPUT|size|ok|2345 mm|11|21|ok|21|2345 mm|21');
+            r3.join('|'), 'ok|2.5m|BADINPUT|size|BADINPUT|size|ok|CT8/B30 legacy part 2|BADINPUT|size|ok||BADINPUT|size|BADINPUT|size|BADINPUT|size|BADINPUT|size|BADINPUT|size|BADINPUT|size|ok|2.345m|11|21|ok|21|2345 mm|21');
           // B30-4 unused rows of the table: only table codes, only rows nothing refers to; each delete logged with the full row
           var u5 = IT('TC-TUBE-5'); db.insert('StockMoves', { MoveID: 'B30-MV1', ItemCode: 'TC-TUBE-5', Qty: 1, FromLoc: '', ToLoc: 'LOC-YARD', RefType: 'Opening', RefNo: 'B30' });
           var un = oB30Unused_(db), dl = oB30Delete_(db, ['TC-TUBE-4.5', 'TC-TUBE-5', 'B30-LEG', 'RL-STD-20', 'NOPE']);

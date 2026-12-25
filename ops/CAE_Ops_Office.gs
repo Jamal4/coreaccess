@@ -1965,28 +1965,61 @@ function upgradeB52Live() {
   SpreadsheetApp.flush(); Logger.log('B52: ' + (o.join('; ') || 'already up to date'));
 }
 function oKgNorm_(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase(); }
-// a tube / ringlock specification: dia 48 unless given, length in mm or m are the same ("3000 mm" = "Ø48 × 3m"). Same rule as qeFmt in Office.html
-// equal measures are the same specification: 3000mm = 300cm = 3m, 2" = 50.8mm (compare only). Same rule as qeUnit in Office.html
+// B52 r4: one standard, tight form for measures ("2000 mm" / "2 m" -> "2.0m", "3mm" -> "3.0mm"; dia stays "Ø48"); e = why a typed text is wrong. Same as qeStd in Office.html
+function oKgStd_(v) {
+  var s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(), e = '';
+  if (/\d ?[.,] ?[.,]\d|\d\.\d+\.\d+ ?(mm|cm|m)\b/i.test(s)) e = 'two dots or commas in a number';
+  s = s.replace(/(\d) ?\. (\d)|(\d) \.(\d)/g, function (m, a, b, c, d) { return (a || c) + '.' + (b || d); });
+  s = s.replace(/(\d),(?=\d{3} ?(mm|cm|m)(?![a-z]))/gi, '$1').replace(/(^|[×x* ])([1-9]) (\d{3}) ?mm/gi, '$1$2$3mm');
+  s = s.replace(/(\d) ?(millimet(?:er|re)s?)(?![a-z])/gi, '$1mm').replace(/(\d) ?(centimet(?:er|re)s?)(?![a-z])/gi, '$1cm').replace(/(\d) ?(met(?:er|re)s?|mtrs?)(?![a-z])/gi, '$1m').replace(/(\d) ?([mc]) m(?![a-z0-9])/gi, '$1$2m');
+  if (!e && /\d,(\d{1,2}|\d{4,}) ?(mm|cm|m)(?![a-z0-9])/i.test(s)) e = 'use a dot for decimals, not a comma';
+  if (!e && /\d ?(mn|nm|mmm+|mmn|mnm|nmm|cmm|ccm|mcm|mmt|mt|mts)(?![a-z0-9])/i.test(s)) e = 'unknown unit (use mm or m)';
+  if (!e && /Ø(?! ?\.?\d)/.test(s)) e = 'Ø needs a number';
+  s = s.replace(/\b(?:diameter|dia\.?) ?(?=\d)/gi, 'Ø').replace(/Ø /g, 'Ø');
+  var num1 = function (n) { var t = String(Math.round(n * 1000) / 1000); return t.indexOf('.') < 0 ? t + '.0' : t; };
+  s = s.replace(/(Ø)?(\d*\.?\d+) ?(mm|cm|m)(?![a-z0-9²³])/gi, function (m, dia, n, u) {
+    u = u.toLowerCase(); n = +n;
+    if (!e && !(n > 0)) e = 'a size cannot be zero';
+    if (!e && u === 'm' && n >= 100) e = n + 'm is too long (did you mean mm?)';
+    var mm = n * (u === 'm' ? 1000 : u === 'cm' ? 10 : 1);
+    if (dia) return 'Ø' + Math.round(mm * 1000) / 1000;
+    return u === 'm' || mm >= 100 ? num1(mm / 1000) + 'm' : num1(mm) + 'mm';
+  });
+  s = s.replace(/(\d) ?(feet|foot|ft|inches|inch|"|kg|thk)(?![a-z0-9])/gi, '$1$2').replace(/(mm|m) thk(?![a-z])/gi, '$1thk');
+  s = s.replace(/ ?[×*] ?/g, '×').replace(/(\d|mm|cm|m|ft|") ?x ?(?=Ø|\.?\d)/gi, '$1×');
+  return { v: s, e: e };
+}
+function oKgBare_(s) { return /^\d+(\.\d+)?$/.test(s) ? 'add a unit (mm or m)' : ''; }
+function oKgIsTube_(name, cat) { return (cat === 'Ringlock' && /standard|ledger|diagonal|transom|brace/i.test(name)) || (/\btube\b/i.test(name) && (cat === 'Tube & coupler' || /\bOD\s*\d/i.test(name))); }
+// a typed specification -> its standard form (tube rules: dia 48 unless given, parts joined by ×)
+function oKgSpec_(name, cat, v) {
+  var a = oKgStd_(v), tube = oKgIsTube_(name, cat);
+  if (tube && !a.e) { var o = oKgTube_(a.v); if (o) return { v: oKgStd_(['Ø' + (o.d || '48'), o.t ? o.t + 'mm' : '', o.l ? +o.l / 1000 + 'm' : ''].filter(Boolean).join('×')).v, e: '' }; }
+  return { v: a.v, e: a.e || (tube ? '' : oKgBare_(a.v)) };
+}
+function oKgTube_(v) { // '' parts = not given; null = not a plain dia × thickness × length
+  var o = { d: '', t: '', l: '', x: 0 };
+  String(v).split('×').forEach(function (p) { p = p.trim(); if (!p) return; var m;
+    if ((m = /^Ø\s*([\d.]+)$/i.exec(p))) o.d = String(+m[1]); else if ((m = /^([\d.]+)\s*m$/i.exec(p))) o.l = String(Math.round(m[1] * 1000)); else if ((m = /^(\d{3,5})$/.exec(p))) o.l = m[1]; else if ((m = /^([\d.]+)\s*(mm)?$/i.exec(p)) && +m[1] < 100) o.t = String(+m[1]); else o.x++; });
+  return o.x || !(o.d || o.t || o.l) ? null : o;
+}
+function oKgNm_(v) { return String(v == null ? '' : v).replace(/\s+/g, '').toLowerCase(); } // names match with spaces ignored
+// equal measures are the same specification: 3.0m = 300cm = 3000mm, 2" = 50.8mm (compare only). Same rule as qeUnit in Office.html
 function oKgUnit_(v) {
-  return String(v == null ? '' : v).toLowerCase().replace(/(\d+(?:\.\d+)?)\s*(mm|cm|m|feet|foot|ft|inches|inch|in|")(?![a-z0-9²³])/g, function (m, n, u) { var f = u === 'mm' ? 1 : u === 'cm' ? 10 : u === 'm' ? 1000 : u.charAt(0) === 'f' ? 304.8 : 25.4; return Math.round(n * f * 1000) / 1000 + 'mm'; }).replace(/\s*[×x*]\s*(?=[\dø])/g, '×').replace(/\s+/g, '');
+  return oKgStd_(v).v.toLowerCase().replace(/(\d+(?:\.\d+)?)\s*(mm|cm|m|feet|foot|ft|inches|inch|in|")(?![a-z0-9²³])/g, function (m, n, u) { var f = u === 'mm' ? 1 : u === 'cm' ? 10 : u === 'm' ? 1000 : u.charAt(0) === 'f' ? 304.8 : 25.4; return Math.round(n * f * 1000) / 1000 + 'mm'; }).replace(/\s+/g, '');
 }
 function oKgKey_(name, cat, v) {
-  if (!((cat === 'Ringlock' && /standard|ledger|diagonal|transom|brace/i.test(name)) || (/\btube\b/i.test(name) && (cat === 'Tube & coupler' || /\bOD\s*\d/i.test(name))))) return oKgUnit_(v);
-  var o = { d: '', t: '', l: '', x: [] };
-  String(v == null ? '' : v).split('×').forEach(function (p) { p = p.trim(); if (!p) return; var m;
-    if ((m = /^([\d.]+)\s*cm$/i.exec(p))) p = Math.round(m[1] * 10) + 'mm';
-    if ((m = /^Ø\s*([\d.]+)\s*(mm)?$/i.exec(p))) o.d = m[1]; else if ((m = /^([\d.]+)\s*m$/i.exec(p))) o.l = String(Math.round(m[1] * 1000)); else if ((m = /^(\d{3,5})\s*(mm)?$/i.exec(p))) o.l = m[1]; else if ((m = /^([\d.]+)\s*(mm)?$/i.exec(p)) && +m[1] < 100) o.t = m[1]; else o.x.push(p); });
-  if (o.x.length || !(o.d || o.t || o.l)) return oKgUnit_(v);
-  return [o.d || '48', o.t, o.l].join('|');
+  var s = oKgStd_(v).v, o = oKgIsTube_(name, cat) ? oKgTube_(s) : null;
+  return o ? [o.d || '48', o.t, o.l].join('|') : oKgUnit_(s);
 }
 function oKgItems_(db, L, d, a) { // lines marked add: the same name + size is reused (never doubled), else a new item (logins that register items)
   var type = a.header.QuoteType, can = oStCan_(oAcc_(L)), made = [];
   if (type !== 'Rental' && type !== 'Sale') return made;
   a.lines.forEach(function (l, i) {
     if (!d.lines[i] || d.lines[i].add !== true || blank(l.SizeText)) return;
-    var name = oUncell_(l.Description).trim(), size = oUncell_(l.SizeText).trim(), n = oKgNorm_(name);
+    var name = oUncell_(l.Description).trim(), size = oUncell_(l.SizeText).trim(), n = oKgNm_(name);
     if (!n || name.length > 80 || name.indexOf('\n') >= 0) return;
-    var sibs = db.rows('Items').filter(function (x) { return !blank(x.ItemCode) && oKgNorm_(oUncell_(x.Name)) === n; });
+    var sibs = db.rows('Items').filter(function (x) { return !blank(x.ItemCode) && oKgNm_(oUncell_(x.Name)) === n; });
     var sib = sibs.filter(function (x) { return String(x.ItemCode) === String(l.ItemCode); })[0] || sibs.filter(oQeActive_)[0] || sibs[0];
     if (sib && oQeTower_(sib)) return;
     var key = function (v) { return oKgKey_(sib ? oUncell_(sib.Name) : name, sib ? oUncell_(sib.Category) : '', v); };
@@ -2875,6 +2908,13 @@ function officeItemSave(token, x) {
     }
     var cur = function (k) { return row ? row[k] : null; };
     var t = { Name: oQeTxt_(x.name, 80, 'name', true), Category: oStList_(db, 'ItemCategory', x.cat, cur('Category'), 'category'), Size: x.sizeFree === true ? oQeTxt_(x.size, 40, 'size') : oB30Size_(db, x, cur('Size')), /* B52: a typed specification (tube, deck) */ Unit: row && x.unit === '' && blank(row.Unit) ? '' : oStList_(db, 'Unit', x.unit, cur('Unit'), 'unit') }; // CR run 13: an unchanged blank unit (legacy item) passes on edit
+    var st0 = x.isSet, listSize = t.Size; // B30's shared list keeps its "N mm" entries
+    t.Name = t.Name.replace(/\s+/g, ' ');
+    if (t.Size && (nw || t.Size !== String(cur('Size'))) && !(/tower/i.test(t.Name) && (st0 === 'Yes' || /alu/i.test(t.Category)))) { // B52 r4: standard form, a mistyped one refused
+      var sp = oKgSpec_(t.Name, t.Category, t.Size);
+      if (sp.e) oFail_('BADINPUT|typed: ' + sp.e);
+      t.Size = sp.v.slice(0, 40);
+    }
     var n = { WeightKg: oStNum_(x.kg, 0, 10000, 3, 'weight'), ReorderLevel: oStNum_(x.reorder, 0, 1e6, 0, 'reorder level') };
     if (x.status !== 'Active' && x.status !== 'Inactive') oFail_('BADINPUT|status');
     var tr = oStYN_(x.tracked, 'stock tracked'), st = oStYN_(x.isSet, 'set'), fh = oStYN_(x.forHire, 'for hire'), fs = oStYN_(x.forSale, 'for sale'); // for hire / sale: the quote form offers the item on Rental / Sale quotes
@@ -2905,12 +2945,12 @@ function officeItemSave(token, x) {
     var dn = row && (ch.indexOf('RepairRate') >= 0 || ch.indexOf('ReplacementCost') >= 0) ? oStDraftDN_(db, code) : '';
     if (dn) oFail_('DNOPEN|' + dn); // the draft note would print the new rate next to its stored amount: issue or cancel it first
     oQeRate_(env, L);
-    if (nw && t.Size) { // B52: the same measure written another way is the same item, not a new one
+    if (t.Size && (nw || ch.indexOf('Size') >= 0 || ch.indexOf('Name') >= 0 || ch.indexOf('Category') >= 0)) { // B52: same name + category + equal measure = the same item, never a second one
       var key = function (v) { return oKgKey_(oUncell_(t.Name), oUncell_(t.Category), oUncell_(v)); };
-      var dup = db.rows('Items').filter(function (r) { return oKgNorm_(oUncell_(r.Name)) === oKgNorm_(oUncell_(t.Name)) && oKgNorm_(oUncell_(r.Category)) === oKgNorm_(oUncell_(t.Category)) && !blank(r.Size) && oQeActive_(r) && oKgNorm_(oUncell_(r.Size)) !== oKgNorm_(oUncell_(t.Size)) && key(r.Size) === key(t.Size); })[0];
+      var dup = db.rows('Items').filter(function (r) { return String(r.ItemCode) !== code && oKgNm_(oUncell_(r.Name)) === oKgNm_(oUncell_(t.Name)) && oKgNorm_(oUncell_(r.Category)) === oKgNorm_(oUncell_(t.Category)) && !blank(r.Size) && oQeActive_(r) && key(r.Size) === key(t.Size); })[0];
       if (dup) oFail_('BADINPUT|specification: ' + dup.ItemCode + ' already has it');
     }
-    if (x.sizeNew === true && oB30Mm_(t.Size) && oB30Ls_(db).length) oB30Add_(db, t.Size); // B30 (CR): a new size joins the shared list before the item is written (a failed append writes nothing; a retry adds the item once)
+    if (x.sizeNew === true && oB30Mm_(listSize) && oB30Ls_(db).length) oB30Add_(db, listSize); // B30 (CR): a new size joins the shared list before the item is written (a failed append writes nothing; a retry adds the item once)
     var w, old = 0;
     if (!row) { var r = { ItemCode: code }; Object.keys(p).forEach(function (k) { r[k] = p[k]; }); db.insert('Items', r); w = oCtLog_(db, 'Item added', code, t.Name); }
     else { var patch = {}; ch.forEach(function (k) { patch[k] = p[k]; }); var prev = {}; ch.forEach(function (k) { prev[k] = row[k]; }); var po = oStPdfOld_(env, db, code, ch); old = po.n; try { uiPutRow_(db, 'Items', row, patch); } catch (e) { oStPdfBack_(env, db, po, code, prev); throw e; } w = oCtLog_(db, 'Item updated', code, ch.join(', ')); }
@@ -3866,7 +3906,14 @@ function oQeArgs_(db, d, q, env) {
       if (o.RateBasis && !(qfDim_(o, i).qty > 0 && qfDim_(o, i).qty <= 1e7 && qfDim_(o, i).qty * rate <= 1e12)) oFail_('BADINPUT|' + n + 'size');
       if (o.RateBasis && units.indexOf(qfDim_(o, i).unit) < 0) oFail_('BADINPUT|' + n + 'unit');
     }
-    if (o.DimL === '' && !lump && l.size != null && l.size !== '') o.SizeText = oCell_(oQeTxt_(l.size, 40, n + 'size')); // B37 / B45: any line's Size can be typed
+    if (o.DimL === '' && !lump && l.size != null && l.size !== '') { // B37 / B45: any line's Size can be typed; B52 r4: saved in the standard form, a new mistyped one refused (towers: as typed)
+      var sz = oQeTxt_(l.size, 40, n + 'size'), it = items[code];
+      if (!oQeTower_(it)) {
+        var sp = oKgSpec_(it ? oUncell_(it.Name) : '', it ? oUncell_(it.Category) : '', sz);
+        if (!sp.e) sz = sp.v.slice(0, 40); else if (!(it && oUncell_(it.Size) === sz) && !(q && oQLines_(db, q.QuoteNo).some(function (x) { return oUncell_(oQeSzTxt_(x)) === sz; }))) oFail_('BADINPUT|' + n + 'size');
+      }
+      o.SizeText = oCell_(sz);
+    }
     o.WeightKg = ''; o.RateBy = ''; // B52: material lines only
     if ((type === 'Rental' || type === 'Sale') && o.DimL === '' && !lump) {
       if (l.by != null && l.by !== '' && l.by !== 'pc' && l.by !== 'kg') oFail_('BADINPUT|' + n + 'rate per');

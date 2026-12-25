@@ -5,4 +5,8 @@
           EQ('B52-2 the upgrade adds the columns once', [a > 0, b, d.headers('Items').indexOf('SaleRateKg') >= 0, d.headers('InvoiceLines').indexOf('RateBy') >= 0].join(), 'true,0,true,true');
           EQ('B52-3 an invoice line per kg needs a unit weight', (function () { try { oKgCells_(d, '', 'kg', 'line 1'); return 'ok'; } catch (x) { return String(x.message).split('|')[0]; } })(), 'BADINPUT');
           EQ('B52-4 invoice line weight cells', JSON.stringify(oKgCells_(d, 4.2, 'kg')), '{"WeightKg":4.2,"RateBy":"kg"}');
+          EQ('B52-5 standard form', ['2m', '2000 mm', '2000m m', 'Ø48 x 3 mm x 6 mtr', '2.65mm', '1,829mm', '300mm', 'dia 34 mm', '1.2 mm thk', '2 . 5 m', 'L1829 W500', 'Heavy  duty 3m'].map(function (v) { return oKgStd_(v).v; }).join('|'), '2.0m|2.0m|2.0m|Ø48×3.0mm×6.0m|2.65mm|1.829m|0.3m|Ø34|1.2mmthk|2.5m|L1829 W500|Heavy duty 3.0m');
+          EQ('B52-6 mistyped sizes are refused', ['2..0m', '2,5m', '2mn', '2000m', '0mm', 'Ø', '2mmm'].filter(function (v) { return !oKgStd_(v).e; }).join(), '');
+          EQ('B52-7 good text passes; a bare number needs a unit', [oKgStd_('M16 4-way 90° 6000psi, 3m').e, oKgSpec_('Jack base', 'Ringlock', '30').e !== '', oKgSpec_('MS tube', 'Tube & coupler', '3000').v].join(), ',true,Ø48×3.0m');
+          EQ('B52-8 the same size in any spelling is one key', ['3000 mm', 'Ø48x3 m', '3m'].map(function (v) { return oKgKey_('MS tube', 'Tube & coupler', v); }).filter(function (k, i, a) { return a.indexOf(k) === i; }).join(), '48||3000');
         } catch (x) { eq('B52 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();

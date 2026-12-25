@@ -4790,7 +4790,7 @@ function stDef(cat){var r=ST.defs.filter(function(x){return x[0]===cat;})[0];ret
 function stSegSet(id,v){[].forEach.call(document.getElementById(id).children,function(x){var on=x.getAttribute('data-v')===v;x.classList.toggle('on',on);x.setAttribute('aria-checked',on);});}
 function stItemDlg(o){
   var nw=!o,P=o?o.price:ST.price,M=o?o.money:ST.money,cats=o?o.lists.cats:ST.cats,units=o?o.lists.units:ST.units;
-  var sizes=(o?o.lists.sizes:ST.sizes)||[]; /* B30: the shared size list (mm); none yet = free text as before */
+  var sizes=(o?o.lists.sizes:ST.sizes)||[],cz=(o&&sizes.indexOf(o.size)<0&&o.size&&sizes.filter(function(z){return qeKey(o,z)===qeKey(o,o.size);})[0])||(o&&o.size)||''; /* B30: the shared size list (mm); none yet = free text as before */
   o=o||{code:'',name:'',cat:cats[0]||'',size:'',unit:units[0]||'',kg:null,reorder:0,status:'Active',tracked:true,isSet:false,hire:null,sale:null,repl:null,repair:null};
   var df=nw?stDef(o.cat):[o.forHire?'Yes':'No',o.forSale?'Yes':'No'],fh=df[0],fs=df[1],fT=false;
   var tr=o.tracked?'Yes':'No',st=o.isSet?'Yes':'No',pv=function(x){return x==null?'':x;};
@@ -4799,7 +4799,7 @@ function stItemDlg(o){
   var CL=ST.classes||[],cln=nw?acNonce():'',clNext=function(k){var r=CL.filter(function(x){return x[0]===k;})[0];return r?r[2]||(k+'-0001'):'';};
   var my=openDlg('<h3 id="dlgt">'+(nw?'New item':'Edit item')+'</h3><p class="sub">'+(nw?'The code is made from the class on save and can\'t be changed later.':esc(o.code)+' · changes are logged.')+'</p><div id="derr"></div>'+
     '<div class="f2">'+(nw?ctSel('xcl','Class',[['','— pick —']].concat(CL.map(function(x){return [x[0],x[1]+' ('+x[0]+'-)'];})),'')+'<label class="fld"><span>Item code</span><input class="inp np" id="xcn" value="" placeholder="from the class" readonly></label>':'<label class="fld"><span>Item code</span><input class="inp np" id="xc" value="'+esc(o.code)+'" readonly></label>'+cuFld('xn','Name',o.name,{m:80}))+'</div>'+(nw?cuFld('xn','Name',o.name,{m:80}):'')+
-    '<div class="st-f3">'+sel('xk','Category',cats,o.cat)+(sizes.length?ctSel('xs','Specification',[['','—']].concat(stOpts(sizes,o.size)).concat([['+','New size (mm)…'],['*','Type a specification…']]),o.size||'')+'<label class="fld" id="xsw" style="display:none"><span>New size (mm)</span><input class="inp np" id="xsn" inputmode="numeric" maxlength="5" placeholder="e.g. 3000" autocomplete="off"></label><label class="fld" id="xfw" style="display:none"><span>Specification</span><input class="inp np" id="xsf" maxlength="40" placeholder="e.g. Ø48.3 × 3 × 3000 mm" autocomplete="off"></label>':cuFld('xs','Specification',o.size,{m:40}))+(o.ulk?'<label class="fld"><span>Unit (in use: fixed)</span><input class="inp np" id="xu" value="'+esc(o.unit)+'" readonly></label>':sel('xu','Unit',units,o.unit))+'</div>'+
+    '<div class="st-f3">'+sel('xk','Category',cats,o.cat)+(sizes.length?ctSel('xs','Specification',[['','—']].concat(stOpts(sizes,cz).map(function(z){return [z[0],qeStd(z[1]).v];})).concat([['+','New size (mm)…'],['*','Type a specification…']]),cz)+'<label class="fld" id="xsw" style="display:none"><span>New size (mm)</span><input class="inp np" id="xsn" inputmode="numeric" maxlength="5" placeholder="e.g. 3000" autocomplete="off"></label><label class="fld" id="xfw" style="display:none"><span>Specification</span><input class="inp np" id="xsf" maxlength="40" placeholder="e.g. Ø48.3×3.0mm×3.0m" autocomplete="off"></label>':cuFld('xs','Specification',o.size,{m:40}))+(o.ulk?'<label class="fld"><span>Unit (in use: fixed)</span><input class="inp np" id="xu" value="'+esc(o.unit)+'" readonly></label>':sel('xu','Unit',units,o.unit))+'</div>'+
     '<div class="st-f3">'+cuFld('xw','Weight (kg)',pv(o.kg),{im:'decimal',m:10})+cuFld('xr','Reorder level',o.reorder||'',{im:'numeric',m:7})+ctSel('xt','Status',stOpts(['Active','Inactive'],o.status),o.status)+'</div>'+
     '<div class="f2"><div class="fld"><span class="lbl">Stock tracked</span>'+stSeg('xtr','Stock tracked',['Yes','No'],tr)+'</div><div class="fld"><span class="lbl">Is a set (made of parts)</span>'+stSeg('xst','Is a set',['No','Yes'],st)+'</div></div>'+
     '<div class="f2"><div class="fld"><span class="lbl">For hire (Rental quotes)</span>'+stSeg('xfh','For hire',['Yes','No'],fh)+'</div><div class="fld"><span class="lbl">For sale (Sale quotes)</span>'+stSeg('xfs','For sale',['Yes','No'],fs)+'</div></div>'+
@@ -4862,7 +4862,8 @@ function stItemDlg(o){
       if(k[0]==='EXISTS'){dlgErr('Code <b>'+esc(k[1]||c)+'</b> already exists. Nothing saved.');return;}
       if(k[0]==='NOTFOUND'){closeDlg();viewStock();toast('This item no longer exists.');return;}
       if(k[0]==='DNOPEN'){dlgErr('Debit note <b>'+esc(k[1]||'')+'</b> (Draft) prints this item\'s repair / replacement rate. Issue or cancel it first, then change the rate. Nothing saved.');return;}
-      if(k[0]==='BADINPUT'&&/^specification: /.test(k[1]||'')){dlgErr('That is the same measure as item <b>'+esc(String(k[1]).replace(/^specification: | already has it$/g,''))+'</b>, written another way. Use that item. Nothing saved.');return;}
+      if(k[0]==='BADINPUT'&&/^typed: /.test(k[1]||'')){dlgErr('Check the specification: '+esc(String(k[1]).slice(7))+'. Nothing saved.');return;}
+      if(k[0]==='BADINPUT'&&/^specification: /.test(k[1]||'')){dlgErr('Item <b>'+esc(String(k[1]).replace(/^specification: | already has it$/g,''))+'</b> already has this name, category and specification. Use that item. Nothing saved.');return;}
       if(k[0]==='BADINPUT'&&k[1]==='set'){dlgErr('"Is a set" can\'t change: this item already has stock moves or set parts. Nothing saved.');return;}
       if(k[0]==='BADINPUT'&&k[1]==='unit'){dlgErr('The unit can\'t change: stock, moves, set parts or challan / damage / PO lines already count this item in '+esc(o.unit)+'. Nothing saved.');return;}
       if(k[0]==='BADINPUT'&&k[1]==='stock tracked'){dlgErr('Stock tracking can\'t be switched off while this item has stock. Nothing saved.');return;}
@@ -5987,7 +5988,7 @@ function qeMatT(){var t=QE.q&&QE.q.type;return t==='Rental'||t==='Sale';}
 function qeMat(l){return qeMatT()&&!l.dim&&l.basis!=='lump';}
 function qeSpec(l){var x=qeItem(l.code);return qeMat(l)&&!qeTower(x)&&qeSzEd(l);}
 function qeNorm(v){return String(v==null?'':v).replace(/\s+/g,' ').trim().toLowerCase();}
-function qeSibs(l){var x=qeItem(l.code),n=qeNorm(x?x.name:l.desc);return n?QE.d.items.filter(function(i){return qeGoods(i)&&!qeTower(i)&&qeNorm(i.name)===n;}):[];}
+function qeSibs(l){var x=qeItem(l.code),n=qeNm(x?x.name:l.desc);return n?QE.d.items.filter(function(i){return qeGoods(i)&&!qeTower(i)&&qeNm(i.name)===n;}):[];}
 function qeDef(x,by){if(!x)return '';var t=QE.q.type,v=t==='Rental'?(by==='kg'?x.hireKg:x.hire):t==='Sale'?(by==='kg'?x.saleKg:x.sale):null;return v==null?'':v;}
 function qeTw(l){var w=qeNum(l.kg),q=qeNum(l.qty);return w===null||q===null||isNaN(w)||isNaN(q)?null:Math.round(w*q*1000)/1000;}
 function qeKgTxt(v){return v===null?'—':String(Math.round(v*1000)/1000);}
@@ -6009,21 +6010,48 @@ function qePaint(i){var l=QE.q.lines[i],tr=document.querySelector('#qerows tr[da
   qeSums();}
 /* tube: Ø dia × thickness × length mm; metal deck: thickness. The chips only write the Specification box, anything can be typed */
 var QE_DIA=['48','48.3','48.6'],QE_THK=['2','2.65','2.9','3','3.2','4'],QE_LEN=['1000','1500','2000','2500','3000','4000','5000','6000'],QE_DECK=['1','1.2','1.5'];
-function qeTubeParts(s){var o={d:'',t:'',l:'',x:[]};String(s||'').split('×').forEach(function(p){p=p.trim();if(!p)return;var m;
-  if((m=/^([\d.]+)\s*cm$/i.exec(p)))p=Math.round(m[1]*10)+'mm';if((m=/^Ø\s*([\d.]+)\s*(mm)?$/i.exec(p)))o.d=m[1];else if((m=/^([\d.]+)\s*m$/i.exec(p)))o.l=String(Math.round(m[1]*1000));else if((m=/^(\d{3,5})\s*(mm)?$/i.exec(p)))o.l=m[1];else if((m=/^([\d.]+)\s*(mm)?$/i.exec(p))&&+m[1]<100)o.t=m[1];else o.x.push(p);});return o;}
-function qeTubeTxt(o){var a=[];if(o.d)a.push('Ø'+o.d);if(o.t)a.push(o.t+'mm');if(o.l)a.push(+o.l/1000+'m');return a.concat(o.x).join(' × ');}
-/* a tube / ringlock specification: dia 48 unless another is given; length in metres ("3000 mm" reads as Ø48 × 3m). Other text is left as typed */
-function qeFmt(x,v){if(!qeTube(x)||!String(v||'').trim())return String(v||'');var o=qeTubeParts(v);if(o.x.length||!(o.d||o.t||o.l))return String(v);if(!o.d)o.d='48';return qeTubeTxt(o);}
-/* equal measures are the same specification: 3000mm = 300cm = 3m, 2" = 50.8mm (compare only; the text stays as typed). Same rule as oKgUnit_ */
-function qeUnit(v){return String(v==null?'':v).toLowerCase().replace(/(\d+(?:\.\d+)?)\s*(mm|cm|m|feet|foot|ft|inches|inch|in|")(?![a-z0-9²³])/g,function(m,n,u){var f=u==='mm'?1:u==='cm'?10:u==='m'?1000:u.charAt(0)==='f'?304.8:25.4;return Math.round(n*f*1000)/1000+'mm';}).replace(/\s*[×x*]\s*(?=[\dø])/g,'×').replace(/\s+/g,'');}
+function qeTubeParts(s){var o={d:'',t:'',l:'',x:[]};qeStd(s).v.split('×').forEach(function(p){p=p.trim();if(!p)return;var m;
+  if((m=/^Ø\s*([\d.]+)$/i.exec(p)))o.d=String(+m[1]);else if((m=/^([\d.]+)\s*m$/i.exec(p)))o.l=String(Math.round(m[1]*1000));else if((m=/^(\d{3,5})$/.exec(p)))o.l=m[1];else if((m=/^([\d.]+)\s*(mm)?$/i.exec(p))&&+m[1]<100)o.t=String(+m[1]);else o.x.push(p);});return o;}
+function qeTubeTxt(o){var a=[];if(o.d)a.push('Ø'+o.d);if(o.t)a.push(o.t+'mm');if(o.l)a.push(+o.l/1000+'m');return qeStd(a.concat(o.x).join('×')).v;}
+/* B52 r4: one standard, tight form for measures ("2000 mm" / "2 m" -> "2.0m", "3mm" -> "3.0mm"; dia stays "Ø48"); e = why a typed text is wrong. Same as oKgStd_ */
+function qeStd(v){
+  var s = String(v == null ? '' : v).replace(/\s+/g, ' ').trim(), e = '';
+  if (/\d ?[.,] ?[.,]\d|\d\.\d+\.\d+ ?(mm|cm|m)\b/i.test(s)) e = 'two dots or commas in a number';
+  s = s.replace(/(\d) ?\. (\d)|(\d) \.(\d)/g, function (m, a, b, c, d) { return (a || c) + '.' + (b || d); });
+  s = s.replace(/(\d),(?=\d{3} ?(mm|cm|m)(?![a-z]))/gi, '$1').replace(/(^|[×x* ])([1-9]) (\d{3}) ?mm/gi, '$1$2$3mm');
+  s = s.replace(/(\d) ?(millimet(?:er|re)s?)(?![a-z])/gi, '$1mm').replace(/(\d) ?(centimet(?:er|re)s?)(?![a-z])/gi, '$1cm').replace(/(\d) ?(met(?:er|re)s?|mtrs?)(?![a-z])/gi, '$1m').replace(/(\d) ?([mc]) m(?![a-z0-9])/gi, '$1$2m');
+  if (!e && /\d,(\d{1,2}|\d{4,}) ?(mm|cm|m)(?![a-z0-9])/i.test(s)) e = 'use a dot for decimals, not a comma';
+  if (!e && /\d ?(mn|nm|mmm+|mmn|mnm|nmm|cmm|ccm|mcm|mmt|mt|mts)(?![a-z0-9])/i.test(s)) e = 'unknown unit (use mm or m)';
+  if (!e && /Ø(?! ?\.?\d)/.test(s)) e = 'Ø needs a number';
+  s = s.replace(/\b(?:diameter|dia\.?) ?(?=\d)/gi, 'Ø').replace(/Ø /g, 'Ø');
+  var num1 = function (n) { var t = String(Math.round(n * 1000) / 1000); return t.indexOf('.') < 0 ? t + '.0' : t; };
+  s = s.replace(/(Ø)?(\d*\.?\d+) ?(mm|cm|m)(?![a-z0-9²³])/gi, function (m, dia, n, u) {
+    u = u.toLowerCase(); n = +n;
+    if (!e && !(n > 0)) e = 'a size cannot be zero';
+    if (!e && u === 'm' && n >= 100) e = n + 'm is too long (did you mean mm?)';
+    var mm = n * (u === 'm' ? 1000 : u === 'cm' ? 10 : 1);
+    if (dia) return 'Ø' + Math.round(mm * 1000) / 1000;
+    return u === 'm' || mm >= 100 ? num1(mm / 1000) + 'm' : num1(mm) + 'mm';
+  });
+  s = s.replace(/(\d) ?(feet|foot|ft|inches|inch|"|kg|thk)(?![a-z0-9])/gi, '$1$2').replace(/(mm|m) thk(?![a-z])/gi, '$1thk');
+  s = s.replace(/ ?[×*] ?/g, '×').replace(/(\d|mm|cm|m|ft|") ?x ?(?=Ø|\.?\d)/gi, '$1×');
+  return {v:s,e:e};
+}
+/* a tube / ringlock specification: dia 48 unless another is given, parts joined by ×. Other text: standard measures, words as typed */
+function qeSpecStd(x,v){var a=qeStd(v),tube=qeTube(x);if(tube&&!a.e){var o=qeTubeParts(a.v);if(!o.x.length&&(o.d||o.t||o.l)){if(!o.d)o.d='48';return {v:qeTubeTxt(o),e:''};}}
+  return {v:a.v,e:a.e||(!tube&&/^\d+(\.\d+)?$/.test(a.v)?'add a unit (mm or m)':'')};}
+function qeFmt(x,v){if(x&&qeTower(x))return String(v||'');var a=qeSpecStd(x,v);return a.e?String(v||''):a.v;}
+/* equal measures are the same specification: 3.0m = 300cm = 3000mm, 2" = 50.8mm (compare only). Same rule as oKgUnit_ */
+function qeUnit(v){return qeStd(v).v.toLowerCase().replace(/(\d+(?:\.\d+)?)\s*(mm|cm|m|feet|foot|ft|inches|inch|in|")(?![a-z0-9²³])/g,function(m,n,u){var f=u==='mm'?1:u==='cm'?10:u==='m'?1000:u.charAt(0)==='f'?304.8:25.4;return Math.round(n*f*1000)/1000+'mm';}).replace(/\s+/g,'');}
 function qeKey(x,v){return qeUnit(qeFmt(x,v));}
-function qeDeckTxt(s,t){var rest=String(s||'').split(' × ').filter(function(p){return p&&!/^[\d.]+\s*mm thk$/i.test(p.trim());});return rest.concat([t+' mm thk']).join(' × ');}
+function qeNm(v){return String(v==null?'':v).replace(/\s+/g,'').toLowerCase();}
+function qeDeckTxt(s,t){var rest=qeStd(s).v.split('×').filter(function(p){return p&&!/^[\d.]+\s*mm\s*thk$/i.test(p.trim());});return qeStd(rest.concat([t+'mmthk']).join('×')).v;}
 function qeSpecHead(x,cur){var row=function(lab,k,list,on,txt){return '<div class="fam"><small>'+lab+'</small>'+list.map(function(v){return '<button type="button" data-k="'+k+'" data-v="'+v+'"'+(on===v?' class="on"':'')+'>'+(txt?txt(v):v)+'</button>';}).join('')+'</div>';};
-  if(qeTube(x)){var o=qeTubeParts(cur);return row('Dia mm','d',QE_DIA,o.d)+row('Thickness mm','t',QE_THK,o.t)+row('Length','l',QE_LEN,o.l,function(v){return (+v/1000)+' m';});}
-  if(qeDeck(x)){var m=/([\d.]+)\s*mm thk/i.exec(cur);return row('Thickness','k',QE_DECK,m?m[1]:'',function(v){return v+' mm';});}
+  if(qeTube(x)){var o=qeTubeParts(cur);return row('Dia mm','d',QE_DIA,o.d)+row('Thickness mm','t',QE_THK,o.t)+row('Length','l',QE_LEN,o.l,function(v){return qeStd(+v/1000+'m').v;});}
+  if(qeDeck(x)){var m=/([\d.]+)\s*mm\s*thk/i.exec(cur);return row('Thickness','k',QE_DECK,m?String(+m[1]):'',function(v){return qeStd(v+'mm').v;});}
   return '';}
 function qeSpecPick(inp,i){var l=QE.q.lines[i];if(!l||!qeSpec(l))return;var x=qeItem(l.code)||qeSibs(l)[0],all=qeSibs(l).filter(function(s){return s.size;}),t=qeNorm(inp.value),words=t.split(' ').filter(Boolean);
-  var hits=all.some(function(s){return qeKey(x,s.size)===qeKey(x,inp.value);})?all:all.filter(function(s){var h=qeKey(x,s.size)+' '+qeNorm(s.size);return words.every(function(w){return h.indexOf(w)>=0;});});
+  var hits=all.some(function(s){return qeKey(x,s.size)===qeKey(x,inp.value);})?all:all.filter(function(s){var h=qeKey(x,s.size)+' '+qeNorm(s.size);return words.every(function(w){return h.indexOf(w)>=0;})||h.replace(/\s/g,'').indexOf(t.replace(/\s/g,''))>=0;});
   var head=qeSpecHead(x,inp.value);if(!head&&!hits.length){qePickClose();return;}
   var p=qePickOpen(inp,hits.map(function(s){return {v:qeFmt(x,s.size),html:'<b>'+esc(qeFmt(x,s.size))+'</b><small>'+esc(s.code)+(s.kg!=null?' · '+s.kg+' kg':'')+'</small>'};}),function(v){qeSetSpec(i,v);},head);
   [].forEach.call(p.querySelectorAll('[data-k]'),function(b){b.onclick=function(e){e.stopPropagation();var k=b.getAttribute('data-k'),v=b.getAttribute('data-v'),s;
@@ -6449,15 +6477,15 @@ function qeItemPick(inp,i){
   var rank=function(f){return f==='Project scope'?(P?0:3):f==='Service'?(P?1:2):1.5;};fams.sort(function(a,b){return rank(a)-rank(b);});
   if(QE.fam&&fams.indexOf(QE.fam)<0)QE.fam='';
   var words=t.split(/\s+/).filter(Boolean);
-  var hits=all.filter(function(x){if(QE.fam&&x.cat!==QE.fam)return false;var hay=(x.code+' '+x.name+' '+x.size).toLowerCase();return words.every(function(w){return hay.indexOf(w)>=0;});});
+  var hits=all.filter(function(x){if(QE.fam&&x.cat!==QE.fam)return false;var hay=(x.code+' '+x.name+' '+x.size).toLowerCase();return words.every(function(w){return hay.indexOf(w)>=0;})||(words.length>0&&hay.replace(/\s/g,'').indexOf(words.join(''))>=0);});
   hits.sort(function(a,b){return fams.indexOf(a.cat)-fams.indexOf(b.cat);});
   if(t&&!hits.length){qePickClose();return;}
   var M=QE.d.money===true,W=qeMatT(),cnt={};
-  if(W){all.forEach(function(x){if(!qeTower(x)){var k=qeNorm(x.name);cnt[k]=(cnt[k]||0)+1;}});var seen={};hits=hits.filter(function(x){if(qeTower(x))return true;var k=qeNorm(x.name);if(seen[k])return false;seen[k]=1;return true;});}
-  var ops=hits.slice(0,500).map(function(x){var n=W&&!qeTower(x)?cnt[qeNorm(x.name)]||1:1;if(n>1)return {g:x.cat,v:x.code,html:'<b>'+esc(x.name)+'</b><small>'+n+' specifications · pick one next</small>'};var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;
+  if(W){all.forEach(function(x){if(!qeTower(x)){var k=qeNm(x.name);cnt[k]=(cnt[k]||0)+1;}});var seen={};hits=hits.filter(function(x){if(qeTower(x))return true;var k=qeNm(x.name);if(seen[k])return false;seen[k]=1;return true;});}
+  var ops=hits.slice(0,500).map(function(x){var n=W&&!qeTower(x)?cnt[qeNm(x.name)]||1:1;if(n>1)return {g:x.cat,v:x.code,html:'<b>'+esc(x.name)+'</b><small>'+n+' specifications · pick one next</small>'};var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;
     return {g:x.cat,v:x.code,html:(M&&r!=null?'<span class="pr">Tk '+tk(r)+(q.type==='Rental'?' / mo':qeMpT(q.type)?' / '+esc(x.unit):'')+'</span>':'')+'<b>'+esc(x.name)+'</b><small>'+esc(x.code)+(x.size?' · '+esc(x.size):'')+' · '+esc(x.unit)+(x.isSet?' · set':'')+'</small>'};});
   var head='<div class="fam">'+['All'].concat(fams).map(function(f){var v=f==='All'?'':f;return '<button type="button" data-fam="'+esc(v)+'"'+(QE.fam===v?' class="on"':'')+'>'+esc(f)+'</button>';}).join('')+'</div>';
-  var p=qePickOpen(inp,ops,function(code){var x=qeItem(code),many=W&&x&&!qeTower(x)&&cnt[qeNorm(x.name)]>1;qeUseItem(i,code);if(many){var l=q.lines[i];l.size='';l.kg='';l.rate='';qeRedrawRows([i,'size']);}},head);
+  var p=qePickOpen(inp,ops,function(code){var x=qeItem(code),many=W&&x&&!qeTower(x)&&cnt[qeNm(x.name)]>1;qeUseItem(i,code);if(many){var l=q.lines[i];l.size='';l.kg='';l.rate='';qeRedrawRows([i,'size']);}},head);
   [].forEach.call(p.querySelectorAll('[data-fam]'),function(b){b.onclick=function(e){e.stopPropagation();QE.fam=b.getAttribute('data-fam');qeItemPick(inp,i);};});
 }
 function qeUseItem(i,code){
@@ -6585,6 +6613,7 @@ function qeCheck(){
     else if((q.type==='Sale'||q.svc)&&(qeMonthly(l.unit)||qeWeekly(l.unit)||qeDaily(l.unit)))e.push(n+(q.svc?'a Service quote has no “/ month”, “/ week” or “/ day” unit':'a sale has no “/ month”, “/ week” or “/ day” unit'));
     if(qeMat(l)){var w=qeNum(l.kg);if(l.kg!==''&&(w===null||isNaN(w)||w<0.001||w>10000||!qeDp(w,3)))e.push(n+'unit weight (0.001 to 10000 kg)');else if(l.by==='kg'&&l.kg==='')e.push(n+'unit weight (needed for a rate per kg)');}
     if(qeSpec(l)&&!String(l.size||'').trim()&&qeSibs(l).length>1)e.push(n+'specification');
+    if(qeMat(l)&&qeSzEd(l)&&String(l.size||'').trim()){var xi=qeItem(l.code),se=qeTower(xi)?'':qeSpecStd(xi||qeSibs(l)[0],l.size).e;if(se&&!(xi&&String(l.size).trim()===String(xi.size||'')))e.push(n+'specification: '+se);}
     if(M&&(r===null||isNaN(r)||r<0||r>1e9||!qeDp(r,2)))e.push(n+'rate');});
   return {e:e,lines:used};
 }
