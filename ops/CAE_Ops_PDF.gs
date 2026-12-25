@@ -81,7 +81,7 @@ function co_(db) {
   };
 }
 function party_(db, id) { return find(db.rows('Customers'), 'CustID', id) || find(db.rows('Suppliers'), 'SupID', id) || {}; }
-function siteTxt_(db, siteId) { var s = find(db.rows('Sites'), 'SiteID', siteId); return s ? [s.Project, s.Address].filter(function (x) { return !blank(x); }).join(', ') : ''; }
+function siteTxt_(db, siteId, doc) { var s = find(db.rows('Sites'), 'SiteID', siteId); if (s && doc) s = oPtSite_(s, doc); return s ? [s.Project, s.Address].filter(function (x) { return !blank(x); }).join(', ') : ''; }
 function phoneMail_(p) { return [p.Phone, p.Email].filter(function (x) { return !blank(x); }).join('  /  '); }
 function fileName_(no, extra) { return String(no).replace(/\//g, '-') + (extra ? ' ' + String(extra).replace(/[\\\/:*?"<>|]/g, '').slice(0, 60) : ''); }
 function bank_(db) {
@@ -125,7 +125,7 @@ function quoteLinePics_(db, lines) { // B2: per printed line, its item's picture
   return out.some(function (x) { return x; }) ? out : [];
 }
 function specQuote(db, quoteNo) {
-  var q = must(db, 'Quotes', 'QuoteNo', quoteNo), type = q.QuoteType || 'Rental', cu = party_(db, q.CustID), tok = quoteTokens(db, q);
+  var q = must(db, 'Quotes', 'QuoteNo', quoteNo), type = q.QuoteType || 'Rental', cu = oPtCu_(party_(db, q.CustID), q), tok = quoteTokens(db, q);
   var lines = db.rows('QuoteLines').filter(function (l) { return String(l.QuoteNo) === String(quoteNo) && (l.Selected === 'Yes' || l.Optional === 'Yes'); })
     .sort(function (a, b) { return num(a.LineNo) - num(b.LineNo); });
   if (!lines.length) throw new Error(quoteNo + ' has no lines');
@@ -142,7 +142,7 @@ function specQuote(db, quoteNo) {
   });
   var valid = !blank(q.ValidUntil) ? q.ValidUntil : (dayNum(q.QuoteDate) != null ? fromDay(dayNum(q.QuoteDate) + num(S(db, 'QuoteValidityDays', 30))) : '');
   var typeTxt = { Sale: 'supply of scaffolding materials', Rental: 'hire of scaffolding / access equipment', Project: 'scaffolding / access works', Service: 'engineering services', Manpower: 'supply of scaffolding manpower', Subcontract: 'scaffolding works (manpower only)' }[type] || 'scaffolding';
-  var site = siteTxt_(db, q.SiteID), b = [];
+  var site = siteTxt_(db, q.SiteID, q), b = [];
   b.push({ t: 'title', text: 'QUOTATION', sub: type === 'Rental' ? 'Hire' : type === 'Manpower' ? 'Manpower supply' : type === 'Subcontract' ? 'Subcontract · manpower only' : type });
   if (!blank(S(db, 'YardAddress', ''))) b.push({ t: 'p', text: [['Warehouse & Workshop:  ', { bold: true }], [String(S(db, 'YardAddress', '')), {}]], size: 8.5, color: 'grey', before: 2, after: 4 }); // 6 Dec 2026: workshop address on quotations
   b.push({ t: 'pairs', rows: [['To', cu.Name, 'Quotation No.', no], ['Attention', q.Attention, 'Date', longDate(q.QuoteDate)], ['Address', cu.Address, 'Valid until', longDate(valid)],
@@ -198,11 +198,11 @@ function specQuote(db, quoteNo) {
 }
 
 function specPI(db, piNo) {
-  var p = must(db, 'Proformas', 'PINo', piNo), q = find(db.rows('Quotes'), 'QuoteNo', p.QuoteNo) || {}, cu = party_(db, p.CustID);
+  var p = must(db, 'Proformas', 'PINo', piNo), q = find(db.rows('Quotes'), 'QuoteNo', p.QuoteNo) || {}, cu = oPtCu_(party_(db, p.CustID), p), pt = oPtRead_(p);
   var t = q.QuoteNo ? quoteTotals(db, q.QuoteNo) : null, b = [];
   b.push({ t: 'title', text: 'PROFORMA INVOICE', sub: 'Advance payment request' });
-  b.push({ t: 'pairs', rows: [['To', cu.Name, 'PI No.', p.PINo], ['Attention', q.Attention, 'Date', longDate(p.PIDate)], ['Address', cu.Address, 'Quotation ref.', q.QuoteNo ? q.QuoteNo + ' dated ' + longDate(q.QuoteDate) : ''],
-    ['Client BIN', cu.BIN, 'Payable', [p.DueTerms, longDate(p.DueDate)].filter(function (x) { return !blank(x); }).join(', ')], ['Phone / Email', phoneMail_(cu), 'Project / Site', siteTxt_(db, q.SiteID)]] });
+  b.push({ t: 'pairs', rows: [['To', cu.Name, 'PI No.', p.PINo], ['Attention', pt && pt.id === String(p.CustID) ? pt.c : q.Attention, 'Date', longDate(p.PIDate)], ['Address', cu.Address, 'Quotation ref.', q.QuoteNo ? q.QuoteNo + ' dated ' + longDate(q.QuoteDate) : ''],
+    ['Client BIN', cu.BIN, 'Payable', [p.DueTerms, longDate(p.DueDate)].filter(function (x) { return !blank(x); }).join(', ')], ['Phone / Email', phoneMail_(cu), 'Project / Site', siteTxt_(db, q.SiteID, p)]] });
   var rows = [['1', dash(p.Description) + (blank(q.Subject) ? '' : ' — ' + q.Subject), tk(p.Amount)]];
   b.push({ t: 'p', text: '', after: 6 });
   b.push({ t: 'grid', cols: [{ h: 'No.', w: 28, al: 'C' }, { h: 'Description', w: 369 }, { h: 'Amount (BDT)', w: 85, al: 'R' }], rows: rows });
@@ -217,7 +217,7 @@ function specPI(db, piNo) {
 }
 
 function specInvoice(db, invNo) {
-  var inv = must(db, 'Invoices', 'InvNo', invNo), cu = party_(db, inv.CustID), job = find(db.rows('Jobs'), 'JobNo', inv.JobNo) || {};
+  var inv = must(db, 'Invoices', 'InvNo', invNo), cu = oPtCu_(party_(db, inv.CustID), inv), job = find(db.rows('Jobs'), 'JobNo', inv.JobNo) || {};
   var lines = db.rows('InvoiceLines').filter(function (l) { return l.InvNo === invNo; });
   if (!lines.length) throw new Error(invNo + ' has no lines');
   var withDur = lines.some(function (l) { return num(l.Months) > 0; }), cols = priceCols_(withDur);
@@ -239,7 +239,7 @@ function specInvoice(db, invNo) {
   var b = [{ t: 'title', text: 'INVOICE', sub: sub2 },
     { t: 'pairs', rows: [['To', cu.Name, 'Invoice No.', inv.InvNo], ['Address', cu.Address, 'Date', longDate(inv.InvDate)], ['Client BIN', cu.BIN, 'Due date', longDate(dueDate)],
       ['Job / work order', [inv.JobNo, job.ClientWONo].filter(function (x) { return !blank(x); }).join('  /  '), period ? 'Period' : nv ? 'Quotation ref.' : 'Mushak-6.3 No.', period || (nv ? job.QuoteNo : inv.Mushak63No)],
-      ['Project / Site', siteTxt_(db, job.SiteID), period ? (nv ? 'Quotation ref.' : 'Mushak-6.3 No.') : nv ? '' : 'Quotation ref.', period ? (nv ? job.QuoteNo : inv.Mushak63No) : nv ? '' : job.QuoteNo]] },
+      ['Project / Site', siteTxt_(db, job.SiteID, inv), period ? (nv ? 'Quotation ref.' : 'Mushak-6.3 No.') : nv ? '' : 'Quotation ref.', period ? (nv ? job.QuoteNo : inv.Mushak63No) : nv ? '' : job.QuoteNo]] },
     { t: 'p', text: '', after: 6 }, { t: 'grid', cols: cols, rows: rows }, { t: 'sums', width: cols[cols.length - 1].w, rows: s.rows },
     { t: 'p', text: [['Amount due in words:  ', { bold: true }], [takaWords(due) + '.', {}]], size: 9, before: 8, after: 8 }, bank_(db),
     { t: 'p', text: payTxt_(db, job.QuoteNo) + ' Please quote the invoice number with your payment. Payable within ' + pd + ' days of the invoice date; late payment carries interest at ' + pctTxt(S(db, 'LateInterestPctMonth', 0.02)) + ' per month.', size: 8.5, before: 8, after: 2 },
@@ -251,7 +251,7 @@ function specInvoice(db, invNo) {
 // AC2 (28 Nov): money receipt for a customer payment (Payments row, Direction In): what it paid, as applied now; any rest is on account.
 function specReceipt(db, payId) {
   var p = must(db, 'Payments', 'PayID', payId); if (String(p.Direction) !== 'In') throw new Error(payId + ' is not a customer receipt');
-  var cu = party_(db, p.PartyID), net = {}, order = [];
+  var cu = oPtCu_(party_(db, p.PartyID), p), net = {}, order = [];
   db.rows('Allocations').forEach(function (a) { if (String(a.PayID) !== String(payId)) return; var k = a.DocType + '|' + a.DocNo; if (!(k in net)) { net[k] = 0; order.push(k); } net[k] = r2(net[k] + num(a.Amount)); });
   var ttl = { PI: 'Proforma (advance)', INV: 'Invoice', DN: 'Debit note' }, rows = [];
   order.forEach(function (k) { if (net[k] > 0.005) { var x = k.split('|'); rows.push([String(rows.length + 1), (ttl[x[0]] || x[0]) + ' ' + x[1], tk(net[k])]); } });
@@ -278,7 +278,7 @@ function specChQuote_(db, c) { // r28 F1: a challan made from a quote before its
   var q = blank(c.QuoteNo) ? null : find(db.rows('Quotes'), 'QuoteNo', c.QuoteNo); return q ? { QuoteNo: q.QuoteNo, CustID: q.CustID, SiteID: q.SiteID, JobType: q.QuoteType } : null;
 }
 function specChallan(db, no) {
-  var c = must(db, 'Challans', 'ChallanNo', no), job = (blank(c.JobNo) ? null : find(db.rows('Jobs'), 'JobNo', c.JobNo)) || specChQuote_(db, c) || {}, cu = party_(db, job.CustID), items = db.rows('Items');
+  var c = must(db, 'Challans', 'ChallanNo', no), job = (blank(c.JobNo) ? null : find(db.rows('Jobs'), 'JobNo', c.JobNo)) || specChQuote_(db, c) || {}, cu = oPtCu_(party_(db, job.CustID), c), items = db.rows('Items');
   var lines = db.rows('ChallanLines').filter(function (l) { return l.ChallanNo === no; });
   if (!lines.length) throw new Error(no + ' has no lines');
   var ret = c.Kind === 'Return', loc = function (id) { var l = find(db.rows('Locations'), 'LocID', id); return l ? l.Name : dash(id); };
@@ -295,14 +295,14 @@ function specChallan(db, no) {
   var title = { Delivery: 'DELIVERY CHALLAN', Return: 'RETURN CHALLAN', Sale: 'DELIVERY CHALLAN', Transfer: 'TRANSFER NOTE', 'Hire-in': 'RENT-IN RECEIPT', 'Off-hire': 'OFF-HIRE NOTE' }[c.Kind] || 'CHALLAN';
   var sub = { Delivery: job.JobType === 'Sale' ? 'Delivery Note · Sale' : 'Delivery Note · Hire', Return: 'Equipment returned', Sale: 'Delivery Note · Sale', Transfer: 'Stock transfer', 'Hire-in': 'Goods received on hire from a rental supplier', 'Off-hire': 'Rented goods returned to the supplier' }[c.Kind] || '';
   var rk = c.Kind === 'Hire-in' || c.Kind === 'Off-hire', su = rk && !blank(c.SupID) ? party_(db, c.SupID) : {}, direct = c.Kind === 'Delivery' && locType(db, c.FromLoc) === 'Supplier', vend = String(c.MatSource || '') === 'Vendor', vn = vend && !blank(c.SupID) ? party_(db, c.SupID) : {}; // M8 rent-in
-  var si = find(db.rows('Sites'), 'SiteID', job.SiteID) || {}, ok = ['PO', 'WO', 'LOI'].indexOf(String(job.OrderKind || '')) >= 0 ? String(job.OrderKind) : 'WO', sale = job.JobType === 'Sale' || c.Kind === 'Sale', client = ['Delivery', 'Sale', 'Return'].indexOf(c.Kind) >= 0; // D1
+  var si = oPtSite_(find(db.rows('Sites'), 'SiteID', job.SiteID) || {}, c), ok = ['PO', 'WO', 'LOI'].indexOf(String(job.OrderKind || '')) >= 0 ? String(job.OrderKind) : 'WO', sale = job.JobType === 'Sale' || c.Kind === 'Sale', client = ['Delivery', 'Sale', 'Return'].indexOf(c.Kind) >= 0; // D1
   var qwo = [job.QuoteNo, blank(job.ClientWONo) ? '' : ok + ' ' + job.ClientWONo].filter(function (x) { return !blank(x); }).join('  /  ');
   var rel = ''; if (ret) { var dl = db.rows('Challans').filter(function (x) { return x.JobNo === c.JobNo && x.Kind === 'Delivery' && x.Status === 'Posted' && (vend ? String(x.MatSource || '') === 'Vendor' && String(x.SupID) === String(c.SupID) : String(x.MatSource || '') !== 'Vendor'); }).map(function (x) { return String(x.ChallanNo); }).sort();
     rel = dl.slice(0, 3).join(', ') + (dl.length > 3 ? ' +' + (dl.length - 3) + ' more' : ''); }
   var pr = rk ? [['Supplier', su.Name, 'Challan No.', c.ChallanNo], ['Supplier\'s DO / ref', c.SupplierRef, 'Date', longDate(c.ChallanDate)], ['From', loc(c.FromLoc) + (c.Kind === 'Hire-in' ? ' (' + dash(su.Name) + ')' : ''), 'Vehicle no.', c.Vehicle],
       ['To', c.Kind === 'Off-hire' ? dash(su.Name) : loc(c.ToLoc), 'Driver', c.Driver]]
     : c.Kind === 'Transfer' && blank(c.JobNo) ? [['From', loc(c.FromLoc), 'Challan No.', c.ChallanNo], ['To', loc(c.ToLoc), 'Date', longDate(c.ChallanDate)], ['Vehicle no.', c.Vehicle, 'Driver', c.Driver]]
-    : [['Customer', cu.Name, 'Challan No.', c.ChallanNo], ['Project / Site', siteTxt_(db, job.SiteID), 'Date', longDate(c.ChallanDate)], ['Site contact', [si.SiteRep, si.SiteRepPhone].filter(function (x) { return !blank(x); }).join(', '), 'Quotation / ' + ok, qwo],
+    : [['Customer', cu.Name, 'Challan No.', c.ChallanNo], ['Project / Site', siteTxt_(db, job.SiteID, c), 'Date', longDate(c.ChallanDate)], ['Site contact', [si.SiteRep, si.SiteRepPhone].filter(function (x) { return !blank(x); }).join(', '), 'Quotation / ' + ok, qwo],
       ['Job no.', c.JobNo, 'Vehicle no.', c.Vehicle], ret ? ['Driver', c.Driver, 'Related challan', rel] : ['Driver', c.Driver, 'Received by', c.ReceivedBy]]; // AC1 round (user 28 Nov 20:07): the client's copy prints no From / To / material source (yard, vendor, vendor DO); the DB and the office screens keep them
   var b = [{ t: 'title', text: title, sub: sub + (blank(c.Status) || c.Status === 'Draft' ? '   ·   DRAFT — not posted' : c.Status === 'Cancelled' ? '   ·   CANCELLED' : '') }];
   if (client) b.push({ t: 'p', text: [[(ret ? '☐' : '☒') + ' Delivery to site' + (sale ? ' (sale)' : '') + '          ', { bold: true }], [(ret ? '☒' : '☐') + ' Return from site', { bold: true }]], size: 10, after: 4 });
@@ -337,7 +337,7 @@ function specChallan(db, no) {
 }
 
 function specPO(db, poNo) {
-  var po = must(db, 'POs', 'PONo', poNo), su = party_(db, po.SupID);
+  var po = must(db, 'POs', 'PONo', poNo), su = oPtCu_(party_(db, po.SupID), po);
   var lines = db.rows('POLines').filter(function (l) { return l.PONo === poNo; });
   if (!lines.length) throw new Error(poNo + ' has no lines');
   var items = db.rows('Items'), cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 62 }, { h: 'Description', w: 162 }, { h: 'Unit', w: 38 }, { h: 'Qty', w: 45, al: 'R' }, { h: 'Rate (BDT)', w: 62, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
@@ -359,7 +359,7 @@ function specPO(db, poNo) {
 }
 
 function specNote(db, noteNo) {
-  var n = must(db, 'Notes', 'NoteNo', noteNo), cu = party_(db, n.CustID), job = find(db.rows('Jobs'), 'JobNo', n.JobNo) || {}, cn = n.Kind === 'CN';
+  var n = must(db, 'Notes', 'NoteNo', noteNo), cu = oPtCu_(party_(db, n.CustID), n), job = find(db.rows('Jobs'), 'JobNo', n.JobNo) || {}, cn = n.Kind === 'CN';
   var dm = cn ? [] : db.rows('Damage').filter(function (d) { return d.DNNo === noteNo; }), items = db.rows('Items'), cols, rows, sub;
   if (dm.length) {
     cols = [{ h: 'No.', w: 28, al: 'C' }, { h: 'Item', w: 160 }, { h: 'Return challan', w: 90 }, { h: 'Damaged / lost', w: 70, al: 'R' }, { h: 'Rate (BDT)', w: 49, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
@@ -526,6 +526,7 @@ function trashSame_(folder, name, keep) { var it = folder.getFilesByName(name); 
 function makePdf(db, what, no, o) {
   o = o || {};
   if (!PDF_SPECS[what]) throw new Error('Unknown document ' + what);
+  if (typeof oPtStamp_ === 'function') oPtStamp_(db, what, no); // B51
   var spec = PDF_SPECS[what](db, no), co = co_(db);
   var root = o.folder || subFolder_(subFolder_(opsFolder_(db), 'PDF'), spec.folder), keep = S(db, 'KeepPdfDocs', 'Yes') === 'Yes';
   var docDir = keep ? subFolder_(root, 'Editable') : root;
