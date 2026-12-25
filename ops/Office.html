@@ -6283,19 +6283,22 @@ function qeRowMenu(btn,i){
     QE.dirty=true;qeRedrawRows();
   });
 }
-/* the description picker: Rental / Sale = items for hire / sale grouped by family (Items.Category); Project = scopes + services */
+/* B47: Rental / Sale / Project all offer every active item (a customer may order anything), listed by family (Items.Category);
+   For hire / For sale only decide the default unit and rate. Manpower / Subcontract are labour only and keep their own scopes. */
+function qeGoods(x){return x.cat!=='Manpower scope'&&x.cat!=='Subcontract scope';}
+function qeMo(t,x){return t==='Rental'&&x.forHire?' / month':'';}
 function qeItemPick(inp,i){
   var q=QE.q,t=inp.value.trim().toLowerCase(),P=q.type==='Project';
-  var all=QE.d.items.filter(function(x){return qeMpT(q.type)?x.cat===(q.type==='Manpower'?'Manpower scope':'Subcontract scope'):P?(x.cat==='Project scope'||x.cat==='Service'):q.type==='Rental'?x.forHire:x.forSale;});
+  var all=QE.d.items.filter(function(x){return qeMpT(q.type)?x.cat===(q.type==='Manpower'?'Manpower scope':'Subcontract scope'):qeGoods(x);});
   var fams=[];all.forEach(function(x){if(fams.indexOf(x.cat)<0)fams.push(x.cat);});
-  fams.sort(function(a,b){return (b==='Project scope')-(a==='Project scope');});
+  var rank=function(f){return f==='Project scope'?(P?0:3):f==='Service'?(P?1:2):1.5;};fams.sort(function(a,b){return rank(a)-rank(b);});
   if(QE.fam&&fams.indexOf(QE.fam)<0)QE.fam='';
   var words=t.split(/\s+/).filter(Boolean);
   var hits=all.filter(function(x){if(QE.fam&&x.cat!==QE.fam)return false;var hay=(x.code+' '+x.name+' '+x.size).toLowerCase();return words.every(function(w){return hay.indexOf(w)>=0;});});
   hits.sort(function(a,b){return fams.indexOf(a.cat)-fams.indexOf(b.cat);});
   if(t&&!hits.length){qePickClose();return;}
   var M=QE.d.money===true;
-  var ops=hits.slice(0,80).map(function(x){var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;
+  var ops=hits.slice(0,500).map(function(x){var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;
     return {g:x.cat,v:x.code,html:(M&&r!=null?'<span class="pr">Tk '+tk(r)+(q.type==='Rental'?' / mo':qeMpT(q.type)?' / '+esc(x.unit):'')+'</span>':'')+'<b>'+esc(x.name)+'</b><small>'+esc(x.code)+(x.size?' · '+esc(x.size):'')+' · '+esc(x.unit)+(x.isSet?' · set':'')+'</small>'};});
   var head='<div class="fam">'+['All'].concat(fams).map(function(f){var v=f==='All'?'':f;return '<button type="button" data-fam="'+esc(v)+'"'+(QE.fam===v?' class="on"':'')+'>'+esc(f)+'</button>';}).join('')+'</div>';
   var p=qePickOpen(inp,ops,function(code){qeUseItem(i,code);},head);
@@ -6305,7 +6308,7 @@ function qeUseItem(i,code){
   var q=QE.q,l=q.lines[i],x=qeItem(code);if(!x||!l)return;
   if(l.dim&&x.cat!=='Project scope'){l.dim=null;if(l.basis!=='lump')l.qty='';}
   var gn=qeGenName(x);l.code=x.code;l.desc=gn;delete l.add;if(!l.dim)l.size=qeTower(x)?qeTwSize(x):(gn!==x.name?'':(x.size||''));
-  if(l.basis!=='lump')l.unit=q.type==='Rental'?x.unit+' / month':q.type==='Project'&&x.cat==='Project scope'?'m² / month':x.unit;
+  if(l.basis!=='lump')l.unit=q.type==='Rental'?x.unit+qeMo(q.type,x):q.type==='Project'&&x.cat==='Project scope'?'m² / month':x.unit;
   var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;l.rate=r!=null?r:'';
   QE.dirty=true;qeRedrawRows([i,q.type==='Project'&&x.cat==='Project scope'?'rate':'qty']);
 }
@@ -6342,7 +6345,7 @@ function qeDimDlg(i){
 }
 /* a whole set / kit: one line per set, or one line per part */
 function qeKitDlg(){
-  var q=QE.q,K=QE.d.kits||{},sets=QE.d.items.filter(function(x){return x.isSet&&Array.isArray(K[x.code])&&K[x.code].length&&(q.type==='Rental'?x.forHire:x.forSale);});
+  var q=QE.q,K=QE.d.kits||{},sets=QE.d.items.filter(function(x){return x.isSet&&Array.isArray(K[x.code])&&K[x.code].length;});
   if(!sets.length){toast('No sets / kits for '+q.type.toLowerCase()+' yet.');return;}
   var my=openDlg('<h3 id="dlgt">Add a set / kit</h3><p class="sub">Frame and aluminium mobile scaffolds go out by sets; damage is still charged per part.</p><div id="derr"></div>'+
     '<label class="fld"><span>Set</span><select class="inp np" id="ks">'+sets.map(function(x){return '<option value="'+esc(x.code)+'">'+esc(x.name)+'</option>';}).join('')+'</select></label>'+
@@ -6360,9 +6363,9 @@ function qeKitDlg(){
   document.getElementById('dyes').onclick=function(){
     var n=qeNum(document.getElementById('kn').value),c=document.getElementById('ks').value,x=qeItem(c);
     if(!(n>0)||Math.round(n)!==n||n>10000){dlgErr('The number of sets must be a whole number above 0.');return;}
-    var add=[],mo=q.type==='Rental'?' / month':'';
-    if(mode==='1')add.push(qeLine({code:x.code,desc:x.name,size:qeItemSize(x),qty:n,unit:x.unit+mo,rate:q.type==='Rental'?x.hire:x.sale}));
-    else K[c].forEach(function(p){var it=qeItem(p[0])||{code:p[0],name:p[0],unit:'pc'};add.push(qeLine({code:it.code,desc:it.name,size:qeItemSize(it),qty:p[1]*n,unit:it.unit+mo,rate:q.type==='Rental'?it.hire:it.sale}));});
+    var add=[];
+    if(mode==='1')add.push(qeLine({code:x.code,desc:x.name,size:qeItemSize(x),qty:n,unit:x.unit+qeMo(q.type,x),rate:q.type==='Rental'?x.hire:x.sale}));
+    else K[c].forEach(function(p){var it=qeItem(p[0])||{code:p[0],name:p[0],unit:'pc'};add.push(qeLine({code:it.code,desc:it.name,size:qeItemSize(it),qty:p[1]*n,unit:it.unit+qeMo(q.type,it),rate:q.type==='Rental'?it.hire:it.sale}));});
     var at=q.lines.length;while(at>0&&!qeUsed(q.lines[at-1]))at--;
     if(at+add.length>200){dlgErr('A quote can have up to 200 lines.');return;}
     q.lines.splice.apply(q.lines,[at,q.lines.length-at].concat(add));QE.dirty=true;closeDlg();qeRedrawRows();toast(add.length+' line'+(add.length===1?'':'s')+' added.');
@@ -6380,7 +6383,7 @@ function qePasteDlg(){
       /* code, then one qty: tab, ; , or spaces between; 1,000 = one thousand; a third field is refused */
       var c=(s.match(/^[^\s,;\t]+/)||[''])[0],rest=s.slice(c.length).replace(/^[\s,;\t]+/,'').trim(),x=qeItem(c.toUpperCase()),qt=null;c=c.toUpperCase();
       if(rest){var t=/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(rest)?rest.replace(/,/g,''):rest;qt=/^\d+(\.\d+)?$/.test(t)?Number(t):NaN;}
-      if(!x||!(q.type==='Rental'?x.forHire:x.forSale))bad.push('line '+(n+1)+': '+(x?c+' is not for '+q.type.toLowerCase():'no item '+c));
+      if(!x||!qeGoods(x))bad.push('line '+(n+1)+': '+(x?c+' is a labour item':'no item '+c));
       else if(rest&&!(qt>0&&qt<=1e7))bad.push('line '+(n+1)+': qty “'+rest+'”');
       else ok.push([x,rest?qt:'']);});return {ok:ok,bad:bad};};
   var show=function(){var r=parse();document.getElementById('pp').innerHTML=(r.ok.length?'<b>'+r.ok.length+'</b> row'+(r.ok.length===1?'':'s')+' ready':'')+(r.bad.length?(r.ok.length?' · ':'')+'<span style="color:#fb7185">'+r.bad.length+' not understood: '+esc(r.bad.slice(0,4).join('; '))+(r.bad.length>4?' …':'')+'</span>':'');};
@@ -6388,9 +6391,9 @@ function qePasteDlg(){
   document.getElementById('dno').onclick=closeDlg;
   document.getElementById('dyes').onclick=function(){var r=parse();if(!r.ok.length){dlgErr('No rows understood yet.');return;}
     if(r.bad.length){dlgErr('Fix or remove the lines not understood first ('+r.bad.length+').');return;}
-    var mo=q.type==='Rental'?' / month':'',at=q.lines.length;while(at>0&&!qeUsed(q.lines[at-1]))at--;
+    var at=q.lines.length;while(at>0&&!qeUsed(q.lines[at-1]))at--;
     if(at+r.ok.length>200){dlgErr('A quote can have up to 200 lines.');return;}
-    var add=r.ok.map(function(p){var x=p[0];return qeLine({code:x.code,desc:x.name,size:qeItemSize(x),qty:p[1],unit:x.unit+mo,rate:q.type==='Rental'?x.hire:x.sale});});
+    var add=r.ok.map(function(p){var x=p[0];return qeLine({code:x.code,desc:x.name,size:qeItemSize(x),qty:p[1],unit:x.unit+qeMo(q.type,x),rate:q.type==='Rental'?x.hire:x.sale});});
     q.lines.splice.apply(q.lines,[at,q.lines.length-at].concat(add));QE.dirty=true;closeDlg();qeRedrawRows();toast(add.length+' rows added.');};
   setTimeout(function(){if(my===DLG.seq)document.getElementById('pt').focus();},30);
 }
