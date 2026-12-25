@@ -16,4 +16,11 @@
           var T7 = { Customers: [{ CustID: 'C1', Address: 'Road', Phone: '222' }], Sites: [{ SiteID: 'S1', Address: 'Plot 9', SiteRep: 'Rep', SiteRepPhone: '333' }] };
           var pk = oPtPick_({ rows: function (t) { return T7[t] || []; } }, null, {}, 'C1', 'S1', '');
           EQ('B51-7 a quote pick keeps the site address, representative and phone', [pk.sid, pk.s, pk.sr, pk.sp].join('|'), 'S1|Plot 9|Rep|333');
+          var T8 = { Customers: [{ CustID: 'C1', Address: 'Road', Phone: '222', Contacts: '' }], Sites: [], Quotes: [] }, D8 = { rows: function (t) { return T8[t] || []; } };
+          var P8 = function (w) { return oPtPick_(D8, { CustID: 'C1', Attention: 'New', Party: JSON.stringify({ id: 'C1', a: 'Road', c: 'Old', p: '111', e: 'o@x.co', w: w }) }, {}, 'C1', '', 'New').p; };
+          EQ('B51-8 a half-finished save does not keep the old phone; an upgrade-stamped quote keeps what it printed', [P8(1), P8(0)].join('|'), '222|111');
+          var R9 = { QuoteNo: 'q9', CustID: 'C1', SiteID: '', Party: '' }, ls0 = OLK_.ls, wrote = 0;
+          var D9 = { headers: function () { return ['Party']; }, rows: function (t) { return t === 'Quotes' ? [R9] : T8[t] || []; }, update: function () { wrote++; } };
+          try { OLK_.ls = { getScriptLock: function () { return { waitLock: function () { R9.Party = JSON.stringify({ id: 'C1', a: 'newer', sid: '' }); }, releaseLock: function () {} }; } }; var s9 = OLK_.s; OLK_.s = 0; try { oPtStamp_(D9, 'Quote', 'q9'); } finally { OLK_.s = s9; } } finally { OLK_.ls = ls0; }
+          EQ('B51-9 a stamp that waited for the lock leaves the newer save alone', wrote, 0);
         } catch (x) { eq('B51 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();

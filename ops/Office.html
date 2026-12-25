@@ -1889,7 +1889,7 @@ function b50Ed(el,lists,o){
     var b=e.target.closest?e.target.closest('button[data-add],button[data-del]'):null;if(!b||DLG.busy)return;
     read();
     var add=b.getAttribute('data-add'),del=b.getAttribute('data-del');
-    if(add){S2[add].forEach(function(x){x.was=x.main;x.main=false;});S2[add].push(add==='a'?{country:'Bangladesh',main:true}:{main:true});}else S2[del.charAt(0)].splice(+del.slice(1),1);
+    if(add){var d=S2[add].filter(function(x){return x.main;})[0];if(d&&filled(d))S2[add].forEach(function(x){x.was=x===d;});S2[add].forEach(function(x){x.main=false;});S2[add].push(add==='a'?{country:'Bangladesh',main:true}:{main:true});}else S2[del.charAt(0)].splice(+del.slice(1),1);
     draw();
   };
   el.onchange=function(e){

@@ -65,6 +65,10 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   click($('#dyes')); await wait(200);
   c = db("find(PD.rows('Customers'),'CustID','" + cid + "')");
   ok('P4 a default chosen by hand stays', c.ContactPerson === 'Karim' && c.Address === 'Uttara, Dhaka', c);
+  w.custDlg(srv("officeCustGet(__t, '" + cid + "')")); await wait(20);
+  click($('#b50 [data-add="c"]')); click($('#b50 [data-add="c"]')); click($('#dyes')); await wait(200);
+  c = db("find(PD.rows('Customers'),'CustID','" + cid + "')");
+  ok('P4b two empty added cards leave the default where it was', c.ContactPerson === 'Karim', c);
   // 2 quote: dropdowns, stored with the quote
   const site = srv("officeSiteAdd(__t, __o)", { cust: cid, project: 'Tower', address: 'Tongi' });
   const F = srv("officeQuoteForm(__t, '')"), fc = F.customers.filter(x => x.id === cid)[0];
