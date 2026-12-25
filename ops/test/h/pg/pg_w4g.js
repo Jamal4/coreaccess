@@ -75,7 +75,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   let no = db("PD.rows('Quotes').slice(-1)[0].QuoteNo"), ql = db("JSON.stringify(PD.rows('QuoteLines').filter(function(l){return l.QuoteNo==='" + no + "'}).map(function(l){return [l.Unit,l.Billing,l.Months,l.Qty,l.Rate]}))");
   ok('P11 saved: quote view opens; lines stored with the monthly flag', /saved as Draft/.test(toast()) && $('#qv') && ql === '[["pc","Monthly",1,100,90],["trip","One-off","",2,5000]]', [toast(), ql]);
   await wait(40);
-  ok('P12 quote view: 7 columns, pc / month, Edit quote button', $$('.ltab th').map(x => x.textContent).join(',') === '#,Description,Size,Qty,Unit,Rate,Amount' && /pc \/ month/.test($('.ltab').textContent) && !!$('#qedit'), [$$('.ltab th').map(x => x.textContent).join(','), ($('.ltab')||{}).textContent, !!$('#qedit')]);
+  ok('P12 quote view: 7 columns, pc / month, Edit quote button', $$('.ltab th').map(x => x.textContent).join(',') === '#,Item,Specification,Unit wt (kg),Qty,Total wt (kg),Unit,Rate,Amount' && /pc \/ month/.test($('.ltab').textContent) && !!$('#qedit'), [$$('.ltab th').map(x => x.textContent).join(','), ($('.ltab')||{}).textContent, !!$('#qedit')]);
   click($('#qedit')); await wait(60);
   ok('P13 edit opens with the lines', cell(0, 'unit').value === 'pc / month' && cell(1, 'desc').value === 'Transport' && $('.qe-type.on').getAttribute('data-t') === 'Rental');
   type(cell(0, 'qty'), '120'); click($('#qesave')); await wait(80);

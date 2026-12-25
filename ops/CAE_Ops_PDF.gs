@@ -118,6 +118,28 @@ function sums_(sub, vatPct, extra, incl) { // B4: incl = prices include VAT; VAT
   return { vat: vat, total: tot, rows: rows };
 }
 
+// B52: Unit wt / Total wt around Qty and "Per" after Rate; Item = name, Specification = size; the total weight under the grid
+function kgGrid_(spec, g, lines, counted) {
+  var at = function (re) { for (var i = 0; i < g.cols.length; i++) if (re.test(g.cols[i].h)) return i; return -1; };
+  var qi = at(/^Qty/), total = 0, kgs = lines.map(function (l) { return blank(l.WeightKg) ? null : r3_(num(l.WeightKg)); });
+  if (qi < 0) return spec;
+  g.rows.forEach(function (r, i) {
+    var w = kgs[i], t = w == null ? null : r3_(w * num(lines[i].Qty));
+    if (t != null && (!counted || counted[i])) total += t;
+    r.splice(qi + 1, 0, t == null ? '—' : qtyTxt(t)); r.splice(qi, 0, w == null ? '—' : qtyTxt(w));
+  });
+  g.cols = g.cols.map(function (c) { var o = {}; Object.keys(c).forEach(function (k) { o[k] = c[k]; }); return o; });
+  g.cols.splice(qi + 1, 0, { h: 'Total wt (kg)', w: 42, al: 'R' }); g.cols.splice(qi, 0, { h: 'Unit wt (kg)', w: 36, al: 'R' });
+  var ri = at(/^Rate/);
+  if (ri >= 0) { g.cols.splice(ri + 1, 0, { h: 'Per', w: 24, al: 'C' }); g.rows.forEach(function (r, i) { r.splice(ri + 1, 0, kgBy_(lines[i]) ? 'kg' : 'pc'); }); }
+  var W = { 'No.': 22, Size: 66, Qty: 32, Unit: 44, Duration: 46, 'Rate (BDT)': 48, 'Amount (BDT)': 66 }, di = at(/^Description/), used = 0;
+  g.cols.forEach(function (c, i) { if (W[c.h]) c.w = W[c.h]; if (i !== di) used += c.w; });
+  if (di >= 0) { g.cols[di].h = 'Item'; g.cols[di].w = Math.max(482 - used, 60); }
+  var si = at(/^Size/); if (si >= 0) g.cols[si].h = 'Specification';
+  if (total) spec.blocks.splice(spec.blocks.indexOf(g) + 1, 0, { t: 'p', text: [['Total weight:  ', { bold: true }], [qtyTxt(r3_(total)) + ' kg', {}]], size: 9, before: 4, after: 2 });
+  return spec;
+}
+function r3_(v) { return Math.round(v * 1000) / 1000; }
 function quoteLinePics_(db, lines) { // B2: per printed line, its item's picture (Items.PicID) or '' -> a thumbnail in that line's Description cell (quotes only)
   if (typeof db.headers !== 'function' || db.headers('Items').indexOf('PicID') < 0) return [];
   var items = {}; db.rows('Items').forEach(function (i) { items[String(i.ItemCode == null ? '' : i.ItemCode).trim()] = i; });
@@ -245,6 +267,7 @@ function specInvoice(db, invNo) {
     { t: 'p', text: payTxt_(db, job.QuoteNo) + ' Please quote the invoice number with your payment. Payable within ' + pd + ' days of the invoice date; late payment carries interest at ' + pctTxt(S(db, 'LateInterestPctMonth', 0.02)) + ' per month.', size: 8.5, before: 8, after: 2 },
     nv ? { t: 'p', text: '', after: 10 } : { t: 'p', text: 'Where VAT is deducted at source, it counts as paid only when we receive the Mushak-6.6 certificate.', size: 8.5, italic: true, color: 'grey', after: 10 },
     ourSig_(db, '')];
+  if (lines.some(function (l) { return !blank(l.RateBy); })) kgGrid_({ blocks: b }, b.filter(function (x) { return x.t === 'grid'; })[0], lines);
   return { kind: 'Invoices', key: 'InvNo', id: invNo, folder: 'Invoices', file: fileName_(inv.InvNo, cu.Name), docTitle: 'Invoice', docNo: inv.InvNo, blocks: b };
 }
 
@@ -277,6 +300,11 @@ function specReceipt(db, payId) {
 function specChQuote_(db, c) { // r28 F1: a challan made from a quote before its job: customer / site / quote no. from the quote
   var q = blank(c.QuoteNo) ? null : find(db.rows('Quotes'), 'QuoteNo', c.QuoteNo); return q ? { QuoteNo: q.QuoteNo, CustID: q.CustID, SiteID: q.SiteID, JobType: q.QuoteType } : null;
 }
+function oChKg_(db, c) { // item code -> the unit weight on the challan's quote (its own, or its job's)
+  var j = blank(c.JobNo) ? null : find(db.rows('Jobs'), 'JobNo', c.JobNo), qno = !blank(c.QuoteNo) ? c.QuoteNo : j ? j.QuoteNo : '', out = {};
+  if (!blank(qno)) quoteLines(db, qno).forEach(function (x) { if (!blank(x.RateBy) && num(x.WeightKg) > 0) out[String(x.ItemCode)] = num(x.WeightKg); });
+  return out;
+}
 function specChallan(db, no) {
   var c = must(db, 'Challans', 'ChallanNo', no), job = (blank(c.JobNo) ? null : find(db.rows('Jobs'), 'JobNo', c.JobNo)) || specChQuote_(db, c) || {}, cu = oPtCu_(party_(db, job.CustID), c), items = db.rows('Items');
   var lines = db.rows('ChallanLines').filter(function (l) { return l.ChallanNo === no; });
@@ -285,13 +313,15 @@ function specChallan(db, no) {
   var cols = ret
     ? [{ h: 'No.', w: 26, al: 'C' }, { h: 'Item code', w: 60 }, { h: 'Description', w: 110 }, { h: 'Size / spec.', w: 60 }, { h: 'Unit', w: 30 }, { h: 'Qty', w: 36, al: 'R' }, { h: 'Good', w: 36, al: 'R' }, { h: 'Damaged', w: 44, al: 'R' }, { h: 'Lost', w: 30, al: 'R' }, { h: 'Remarks', w: 50 }]
     : [{ h: 'No.', w: 26, al: 'C' }, { h: 'Item code', w: 72 }, { h: 'Description', w: 150 }, { h: 'Size / spec.', w: 66 }, { h: 'Unit', w: 32 }, { h: 'Qty', w: 44, al: 'R' }, { h: 'Condition / remarks', w: 92 }]; // D1: as the 31 Oct template
-  var kg = 0, qty = 0;
+  var kg = 0, qty = 0, qw = oChKg_(db, c), wcol = lines.some(function (l) { return qw[String(l.ItemCode)] > 0; }); // B52: the quoted unit weight
   var rows = lines.map(function (l, i) {
-    var it = find(items, 'ItemCode', l.ItemCode) || {}; qty += num(l.Qty); kg += num(l.Qty) * num(it.WeightKg);
+    var it = find(items, 'ItemCode', l.ItemCode) || {}, uw = qw[String(l.ItemCode)] || num(it.WeightKg); qty += num(l.Qty); kg += num(l.Qty) * uw;
     var r = [String(i + 1), dash(l.ItemCode), dash(it.Name), dash(oChSize_(db, c, l, it)), dash(it.Unit), qtyTxt(l.Qty)];
+    if (wcol) r.push(uw > 0 ? qtyTxt(r3_(uw * num(l.Qty))) : '—');
     if (ret) { var d = num(l.QtyDamaged), lo = num(l.QtyLost); r.push(qtyTxt(blank(l.QtyGood) ? num(l.Qty) - d - lo : l.QtyGood), d ? qtyTxt(d) : '—', lo ? qtyTxt(lo) : '—'); }
     r.push(blank(l.Remarks) ? '' : String(l.Remarks)); return r;
   });
+  if (wcol) { cols.splice(6, 0, { h: 'Wt (kg)', w: 40, al: 'R' }); cols[2].w -= ret ? 16 : 22; cols[ret ? 3 : 6 + 1].w -= ret ? 8 : 18; if (ret) cols[cols.length - 1].w -= 16; }
   var title = { Delivery: 'DELIVERY CHALLAN', Return: 'RETURN CHALLAN', Sale: 'DELIVERY CHALLAN', Transfer: 'TRANSFER NOTE', 'Hire-in': 'RENT-IN RECEIPT', 'Off-hire': 'OFF-HIRE NOTE' }[c.Kind] || 'CHALLAN';
   var sub = { Delivery: job.JobType === 'Sale' ? 'Delivery Note · Sale' : 'Delivery Note · Hire', Return: 'Equipment returned', Sale: 'Delivery Note · Sale', Transfer: 'Stock transfer', 'Hire-in': 'Goods received on hire from a rental supplier', 'Off-hire': 'Rented goods returned to the supplier' }[c.Kind] || '';
   var rk = c.Kind === 'Hire-in' || c.Kind === 'Off-hire', su = rk && !blank(c.SupID) ? party_(db, c.SupID) : {}, direct = c.Kind === 'Delivery' && locType(db, c.FromLoc) === 'Supplier', vend = String(c.MatSource || '') === 'Vendor', vn = vend && !blank(c.SupID) ? party_(db, c.SupID) : {}; // M8 rent-in

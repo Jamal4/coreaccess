@@ -70,7 +70,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('F4 saved: each new unit is stored as picked (one-off billing)', lineUnits(no) === 'ft:One-off|sq ft:One-off|cu ft:One-off', [toast(), lineUnits(no)]);
   await wait(40);
   const vt = ($('.ltab') || {}).textContent || '';
-  ok('F5 the quote view shows ft, sq ft and cu ft', vt.indexOf('10ft50.00') >= 0 && vt.indexOf('20sq ft8.00') >= 0 && vt.indexOf('3cu ft120.00') >= 0, vt.slice(0, 300));
+  ok('F5 the quote view shows ft, sq ft and cu ft', /10(150)?ft50\.00/.test(vt) && /20(300)?sq ft8\.00/.test(vt) && /3(\d+|—)?cu ft120\.00/.test(vt), vt.slice(0, 300));
   click($('#qedit')); await wait(60);
   ok('F6 edit reopens with the same three units', [0, 1, 2].map(i => cell(i, 'unit').value).join() === 'ft,sq ft,cu ft', [0, 1, 2].map(i => cell(i, 'unit').value));
   pickU(cell(1, 'unit'), 'm²'); click($('#qesave')); await wait(100);

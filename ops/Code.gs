@@ -21,7 +21,13 @@ function num(v) {
   return isNaN(n) ? 0 : (pc ? n / 100 : n);
 }
 function r2(x) { var s = x < 0 ? -1 : 1; return s * Math.round(Math.abs(x) * 100 + 1e-7) / 100; } // = Sheets ROUND(x,2)
-function lineAmt(l) { return r2(num(l.Qty) * (blank(l.Months) ? 1 : num(l.Months)) * num(l.Rate)); }
+// B52: a line priced per kg (RateBy 'kg'): Rate is per kg, the amount = unit kg x qty x rate (rounded only in the money). Blank RateBy = an old line.
+function kgBy_(l) { return String(l.RateBy == null ? '' : l.RateBy) === 'kg'; }
+function pcRate_(l) { return kgBy_(l) ? num(l.WeightKg) * num(l.Rate) : num(l.Rate); } // the rate per piece
+function kgOf_(l) { return blank(l.RateBy) ? {} : { WeightKg: blank(l.WeightKg) ? '' : num(l.WeightKg), RateBy: String(l.RateBy) }; } // carried to an invoice line
+function kgW_(l) { return l && kgBy_(l) ? { WeightKg: num(l.WeightKg), Rate: num(l.Rate) } : null; }
+function kgLine_(o, u, div) { if (u.w) { o.WeightKg = u.w.WeightKg; o.RateBy = 'kg'; o.Rate = u.w.Rate / (div || 1); } return o; }
+function lineAmt(l) { return r2(num(l.Qty) * (blank(l.Months) ? 1 : num(l.Months)) * pcRate_(l)); }
 function isMilestone(l) { return String(l.Billing || '') === 'Milestone'; }
 function pad(n, w) { var s = String(n); while (s.length < w) s = '0' + s; return s; }
 function toDate(v) {
@@ -58,7 +64,7 @@ function vatIncl_(r) { return !!r && String(r.VATIncl == null ? '' : r.VATIncl) 
 function vatOf_(sub, pct, incl) { pct = num(pct); return incl ? r2(sub * pct / (1 + pct)) : r2(sub * pct); }
 function grossOf_(sub, pct, incl) { return incl ? r2(sub) : r2(sub + vatOf_(sub, pct, false)); }
 function cashOk_(q) { return !!q && String(q.CashOK == null ? '' : q.CashOK) === 'Yes'; } // B4: the quote / contract says cash is accepted (printed terms)
-var OPT_COLS_ = { VATIncl: 1 }; // B4: a formula may name these before the column is there (-> blank)
+var OPT_COLS_ = { VATIncl: 1, RateBy: 1, WeightKg: 1 }; // B4: a formula may name these before the column is there (-> blank)
 function payVoid_(st) { return st === 'Dishonoured' || st === 'Cancelled'; } // AC1: a cancelled payment counts as nothing, like a dishonoured cheque
 var LOC = { YARD: 'LOC-YARD', REPAIR: 'LOC-REPAIR', LOST: 'LOC-LOST', SOLD: 'LOC-SOLD', SUPPLIER: 'LOC-SUPPLIER' };
 
@@ -72,7 +78,7 @@ var CALC = {
     Subtotal: '=SUMIFS([QuoteLines.Amount],[QuoteLines.QuoteNo],{QuoteNo},[QuoteLines.Selected],"Yes")',
     VAT: '=IF({VATIncl}="Yes",ROUND({Subtotal}*{VATPct}/(1+{VATPct}),2),ROUND({Subtotal}*{VATPct},2))', Total: '=IF({VATIncl}="Yes",{Subtotal},{Subtotal}+{VAT})', Advance: '=ROUND({Total}*{AdvancePct},2)',
   },
-  QuoteLines: { Amount: '=ROUND({Qty}*IF({Months}="",1,{Months})*{Rate},2)' },
+  QuoteLines: { Amount: '=ROUND({Qty}*IF({RateBy}="kg",{WeightKg},1)*IF({Months}="",1,{Months})*{Rate},2)' },
   Milestones: { Amount: '=ROUND({Pct}*SUMIFS([QuoteLines.Amount],[QuoteLines.QuoteNo],{QuoteNo},[QuoteLines.Billing],"Milestone",[QuoteLines.Selected],"Yes"),2)' },
   Proformas: {
     Paid: '=SUMIFS([Allocations.Amount],[Allocations.DocType],"PI",[Allocations.DocNo],{PINo})',
@@ -90,7 +96,7 @@ var CALC = {
     Paid: '=SUMIFS([Allocations.Amount],[Allocations.DocType],"INV",[Allocations.DocNo],{InvNo})',
     Balance: '={AmountDue}-{Paid}',
   },
-  InvoiceLines: { Amount: '=ROUND({Qty}*IF({Months}="",1,{Months})*{Rate},2)' },
+  InvoiceLines: { Amount: '=ROUND({Qty}*IF({RateBy}="kg",{WeightKg},1)*IF({Months}="",1,{Months})*{Rate},2)' },
   Notes: { VAT: '=ROUND({Amount}*{VATPct},2)', Total: '={Amount}+{VAT}' },
   Payments: {
     Allocated: '=SUMIFS([Allocations.Amount],[Allocations.PayID],{PayID})',
@@ -480,7 +486,7 @@ function hireUnits(db, job, q, start, end) {
     Object.keys(ev).forEach(function (code) {
       var it = find(items, 'ItemCode', code) || {}, l = find(ql, 'ItemCode', code), e = ev[code];
       units.push({
-        code: code, size: lineSize_(l || {}, it), name: it.Name || code, unit: it.Unit || 'pc', rate: l ? num(l.Rate) : num(it.HireRateMonth),
+        code: code, size: lineSize_(l || {}, it), name: it.Name || code, unit: it.Unit || 'pc', rate: l ? pcRate_(l) : num(it.HireRateMonth), w: kgW_(l),
         q: function (d) { return qtyOnDay(e, d); },
         adv: function (k, a) { return k === 0 ? qtyOnDay(e, a) : sum(e, function (x) { return x.q > 0 ? (x.d <= a - 1 ? x.q : 0) : (x.d - 1 <= a - 1 ? x.q : 0); }); },
       });
@@ -489,7 +495,7 @@ function hireUnits(db, job, q, start, end) {
     ql.filter(function (l) { return num(l.Months) > 0 && !isMilestone(l); }).forEach(function (l) {
       var qq = num(l.Qty), on = function (d) { return d >= start && (end == null || d <= end) ? qq : 0; };
       var it = find(items, 'ItemCode', l.ItemCode), sz = lineSize_(l, it);
-      units.push({ code: l.ItemCode || '', size: String(l.Description).indexOf(sz) < 0 ? sz : '', name: l.Description, unit: l.Unit || 'lot', rate: num(l.Rate), q: on, adv: function (k, a) { return on(a); } });
+      units.push({ code: l.ItemCode || '', size: String(l.Description).indexOf(sz) < 0 ? sz : '', name: l.Description, unit: l.Unit || 'lot', rate: pcRate_(l), w: kgW_(l), q: on, adv: function (k, a) { return on(a); } });
     });
   }
   return units;
@@ -510,10 +516,10 @@ function chargedMonths_(u, lines, t) {
 function hireLine_(u, dm, label, P) {
   var nm = u.name + (u.size ? ' · ' + u.size : '');
   if (Math.abs(dm) < 1e-6) return null;
-  if (Math.abs(dm - Math.round(dm)) < 1e-6) return { ItemCode: u.code, Description: nm + ' · ' + label, Unit: u.unit, Qty: Math.round(dm), Months: 1, Rate: u.rate };
+  if (Math.abs(dm - Math.round(dm)) < 1e-6) return kgLine_({ ItemCode: u.code, Description: nm + ' · ' + label, Unit: u.unit, Qty: Math.round(dm), Months: 1, Rate: u.rate }, u);
   var days = Math.round(dm * P);
   if (!days) return null;
-  return { ItemCode: u.code, Description: nm + ' · ' + label + ' (' + days + ' ' + u.unit + '-days)', Unit: 'day', Qty: days, Months: '', Rate: u.rate / P };
+  return kgLine_({ ItemCode: u.code, Description: nm + ' · ' + label + ' (' + days + ' ' + u.unit + '-days)', Unit: 'day', Qty: days, Months: '', Rate: u.rate / P }, u, P);
 }
 function adjLines_(units, a, b, lines, rule, P) {
   var t = tag_(a, b), out = [];
@@ -532,7 +538,7 @@ function oneOffLines_(db, q, job) {
     if (num(l.Months) > 0 || isMilestone(l) || /^(Daily|Weekly)$/.test(String(l.Billing || ''))) return false; // a per-day / per-week line is not a one-off charge (invoice it by hand)
     var it = find(items, 'ItemCode', l.ItemCode);
     return !(job.HireBasis === 'Item' && it && it.StockTracked === 'Yes');
-  }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: lineDesc_(l, find(items, 'ItemCode', l.ItemCode)), Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }; });
+  }).map(function (l) { return Object.assign({ ItemCode: l.ItemCode || '', Description: lineDesc_(l, find(items, 'ItemCode', l.ItemCode)), Unit: l.Unit, Qty: num(l.Qty), Months: '', Rate: num(l.Rate) }, kgOf_(l)); });
 }
 function voLines_(db, job) {
   var invs = db.rows('Invoices').filter(function (i) { return i.JobNo === job.JobNo && i.Status !== 'Cancelled'; }).map(function (i) { return i.InvNo; });
@@ -706,7 +712,7 @@ function invoiceFromQuote(db, jobNo, o) {
   if (qtMp_(String(job.JobType || q.QuoteType || ''))) throw new Error(jobNo + ': Manpower / Subcontract work is billed from its timesheet entries, not from the quote'); // B40
   var ex = db.rows('Invoices').filter(function (i) { return i.JobNo === jobNo && i.Status !== 'Cancelled' && (i.Kind === 'Sale' || i.Kind === 'Service'); });
   if (ex.length && !o.force) throw new Error(jobNo + ' already invoiced: ' + ex[0].InvNo);
-  var lines = quoteLines(db, q.QuoteNo).filter(function (l) { return !isMilestone(l); }).map(function (l) { return { ItemCode: l.ItemCode || '', Description: lineDesc_(l, find(db.rows('Items'), 'ItemCode', l.ItemCode)), Unit: l.Unit, Qty: num(l.Qty), Months: blank(l.Months) ? '' : num(l.Months), Rate: num(l.Rate) }; });
+  var lines = quoteLines(db, q.QuoteNo).filter(function (l) { return !isMilestone(l); }).map(function (l) { return Object.assign({ ItemCode: l.ItemCode || '', Description: lineDesc_(l, find(db.rows('Items'), 'ItemCode', l.ItemCode)), Unit: l.Unit, Qty: num(l.Qty), Months: blank(l.Months) ? '' : num(l.Months), Rate: num(l.Rate) }, kgOf_(l)); });
   lines = lines.concat(voLines_(db, job));
   if (!lines.length) throw new Error(q.QuoteNo + ' has no selected lines outside milestones');
   return makeInvoice_(db, job, job.JobType === 'Sale' ? 'Sale' : 'Service', o.date ? toDate(o.date) : today(), null, null, lines);

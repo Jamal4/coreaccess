@@ -1,0 +1,85 @@
+// jsdom page wired to the REAL server (all 15 .gs in a vm): node pg.js <dir with .gs + Office.html>
+// B52: unit weight, rate per piece / kg, Item = name + Specification; new specification goes to inventory
+process.env.GSDIR = process.argv[2];
+const { ctx } = require('../h/run.js'), vm = require('vm'), fs = require('fs'), { JSDOM } = require('jsdom');
+const html = fs.readFileSync(process.argv[2] + '/Office.html', 'utf8');
+const V = s => vm.runInContext(s, ctx);
+V(`var PE = oMemEnv_(); OFFICE_ENV_ = PE; OFFICE_CFG_.kdfIters = 3; OFFICE_CFG_.maxPerMin = 1e9;
+  var PD = pdfTestDb_(); upgradeQT(PD); PD.ensureColumn('Quotes', 'PDF'); try { upgradeO7(PD); } catch (e) {}
+  PE.clock.db = PD; PE.clock.now = Date.now();
+  oSaveLogin_(PE, { email: 'dir@p.com', name: 'dir user', depts: oDir_(), password: 'GoodPass1' });
+  PD.insert('Suppliers', [{ SupID: 'SUP-0971', Name: 'Page Steel Ltd', Phone: '0171', Address: 'Tongi', ContactPerson: 'Rahim', Status: 'Active' }]);
+`);
+let calls = [];
+function makeDom() {
+  const dom = new JSDOM(html.replace(/<script>/, '<script>window.__ok=1;'), { runScripts: 'dangerously', pretendToBeVisual: true, url: 'https://x.test/exec',
+    beforeParse(w) {
+      w.google = { script: { get run() { let ok = () => {}, fail = () => {};
+        const p = new Proxy({}, { get(_, k) {
+          if (k === 'withSuccessHandler') return f => { ok = f; return p; };
+          if (k === 'withFailureHandler') return f => { fail = f; return p; };
+          return (...args) => { calls.push(k); setTimeout(() => {
+            try { ctx.__a = JSON.parse(JSON.stringify(args)); const r = V(k + '.apply(null, __a)'); ok(r === undefined ? null : JSON.parse(JSON.stringify(r))); }
+            catch (e) { (global.ERRS = global.ERRS || []).push(k + ':' + e.message); fail(new w.Error(e.message)); } }, 1); };
+        } }); return p; } } };
+      w.open = () => null; w.CONFIRM2_AUTO = true; /* B21: the 2nd cancel box is tested in pg_b21 */ w.HTMLElement.prototype.scrollIntoView = function () {};
+    } });
+  return dom;
+}
+let pass = 0, fail = 0;
+const ok = (n, c, extra) => { if (c) pass++; else { fail++; console.log('FAIL ' + n + (extra !== undefined ? ' :: ' + JSON.stringify(extra).slice(0, 300) : '')); } };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+(async () => {
+  ctx.__active = 'staff.personal@gmail.com'; // a staff login: the web app runs as the owner, the person at the keyboard is someone else (live: no active user)
+  let dom = makeDom(), w = dom.window, d = w.document;
+  const $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+  const click = el => el && el.dispatchEvent(new w.MouseEvent('click', { bubbles: true }));
+  const type = (el, v) => { el.value = v; el.dispatchEvent(new w.Event('input', { bubbles: true })); };
+  const toast = () => $('#toast').textContent;
+  const login = async em => { await wait(30); type($('#em'), em); type($('#pw'), 'GoodPass1'); click($('#go')); await wait(60); };
+  const db = s => JSON.parse(V('JSON.stringify(' + s + ')'));
+  V("['Quotes','QuoteLines'].forEach(function(t){uiDelRows_(PD,t,PD.rows(t).slice())})");
+  await login('dir@p.com');
+  const tok = V("officeLogin('dir@p.com','GoodPass1',false).token"); ctx.__t = tok;
+  const srv = (f, o) => { ctx.__o = JSON.parse(JSON.stringify(o === undefined ? null : o)); return JSON.parse(V('JSON.stringify(' + f + ')')); };
+  const sel = (id, v) => { const e = $('#' + id); e.value = v; e.dispatchEvent(new w.Event('change', { bubbles: true })); };
+  V(`PD.insert('Items', [{ ItemCode: 'TC-0901', Name: 'MS tube', Category: 'Tube & coupler', Size: 'Ø48.3 × 3 × 3000 mm', Unit: 'pc', WeightKg: 10.2, SalePrice: 1500, ForSale: 'Yes', ForHire: 'Yes', Status: 'Active' },
+    { ItemCode: 'TC-0902', Name: 'MS tube', Category: 'Tube & coupler', Size: 'Ø48.3 × 3 × 6000 mm', Unit: 'pc', WeightKg: 20.4, SalePrice: 3000, ForSale: 'Yes', ForHire: 'Yes', Status: 'Active' },
+    { ItemCode: 'RL-0903', Name: 'Jack base', Category: 'Ringlock', Size: 'Ø34 mm', Unit: 'pc', ForSale: 'Yes', ForHire: 'Yes', Status: 'Active' }])`);
+  const change = e => e.dispatchEvent(new w.Event('change', { bubbles: true }));
+  const cid = db("PD.rows('Customers')[0].CustID"), site = srv("officeSiteAdd(__t, __o)", { cust: cid, project: 'B52 tower', address: 'Tongi' });
+  w.viewQuoteEdit(''); await wait(150);
+  w.QE.q.type = 'Sale'; w.QE.q.cust = cid; w.QE.q.site = site.id; w.QE.q.lines = [w.qeLine()]; w.qeDraw();
+  const row = i => $('#qerows tr[data-r="' + i + '"]'), f = (i, k) => row(i).querySelector('[data-f="' + k + '"]');
+  ok('P1 Sale quote: Item / Specification / weight / Rate per columns', /Item.*Specification.*Unit wt.*Total wt.*Rate per/.test($('.qe-tab thead').textContent));
+  f(0, 'desc').focus(); type(f(0, 'desc'), 'MS tube');
+  ok('P2 the item list shows a name once', $$('#qepick .op').filter(o => /^MS tube\d/.test(o.textContent)).length === 1, $('#qepick') && $('#qepick').textContent);
+  click($$('#qepick .op').filter(o => /2 specifications/.test(o.textContent))[0]);
+  ok('P3 several specifications: none pre-filled, list + tube choices offered', f(0, 'size').value === '' && f(0, 'kg').value === '' && !!$('#qepick [data-k="d"]') && $$('#qepick .op').length === 2, f(0, 'size').value);
+  click($$('#qepick .op')[1]);
+  ok('P4 a saved specification fills weight and rate', f(0, 'kg').value === '20.4' && f(0, 'rate').value === '3000' && w.QE.q.lines[0].code === 'TC-0902', w.QE.q.lines[0]);
+  f(0, 'size').focus(); type(f(0, 'size'), '');
+  const chip = (k, v) => click($('#qepick [data-k="' + k + '"][data-v="' + v + '"]'));
+  chip('d', '48.6'); chip('t', '2.9'); chip('l', '4000');
+  ok('P5 dia / thickness / length write the specification; old defaults cleared', f(0, 'size').value === 'Ø48.6 × 2.9 × 4000 mm' && f(0, 'kg').value === '' && f(0, 'rate').value === '', [f(0, 'size').value, f(0, 'kg').value, f(0, 'rate').value]);
+  ok('P6 marked as new', row(0).querySelector('[data-new]').style.display === '');
+  type(f(0, 'qty'), '10'); type(f(0, 'kg'), '13.1'); f(0, 'by').value = 'kg'; f(0, 'by').dispatchEvent(new w.Event('input', { bubbles: true })); type(f(0, 'rate'), '120');
+  ok('P7 per kg: total wt and amount', row(0).querySelector('[data-tw]').textContent === '131' && /15,?720/.test(row(0).querySelector('[data-am]').textContent), [row(0).querySelector('[data-tw]').textContent, row(0).querySelector('[data-am]').textContent]);
+  w.qeAddRow(); w.qeUseItem(1, 'RL-0903'); type(f(1, 'qty'), '50'); type(f(1, 'kg'), '3.75'); type(f(1, 'rate'), '400');
+  w.qeSave(false); await wait(400);
+  const q = db("PD.rows('Quotes').slice(-1)[0]"), L = db("PD.rows('QuoteLines').filter(function(l){return l.QuoteNo==='" + q.QuoteNo + "'}).map(function(l){var o={};Object.keys(l).forEach(function(k){o[k]=l[k]});o.Amount=lineAmt(l);return o})");
+  ok('P8 saved: weights, rate basis, amounts', L.length === 2 && L[0].RateBy === 'kg' && +L[0].WeightKg === 13.1 && +L[0].Amount === 15720 && L[1].RateBy === 'pc' && +L[1].Amount === 20000, [L, $('#qeerr') && $('#qeerr').textContent]);
+  const nw = db("PD.rows('Items').filter(function(x){return x.Size==='Ø48.6 × 2.9 × 4000 mm'})");
+  ok('P9 the new specification is in inventory with the typed weight and rate / kg', nw.length === 1 && nw[0].Name === 'MS tube' && +nw[0].WeightKg === 13.1 && +nw[0].SaleRateKg === 120 && L[0].ItemCode === nw[0].ItemCode, nw);
+  ok('P10 an unchanged item is left alone', db("find(PD.rows('Items'),'ItemCode','RL-0903')").WeightKg === undefined || db("find(PD.rows('Items'),'ItemCode','RL-0903')").WeightKg === '');
+  const spec = JSON.stringify(db("oQePdfGrid_(PD,'" + q.QuoteNo + "',PDF_SPECS.Quote(PD,'" + q.QuoteNo + "'))"));
+  ok('P11 PDF: Specification, unit / total weight, Per, total weight', /"Specification"/.test(spec) && /Unit wt/.test(spec) && /"Per"/.test(spec) && /318\.5 kg/.test(spec), spec.slice(0, 200));
+  w.viewQuote(q.QuoteNo); await wait(200);
+  ok('P12 the quote screen shows weights', /Total weight:\s*318\.5 kg/.test(d.body.textContent) && /\/ kg/.test(d.body.textContent));
+  w.viewQuoteEdit(q.QuoteNo); await wait(200);
+  ok('P13 reopened: the line keeps its values', f(0, 'kg').value === '13.1' && f(0, 'by').value === 'kg' && f(0, 'rate').value === '120');
+  const lg = srv("officeItemSave(__t, __o)", { code: '', cls: 'TC', nonce: 'b52nonce0001', name: 'Metal deck', cat: 'Tube & coupler', size: '1.2 mm thk', sizeFree: true, unit: 'pc', kg: 9.5, reorder: '', status: 'Active', tracked: 'No', isSet: 'No', forHire: 'Yes', forSale: 'Yes', hire: '', sale: '', repl: '', repair: '', hireKg: 5, saleKg: 150 });
+  const md = db("find(PD.rows('Items'),'ItemCode','" + lg.code + "')");
+  ok('P14 inventory takes a typed specification and per kg rates', md.Size === '1.2 mm thk' && +md.SaleRateKg === 150 && +md.HireRateKgMonth === 5, md);
+  console.log('page-b52 ' + pass + '/' + (pass + fail)); if (global.ERRS) console.log(global.ERRS.slice(0, 5)); process.exit(fail ? 1 : 0);
+})();

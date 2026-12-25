@@ -71,6 +71,7 @@ uiQuoteLines_ = function (db, lines, type) {
     r.DimL = d.L || ''; r.DimW = d.W || ''; r.DimH = d.H || ''; r.DimN = d.N || ''; r.RateBasis = d.basis || '';
   });
   if (db.headers('QuoteLines').indexOf('SizeText') >= 0) out.forEach(function (r, i) { r.SizeText = qfStr_(pre[i].o.SizeText); }); // B37: the tower set's own size text
+  if (db.headers('QuoteLines').indexOf('RateBy') >= 0) out.forEach(function (r, i) { var o = pre[i].o; r.WeightKg = blank(o.WeightKg) ? '' : num(o.WeightKg); r.RateBy = qfStr_(o.RateBy); }); // B52
   return out;
 };
 // Quote PDF: measurement under the description

@@ -335,6 +335,8 @@ function uiSaveQuote_(db, a) {
   if (UI_LISTS_DEFAULT_.QuoteType.indexOf(type) < 0) throw new Error('Choose the quote type');
   must(db, 'Customers', 'CustID', h.CustID);
   if (!blank(h.SiteID) && must(db, 'Sites', 'SiteID', h.SiteID).CustID !== h.CustID) throw new Error('Site ' + h.SiteID + ' belongs to another customer');
+  if (a.quoteNo && db.rows('QuoteLines').some(function (l) { return String(l.QuoteNo) === String(a.quoteNo) && !blank(l.RateBy); }) && !(a.lines || []).some(function (l) { return l && l.RateBy !== undefined; }))
+    throw new Error(a.quoteNo + ' has unit weights — edit it in the web app'); // B52: the sheet panel has no weight / per kg fields
   var lines = uiQuoteLines_(db, a.lines, type), date = uiDate_(h.QuoteDate), no = a.quoteNo;
   var hdr = {
     QuoteType: type, QuoteDate: date, CustID: h.CustID, SiteID: h.SiteID || '', Attention: h.Attention || '', Subject: h.Subject || '', YourRef: h.YourRef || '',

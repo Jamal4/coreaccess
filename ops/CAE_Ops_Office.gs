@@ -1189,7 +1189,7 @@ function oQTv_(db, q) { // everything the terms view + email depend on (not the 
   var f = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'PreparedBy', 'AdvancePct', 'MinMonths', 'PaymentDays', 'ValidityDays', 'NoticeDays', 'LateInterestPct', 'PartPeriodRule', 'HourRate', 'DayHours', 'OTMult', 'BillCycle', 'MobFeet', 'VATPct', 'ATPct', 'AITPct'].map(function (k) { var v = q[k]; return v instanceof Date ? v.getTime() : String(v == null ? '' : v); });
   var ov = oQOv_(db, no).map(function (o) { return [o.Action, o.ClauseID, o.Section, o.ClauseNo, o.Title, o.Text, o.SortOrder].map(String).join('\u0001'); });
   var base = QT_termsFor0_(db, type).map(function (r) { return [r.ClauseID, r.Section, r.ClauseNo, r.Title, r.Text, r.SortOrder].map(String).join('\u0001'); });
-  var ln = oQLines_(db, no).map(function (l) { return [l.LineNo, l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected].map(String).join('\u0001'); });
+  var ln = oQLines_(db, no).map(function (l) { return [l.LineNo, l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected].concat(blank(l.RateBy) ? [] : ['K:' + l.RateBy + ':' + l.WeightKg]).map(String).join('\u0001'); });
   return oQHash_(JSON.stringify([f, String(cu.PaymentDays == null ? '' : cu.PaymentDays), j ? String(j.JobNo) : '', st, ov, base, ln]));
 }
 function oQTok_(s) { return String(s == null ? '' : s).replace(/\{\{(\w{1,31})\}\}/g, '{$1}'); } // sheet -> page
@@ -1308,6 +1308,7 @@ function oQView_(db, env, q, L) {
       months: blank(l.Months) ? '' : num(l.Months), billing: String(l.Billing || ''), optional: l.Optional === 'Yes', selected: l.Selected === 'Yes' };
     if (oIPicOf_(db, items[String(l.ItemCode)])) { o.code = String(l.ItemCode); o.pic = true; } // B2: the line's item photo (officeItemThumbs)
     if (M) { o.rate = num(l.Rate); o.amount = lineAmt(l); }
+    if (!blank(l.RateBy)) { o.kg = num(l.WeightKg); o.by = String(l.RateBy); }
     return o;
   });
   return {
@@ -1614,7 +1615,7 @@ function oQeOld_(db, no) { // lines the 7 columns can't show without changing th
   if (n) oFail_('QOLD|' + n);
 }
 function oQeEv_(db, q) {
-  var L = oQLines_(db, q.QuoteNo).map(function (l) { return [l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected, l.DimL, l.DimW, l.DimH, l.DimN, l.RateBasis].concat(oQeSzTxt_(l) ? ['S:' + oQeSzTxt_(l)] : []).map(function (x) { return x instanceof Date ? x.getTime() : String(x == null ? '' : x); }); });
+  var L = oQLines_(db, q.QuoteNo).map(function (l) { return [l.ItemCode, l.Description, l.Unit, l.Qty, l.Months, l.Billing, l.Rate, l.Optional, l.Selected, l.DimL, l.DimW, l.DimH, l.DimN, l.RateBasis].concat(oQeSzTxt_(l) ? ['S:' + oQeSzTxt_(l)] : []).concat(blank(l.RateBy) ? [] : ['K:' + l.RateBy + ':' + l.WeightKg]).map(function (x) { return x instanceof Date ? x.getTime() : String(x == null ? '' : x); }); });
   var h = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'AdvancePct', 'VATPct', 'Attention', 'Subject', 'PreparedBy', 'ValidityDays', 'YourRef', 'Notes', 'PicID', 'VATIncl', 'CashOK'].map(function (k) { var x = q[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); });
   if (oB9Sc_(q)) h.push(oB9Sc_(q)); // B9: only when set (the ev of every other quote stays as it was)
   if (oD10Sec_(q)) h.push('S:' + oD10Sec_(q)); // D10: the same way
@@ -1689,7 +1690,8 @@ function officeQuoteForm(token, no, cor) {
       unit: String(i.Unit || 'pc'), forSale: oQeYes_(i.ForSale), forHire: oQeYes_(i.ForHire), isSet: oQeYes_(i.IsSet) };
     var rk = qtMpRateKind_(i.ItemCode); if (rk) o.rk = rk; // B39: which default rate a Manpower / Subcontract scope item gets
     if (oIPicOf_(db, i)) o.pic = true; // B2: a photo on the quote line
-    if (M) { o.sale = num(i.SalePrice) > 0 ? num(i.SalePrice) : null; o.hire = num(i.HireRateMonth) > 0 ? num(i.HireRateMonth) : null; }
+    if (num(i.WeightKg) > 0) o.kg = num(i.WeightKg);
+    if (M) { o.sale = num(i.SalePrice) > 0 ? num(i.SalePrice) : null; o.hire = num(i.HireRateMonth) > 0 ? num(i.HireRateMonth) : null; if (num(i.SaleRateKg) > 0) o.saleKg = num(i.SaleRateKg); if (num(i.HireRateKgMonth) > 0) o.hireKg = num(i.HireRateKgMonth); }
     return o;
   });
   var kits = {};
@@ -1709,6 +1711,7 @@ function officeQuoteForm(token, no, cor) {
         var o = { code: String(l.ItemCode || ''), desc: oUncell_(l.Description), size: oQeSizeOf_(l, items), qty: num(l.Qty), unit: String(l.Unit || '') + (mo ? ' / month' : String(l.Billing) === 'Daily' ? ' / day' : String(l.Billing) === 'Weekly' ? ' / week' : ''),
           opt: l.Optional === 'Yes', chosen: l.Optional === 'Yes' && l.Selected === 'Yes', basis: lump ? 'lump' : 'unit', dim: dim && !lump ? { L: blank(l.DimL) ? '' : num(l.DimL), W: blank(l.DimW) ? '' : num(l.DimW), H: blank(l.DimH) ? '' : num(l.DimH), N: blank(l.DimN) ? '' : num(l.DimN) } : null };
         if (M) o.rate = num(l.Rate);
+        if (!blank(l.RateBy)) { o.kg = num(l.WeightKg); o.by = String(l.RateBy); }
         return o;
       }) };
   }
@@ -1946,6 +1949,48 @@ function upgradeB51Live() {
   var env = oEnv_(), o = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oPtUp_(db); });
   SpreadsheetApp.flush(); Logger.log('B51: ' + (o.join('; ') || 'already up to date'));
 }
+// ----------------------------------------------------------------- B52 (25 Dec): unit weight + price per piece / per kg on material (Rental / Sale) lines;
+// Item = name, Specification = Items.Size. A new specification typed on a quote becomes an item (its typed weight / rate = first defaults).
+var OKG_COLS_ = [['Items', 'SaleRateKg'], ['Items', 'HireRateKgMonth'], ['QuoteLines', 'WeightKg'], ['QuoteLines', 'RateBy'], ['InvoiceLines', 'WeightKg'], ['InvoiceLines', 'RateBy']];
+function oKgMiss_(db) { return OKG_COLS_.filter(function (c) { return db.hasTab(c[0]) && db.headers(c[0]).indexOf(c[1]) < 0; }); }
+function oKgUp_(db) { // idempotent; adds columns at the end and rewrites the two Amount formulas (same values for old lines)
+  var m = oKgMiss_(db); if (!m.length) return [];
+  m.forEach(function (c) { oB4Col_(db, c[0], c[1]); });
+  if (typeof db.fillFormulas === 'function') ['QuoteLines', 'InvoiceLines'].forEach(function (t) { if (db.hasTab(t)) db.fillFormulas(t); });
+  var out = m.map(function (c) { return c[0] + ' + ' + c[1]; }); log_(db, 'Upgrade B52', '', out.join('; '));
+  return out;
+}
+function upgradeB52Live() {
+  var env = oEnv_(), o = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oKgUp_(db); });
+  SpreadsheetApp.flush(); Logger.log('B52: ' + (o.join('; ') || 'already up to date'));
+}
+function oKgNorm_(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().toLowerCase(); }
+function oKgItems_(db, L, d, a) { // lines marked add: the same name + size is reused (never doubled), else a new item (logins that register items)
+  var type = a.header.QuoteType, can = oStCan_(oAcc_(L)), made = [];
+  if (type !== 'Rental' && type !== 'Sale') return made;
+  a.lines.forEach(function (l, i) {
+    if (!d.lines[i] || d.lines[i].add !== true || blank(l.SizeText)) return;
+    var name = oUncell_(l.Description).trim(), size = oUncell_(l.SizeText).trim(), n = oKgNorm_(name);
+    if (!n || name.length > 80 || name.indexOf('\n') >= 0) return;
+    var sibs = db.rows('Items').filter(function (x) { return !blank(x.ItemCode) && oKgNorm_(oUncell_(x.Name)) === n; });
+    var sib = sibs.filter(function (x) { return String(x.ItemCode) === String(l.ItemCode); })[0] || sibs.filter(oQeActive_)[0] || sibs[0];
+    if (sib && oQeTower_(sib)) return;
+    var hit = sibs.filter(function (x) { return oKgNorm_(oUncell_(x.Size)) === oKgNorm_(size) && oQeActive_(x); })[0];
+    if (hit) { l.ItemCode = String(hit.ItemCode); l.SizeText = ''; return; }
+    if (!can) return; // the size stays on the line only
+    var cat = sib ? oUncell_(sib.Category) : 'Other', pfx = sib ? String(sib.ItemCode).split('-')[0] : '';
+    var cls = OIC_CLS_.filter(function (c) { return c[0] === pfx; })[0] || OIC_CLS_.filter(function (c) { return c[1] === cat; })[0];
+    var r = { ItemCode: oIcNext_(db, cls ? cls[0] : 'OT'), Name: oCell_(sib ? oUncell_(sib.Name) : name), Category: oCell_(cat), Size: oCell_(size), Unit: oCell_(sib ? oUncell_(sib.Unit) : String(l.Unit || 'pc')),
+      StockTracked: sib ? String(sib.StockTracked || 'No') : 'No', IsSet: '', ForHire: sib ? String(sib.ForHire || '') : type === 'Rental' ? 'Yes' : 'No', ForSale: sib ? String(sib.ForSale || '') : type === 'Sale' ? 'Yes' : 'No', Status: 'Active', WeightKg: l.WeightKg };
+    if (l.Rate > 0 && (type === 'Sale' || l.Billing === 'Monthly')) {
+      var kg = l.RateBy === 'kg', col = type === 'Sale' ? (kg ? 'SaleRateKg' : 'SalePrice') : kg ? 'HireRateKgMonth' : 'HireRateMonth';
+      if (db.headers('Items').indexOf(col) >= 0) r[col] = l.Rate;
+    }
+    db.insert('Items', [r]); oCtLog_(db, 'Item added', r.ItemCode, name + ' · ' + size + ' (from a quote)');
+    l.ItemCode = r.ItemCode; l.SizeText = ''; made.push(r.ItemCode);
+  });
+  return made;
+}
 // ======================================================================= M1 customers & projects (SC)
 function oCuSt_(c) { return String(c && c.Status == null ? '' : c.Status).trim() === 'Inactive' ? 'Inactive' : 'Active'; }
 function oCuF_(c) { // the customer fields of the web forms, checked; absent = ''
@@ -2174,7 +2219,7 @@ function oCtLines_(db, qno, M) {
     var it = items[String(l.ItemCode)] || {}, dim = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '';
     var o = { id: String(l.LineID), n: num(l.LineNo) || i + 1, desc: oUncell_(l.Description || it.Name || ''), size: oQeSizeOf_(l, items), unit: String(l.Unit || ''), qty: num(l.Qty),
       months: blank(l.Months) ? '' : num(l.Months), fab: String(l.NeedsFab) === 'Yes' };
-    if (M) { o.rate = num(l.Rate); o.amount = lineAmt(l); }
+    if (M) { o.rate = num(l.Rate); o.amount = lineAmt(l); if (kgBy_(l)) o.by = 'kg'; }
     return o;
   });
 }
@@ -2587,7 +2632,7 @@ function oStRentHas_(db, code) { // CR M8 run 2: supplier-owned units of this it
 function oStYard_(q, locs) { var y = 0; Object.keys(q || {}).forEach(function (l) { if (locs[l] && OST_GRP_[String(locs[l].Type)] === 'yard') y += q[l]; }); return y; }
 function oStHas_(q, locs) { return Object.keys(q || {}).some(function (l) { return !!(locs[l] && OST_GRP_[String(locs[l].Type)]) && Math.abs(q[l]) > 1e-9; }); } // CR run 16: Supplier / Sold are not stock // CR run 13: stock (or a shortfall) somewhere
 function oStLow_(it, g) { var r = oStN_(it.ReorderLevel); return !oStYes_(it.IsSet) && oStSt_(it) === 'Active' && r != null && r > 0 && (g.ry != null ? g.ry : g.yard) < r; }
-function oStEv_(it, M) { return oCuEv_(it, [], M ? OST_EV_.concat(['HireRateMonth', 'SalePrice', 'ReplacementCost', 'RepairRate']) : OST_EV_); } // no prices in a hash sent to a login that may not see them (a guess could be checked against it)
+function oStEv_(it, M) { return oCuEv_(it, [], M ? OST_EV_.concat(['HireRateMonth', 'SalePrice', 'ReplacementCost', 'RepairRate']).concat(['HireRateKgMonth', 'SaleRateKg'].filter(function (k) { return !blank(it[k]); })) : OST_EV_); } // no prices in a hash sent to a login that may not see them (a guess could be checked against it)
 function oStCard_(it, g, kit, Q, locs, M) {
   var set = oStYes_(it.IsSet), o = { code: String(it.ItemCode), name: oUncell_(it.Name), cat: oUncell_(it.Category), size: oUncell_(it.Size), unit: oUncell_(it.Unit), isSet: set, status: oStSt_(it),
     reorder: oStN_(it.ReorderLevel) || 0, tracked: oStYes_(it.StockTracked), yard: g.yard, site: g.site, rep: g.rep, lost: g.lost, own: g.own, low: oStLow_(it, g) && (oStYes_(it.StockTracked) || oStHas_(Q[String(it.ItemCode)], locs)), hz: g.hz }; // CR run 15: a catalogue-only item (untracked, no stock) is not low
@@ -2635,7 +2680,7 @@ function officeStockItem(token, code) {
   o.kg = oStN_(it.WeightKg); o.forHire = oStYes_(it.ForHire); o.forSale = oStYes_(it.ForSale); o.ev = oStEv_(it, M); o.can = oStCan_(a); o.head = oStHead_(a); o.money = M; o.price = oIsDir_(a);
   o.picOk = oIPicOk_(db); var pv = oIPicView_(db, it); if (pv) o.pic = pv; /* F3 */
   o.lists = { cats: oStLs_(db, 'ItemCategory'), units: oStLs_(db, 'Unit'), sizes: oB30Ls_(db) }; o.ulk = o.can && oStUnitUsed_(db, c); // ulk: the unit can't change (CR run 4); only for a login that edits items (no extra reads for viewers)
-  if (M) { o.hire = oStN_(it.HireRateMonth); o.sale = oStN_(it.SalePrice); o.repl = oStN_(it.ReplacementCost); o.repair = oStN_(it.RepairRate); o.avg = oStN_(it.AvgCost); }
+  if (M) { o.hire = oStN_(it.HireRateMonth); o.sale = oStN_(it.SalePrice); o.repl = oStN_(it.ReplacementCost); o.repair = oStN_(it.RepairRate); o.avg = oStN_(it.AvgCost); o.hireKg = oStN_(it.HireRateKgMonth); o.saleKg = oStN_(it.SaleRateKg); }
   o.where = Object.keys(Q[c] || {}).filter(function (l) { return Q[c][l] && locs[l] && OST_GRP_[String(locs[l].Type)]; })
     .map(function (l) { var x = oStLocOut_(locs[l], sites); x.qty = r2(Q[c][l]); return x; })
     .sort(function (x, y) { return (ord[x.type] - ord[y.type]) || (x.code < y.code ? -1 : x.code > y.code ? 1 : 0); });
@@ -2732,7 +2777,7 @@ function oStPdfOld_(env, db, code, ch, draftOnly) { // CR7 rule (before the writ
 }
 // CR run 10: the item write threw -> the links cleared for it go back, but only when a fresh read shows the item row as it was (a write
 // that threw yet went in, e.g. a time-out, keeps them cleared: an old link never stays on changed printed data). Unreadable -> cleared.
-var OST_NUMF_ = ['WeightKg', 'ReorderLevel', 'HireRateMonth', 'SalePrice', 'ReplacementCost', 'RepairRate', 'AvgCost']; // item number fields
+var OST_NUMF_ = ['HireRateKgMonth', 'SaleRateKg', 'WeightKg', 'ReorderLevel', 'HireRateMonth', 'SalePrice', 'ReplacementCost', 'RepairRate', 'AvgCost']; // item number fields
 function oStPdfBack_(env, db, po, code, prev) { // CR run 11: also the OQP markers (a quote PDF still current is not left "old")
   if (!po || !(po.undo.length || po.oqp.length)) return;
   // CR run 12: a text field compared as text ('10' and '+010' print differently); numeric equality only for the number fields
@@ -2796,6 +2841,8 @@ function officeItemSave(token, x) {
     x = x && typeof x === 'object' && !Array.isArray(x) ? x : {};
     var nw = x.ev == null, row = null, code;
     var nk = '';
+    var kgP = oIsDir_(oAcc_(L)) ? [['hireKg', 'HireRateKgMonth', 'hire rate / kg'], ['saleKg', 'SaleRateKg', 'sale rate / kg']] : []; // B52
+    if (kgP.some(function (k) { return x[k[0]] != null && x[k[0]] !== ''; }) && oKgUp_(db).length) db = env.db() || db;
     if (nw && x.cls != null) { // B2: code by class (the form sends no code); nonce: a retry returns the item it made, never a 2nd one
       if (!OIC_CLS_.some(function (c) { return c[0] === x.cls; }) || (x.code != null && x.code !== '')) oFail_('BADINPUT|class');
       if (typeof x.nonce !== 'string' || !/^[\w-]{8,64}$/.test(x.nonce)) oFail_('BADINPUT|nonce');
@@ -2811,11 +2858,12 @@ function officeItemSave(token, x) {
       if (typeof x.ev !== 'number' || x.ev !== oStEv_(row, oCanSeeMoney_(oAcc_(L)))) oFail_('STALE');
     }
     var cur = function (k) { return row ? row[k] : null; };
-    var t = { Name: oQeTxt_(x.name, 80, 'name', true), Category: oStList_(db, 'ItemCategory', x.cat, cur('Category'), 'category'), Size: oB30Size_(db, x, cur('Size')), Unit: row && x.unit === '' && blank(row.Unit) ? '' : oStList_(db, 'Unit', x.unit, cur('Unit'), 'unit') }; // CR run 13: an unchanged blank unit (legacy item) passes on edit
+    var t = { Name: oQeTxt_(x.name, 80, 'name', true), Category: oStList_(db, 'ItemCategory', x.cat, cur('Category'), 'category'), Size: x.sizeFree === true ? oQeTxt_(x.size, 40, 'size') : oB30Size_(db, x, cur('Size')), /* B52: a typed specification (tube, deck) */ Unit: row && x.unit === '' && blank(row.Unit) ? '' : oStList_(db, 'Unit', x.unit, cur('Unit'), 'unit') }; // CR run 13: an unchanged blank unit (legacy item) passes on edit
     var n = { WeightKg: oStNum_(x.kg, 0, 10000, 3, 'weight'), ReorderLevel: oStNum_(x.reorder, 0, 1e6, 0, 'reorder level') };
     if (x.status !== 'Active' && x.status !== 'Inactive') oFail_('BADINPUT|status');
     var tr = oStYN_(x.tracked, 'stock tracked'), st = oStYN_(x.isSet, 'set'), fh = oStYN_(x.forHire, 'for hire'), fs = oStYN_(x.forSale, 'for sale'); // for hire / sale: the quote form offers the item on Rental / Sale quotes
     if (oIsDir_(oAcc_(L))) Object.keys(OST_PRICE_).forEach(function (k) { n[OST_PRICE_[k]] = oStNum_(x[k], 0, 1e9, 2, { hire: 'hire rate', sale: 'sale price', repl: 'replacement cost', repair: 'repair rate' }[k]); }); // others: kept
+    kgP.forEach(function (k) { if (x[k[0]] !== undefined && db.headers('Items').indexOf(k[1]) >= 0) n[k[1]] = oStNum_(x[k[0]], 0, 1e9, 2, k[2]); });
     if (row) { // stock already there must stay readable
       var q = oStQty_(db)[code] || {}, has = oStHas_(q, oStLocs_(db));
       var moved = db.rows('StockMoves').some(function (v) { return String(v.ItemCode) === code; }), kitN = oStSetRef_(db, code);
@@ -3798,6 +3846,13 @@ function oQeArgs_(db, d, q, env) {
       if (o.RateBasis && units.indexOf(qfDim_(o, i).unit) < 0) oFail_('BADINPUT|' + n + 'unit');
     }
     if (o.DimL === '' && !lump && l.size != null && l.size !== '') o.SizeText = oCell_(oQeTxt_(l.size, 40, n + 'size')); // B37 / B45: any line's Size can be typed
+    o.WeightKg = ''; o.RateBy = ''; // B52: material lines only
+    if ((type === 'Rental' || type === 'Sale') && o.DimL === '' && !lump) {
+      if (l.by != null && l.by !== '' && l.by !== 'pc' && l.by !== 'kg') oFail_('BADINPUT|' + n + 'rate per');
+      var wt = l.kg === '' || l.kg == null ? '' : oQeNum_(l.kg, 0.001, 10000, 3, n + 'unit weight');
+      if (l.by === 'kg' && wt === '') oFail_('BADINPUT|' + n + 'unit weight');
+      if (wt !== '') { o.WeightKg = wt; o.RateBy = l.by === 'kg' ? 'kg' : 'pc'; if (qty * pcRate_(o) > 1e12) oFail_('BADINPUT|' + n + 'amount'); }
+    }
     return o;
   });
   if (!att && !blank(cu.ContactPerson)) att = oUncell_(cu.ContactPerson).trim() + (blank(cu.Designation) ? '' : ', ' + oUncell_(cu.Designation).trim()); // here, as text (qfSaveQuoteFull_ would copy it raw)
@@ -3970,7 +4025,12 @@ function oQSave_(token, d, cor) { // cor = {why} (B33: Correct quote on an accep
     var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '', b4 = oB4Args_(d), b9 = oB9Arg_(d), d10 = oD10Arg_(db, d, q);
     if (cor) { b9 = null; d10 = null; } // B33: scaffold type / sector are not corrected here
     var pt = oPtPick_(db, q, d, x.a.header.CustID, x.a.header.SiteID, oUncell_(x.a.header.Attention)), ptNew = !!q && oPtKey_(oPtRead_(q) || oPtMake_(db, 'Quotes', q, true)) !== oPtKey_(pt); // B51
-    if (q && !ptNew && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oB33Same_(cor, db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
+    var newIt = [];
+    if (x.a.lines.some(function (l) { return !!l.RateBy; }) || (Array.isArray(d.lines) && d.lines.some(function (l) { return l && l.add === true; }))) { // B52
+      if (oKgUp_(db).length) { db = env.db() || db; if (q) q = oQRow_(db, q.QuoteNo); }
+      newIt = oKgItems_(db, L, d, x.a);
+    }
+    if (q && !newIt.length && !ptNew && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oB33Same_(cor, db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
       if (cor) oFail_('NOTHING');
       var o5 = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), was: was, changed: false, ev: d.ev };
       if (oB9Put_(db, String(q.QuoteNo), b9)) { oCtLog_(db, 'Scaffold type', String(q.QuoteNo), b9 || 'cleared'); o5.ev = oQeEv_(db, must(db, 'Quotes', 'QuoteNo', String(q.QuoteNo))); } // B9: the type alone = no revision
@@ -4041,6 +4101,11 @@ function oQePdfGrid_(db, no, spec) {
     return [String(i + 1), (l.Optional === 'Yes' ? 'Optional: ' : '') + dash(l.Description), oQeSizeOf_(l, items) || '—', qtyTxt(l.Qty), u, tk(l.Rate), off ? '(' + tk(amt) + ')' : tk(amt)];
   });
   if (note) note.text = note.text.replace(/^Amount = [^.]*\./, 'Amount = Qty × Rate' + (more ? ' (× months where shown)' : '') + '.');
+  var qt = find(db.rows('Quotes'), 'QuoteNo', no) || {};
+  if (['Rental', 'Sale'].indexOf(oQType_(qt)) >= 0 && lines.some(function (l) { return !blank(l.RateBy); })) { // B52: the material layout
+    kgGrid_(spec, g, lines, lines.map(function (l) { return l.Selected === 'Yes'; }));
+    if (note && lines.some(kgBy_)) note.text = note.text.replace('Amount = Qty × Rate', 'Amount = Qty × Rate (per kg lines: Total wt × Rate)');
+  }
   return spec;
 }
 // inside the D1 footer wrapper (docCtl is added after the grid, the officeCtl_ marker stays). The self-tests of the earlier
@@ -5078,7 +5143,7 @@ function officeInvGet(token, no) {
   var m = oStMap_(); db.rows('Allocations').forEach(function (x) { if (String(x.DocType) === 'INV' && String(x.DocNo) === n) { var k = String(x.PayID); m[k] = r2((m[k] || 0) + num(x.Amount)); } });
   var ms = db.hasTab('Milestones') ? db.rows('Milestones').filter(function (s) { return String(s.InvNo) === n; }).map(function (s) { return num(s.StageNo); }) : [];
   return { inv: oArInvOut_(db, i, SU, oArNet_(db), X), stages: ms, cev: oB32InvEv_(db, i), rows: ls.length,
-    lines: ls.map(function (l) { var p = oSzSplit_(oUncell_(l.Description), find(db.rows('Items'), 'ItemCode', l.ItemCode)); return { code: oUncell_(l.ItemCode), desc: oUncell_(l.Description), nm: p.name, sz: p.size, unit: oUncell_(l.Unit), qty: num(l.Qty), months: blank(l.Months) ? '' : num(l.Months), rate: num(l.Rate), amt: lineAmt(l) }; }),
+    lines: ls.map(function (l) { var p = oSzSplit_(oUncell_(l.Description), find(db.rows('Items'), 'ItemCode', l.ItemCode)); return { code: oUncell_(l.ItemCode), desc: oUncell_(l.Description), nm: p.name, sz: p.size, unit: oUncell_(l.Unit), qty: num(l.Qty), months: blank(l.Months) ? '' : num(l.Months), rate: num(l.Rate), amt: lineAmt(l), kg: blank(l.RateBy) ? undefined : num(l.WeightKg), by: blank(l.RateBy) ? undefined : String(l.RateBy) }; }),
     al: Object.keys(m).filter(function (k) { return Math.abs(m[k]) > 0.005; }).sort().map(function (k) { var p = ps[k] || {}; return { pay: k, amt: m[k], d: oDay_(p.PayDate), st: String(p.ChequeStatus || '') }; }) };
 }
 function oArMadeBy_(db, nos, L) { var by = oCell_(String(L.name || L.email)); nos.forEach(function (n) { var r = find(db.rows('Invoices'), 'InvNo', n); if (r && blank(r.MadeBy)) db.update('Invoices', r, { MadeBy: by }); }); }
@@ -6341,8 +6406,12 @@ function oB32Up_(db) { // Rev + AfterSent on the three tabs; the Refunds tab (on
   if (d.length) log_(db, 'Upgrade B32', '', d.join(', '));
 }
 function oB32H_(vals) { return oQHash_(JSON.stringify(vals.map(function (v) { return v instanceof Date ? v.getTime() : String(v == null ? '' : v); }))); }
+function oKgCells_(db, kg, by, t) { // an invoice line's weight cells (rows are rewritten by position, so always both once the columns are there)
+  if (by === 'kg' && blank(kg)) oFail_('BADINPUT|' + (t || 'line') + ' unit weight');
+  return db.headers('InvoiceLines').indexOf('RateBy') >= 0 ? { WeightKg: blank(kg) ? '' : num(kg), RateBy: String(by || '') } : {};
+}
 function oB32Lines_(db, n) { return db.rows('InvoiceLines').filter(function (l) { return String(l.InvNo) === n; }).sort(function (a, b) { return String(a.LineID) < String(b.LineID) ? -1 : 1; }); }
-function oB32InvEv_(db, i) { return oB32H_([oArInvEv_(i), i.DueDate, i.PeriodFrom, i.PeriodTo, i.VATIncl, i.Rev, i.AfterSent, JSON.stringify(oB32Lines_(db, String(i.InvNo)).map(function (l) { return [l.Description, l.Unit, l.Qty, l.Months, l.Rate]; }))]); }
+function oB32InvEv_(db, i) { return oB32H_([oArInvEv_(i), i.DueDate, i.PeriodFrom, i.PeriodTo, i.VATIncl, i.Rev, i.AfterSent, JSON.stringify(oB32Lines_(db, String(i.InvNo)).map(function (l) { return [l.Description, l.Unit, l.Qty, l.Months, l.Rate].concat(blank(l.RateBy) ? [] : [l.RateBy, l.WeightKg]); }))]); }
 function oB32RcEv_(db, p) { var id = String(p.PayID); return oB32H_(['PayID', p.PayDate, p.PartyID, p.Method, p.RefNo, p.Bank, p.Amount, p.VDSDeducted, p.Mushak66Received, p.ChequeStatus, p.Rev, p.AfterSent, payAvailable(db, p), db.rows('Allocations').filter(function (a) { return String(a.PayID) === id; }).length, db.hasTab('Refunds') ? db.rows('Refunds').filter(function (r) { return String(r.PayID) === id; }).length : 0]); }
 function oB32NoteEv_(n) { return oB32H_(['NoteNo', n.Kind, n.NoteDate, n.InvNo, n.CustID, n.Reason, n.Amount, n.VATPct, n.Status, n.Rev, n.AfterSent]); }
 function oB32Sent_(db, no, st, row) { return ['Sent', 'Part paid', 'Paid', 'Overdue'].indexOf(st) >= 0 || String(row.AfterSent) === 'Yes' || oB31Emailed_(db, no); }
@@ -6381,13 +6450,13 @@ function officeInvCorrect(token, no, ev, d, why) {
     if (d.lines != null) {
       if (!Array.isArray(d.lines) || !d.lines.length || d.lines.length > 60) oFail_('BADINPUT|lines'); var ex = d.lines.length;
       nl = d.lines.map(function (l, k) { l = oAcObj_(l); var t = 'line ' + (k + 1), o = old[k] || {};
-        if (o.InvNo != null && String(l.desc) === oUncell_(o.Description) && String(l.unit == null ? '' : l.unit) === oUncell_(o.Unit) && num(l.qty) === num(o.Qty) && (blank(l.months) ? blank(o.Months) : num(l.months) === num(o.Months)) && num(l.rate) === num(o.Rate)) // an unchanged line stays as stored (hire billing can make a negative quantity or a 3-decimal rate)
-          return { ItemCode: o.ItemCode == null ? '' : o.ItemCode, Description: o.Description, Unit: o.Unit, Qty: num(o.Qty), Months: blank(o.Months) ? '' : num(o.Months), Rate: num(o.Rate) };
+        if (o.InvNo != null && String(l.desc) === oUncell_(o.Description) && String(l.unit == null ? '' : l.unit) === oUncell_(o.Unit) && num(l.qty) === num(o.Qty) && (blank(l.months) ? blank(o.Months) : num(l.months) === num(o.Months)) && num(l.rate) === num(o.Rate) && (l.kg === undefined || l.kg === '' || num(l.kg) === num(o.WeightKg))) // an unchanged line stays as stored (hire billing can make a negative quantity or a 3-decimal rate)
+          return Object.assign({ ItemCode: o.ItemCode == null ? '' : o.ItemCode, Description: o.Description, Unit: o.Unit, Qty: num(o.Qty), Months: blank(o.Months) ? '' : num(o.Months), Rate: num(o.Rate) }, oKgCells_(db, o.WeightKg, o.RateBy));
         var pm = /CAE\/PI\/20\d\d\/\d{3,6}/.exec(oUncell_(o.Description)); if (pm && String(l.desc).indexOf(pm[0]) < 0) oFail_('BADINPUT|' + t + ' keeps the proforma no. ' + pm[0]); // the advance line is how the PI is known to be invoiced
-        return { ItemCode: o.ItemCode == null ? '' : o.ItemCode, Description: oCell_(oQeTxt_(l.desc, 200, t + ' description', true)), Unit: oCell_(oQeTxt_(l.unit, 20, t + ' unit')), Qty: oQeNum_(l.qty, 0.001, OAC_MAX_, 3, t + ' quantity'),
-          Months: l.months === '' || l.months == null ? '' : oQeNum_(l.months, 0.001, 1200, 3, t + ' months'), Rate: oQeNum_(l.rate, 0, OAC_MAX_, 2, t + ' rate') }; });
+        return Object.assign({ ItemCode: o.ItemCode == null ? '' : o.ItemCode, Description: oCell_(oQeTxt_(l.desc, 200, t + ' description', true)), Unit: oCell_(oQeTxt_(l.unit, 20, t + ' unit')), Qty: oQeNum_(l.qty, 0.001, OAC_MAX_, 3, t + ' quantity'),
+          Months: l.months === '' || l.months == null ? '' : oQeNum_(l.months, 0.001, 1200, 3, t + ' months'), Rate: oQeNum_(l.rate, 0, OAC_MAX_, 2, t + ' rate') }, oKgCells_(db, l.kg == null || l.kg === '' ? '' : oQeNum_(l.kg, 0.001, 10000, 3, t + ' unit weight'), l.by === 'kg' || l.by === 'pc' ? l.by : '', t)); });
       old.slice(nl.length).forEach(function (o) { var pm = /CAE\/PI\/20\d\d\/\d{3,6}/.exec(oUncell_(o.Description)); if (pm) oFail_('BADINPUT|the advance line of ' + pm[0] + ' cannot be removed'); });
-      var sig = function (a) { return JSON.stringify(a.map(function (l) { return [oUncell_(l.Description), oUncell_(l.Unit), num(l.Qty), blank(l.Months) ? '' : num(l.Months), num(l.Rate)]; })); };
+      var sig = function (a) { return JSON.stringify(a.map(function (l) { return [oUncell_(l.Description), oUncell_(l.Unit), num(l.Qty), blank(l.Months) ? '' : num(l.Months), num(l.Rate)].concat(blank(l.RateBy) ? [] : [String(l.RateBy), num(l.WeightKg)]); })); };
       if (sig(nl) !== sig(old)) ln.push('lines: ' + r2(sum(old, lineAmt)) + ' (' + old.length + ') → ' + r2(sum(nl, lineAmt)) + ' (' + nl.length + ')'); else nl = null; }
     var sub = r2(sum(nl || old, lineAmt)), pct2 = patch.VATPct != null ? patch.VATPct : num(i.VATPct), in2 = patch.VATIncl != null ? patch.VATIncl === 'Yes' : vatIncl_(i), gross = grossOf_(sub, pct2, in2);
     if (d.adv != null) { var av = oQeNum_(d.adv, 0, OAC_MAX_, 2, 'advance set off'); if (kind === 'Advance' && av > 0) oFail_('BADINPUT|advance set off'); if (av > gross + 0.005) oFail_('BADINPUT|advance set off above the total'); if (av !== r2(num(i.AdvanceAdjusted))) {
