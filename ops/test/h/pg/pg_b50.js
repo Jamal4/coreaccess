@@ -48,13 +48,14 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   set('c', 0, { name: 'Karim', title: 'PM', mobile: '01755123123', email: 'karim@fifty.test' });
   click($('#b50 [data-add="c"]')); set('c', 1, { name: 'Sumi', mobile: '01855123123' });
   ok('P1 a second card keeps what was typed in the first', card('c', 0).querySelector('[data-k="name"]').value === 'Karim');
+  { const e = $('#b50 [data-def="c"]'); e.value = '0'; e.dispatchEvent(new w.Event('change', { bubbles: true })); } /* B51: the added one took the default; give it back */
   click($('#dyes')); await wait(200);
   let r = cu();
   ok('P2 saved: main address line, main contact, both contacts listed', r.Address === 'House 12, Road 5, Banani, Dhaka 1213' && r.ContactPerson === 'Karim' && r.Phone === '01755123123' && JSON.parse(r.ContactList).length === 2, r);
   ok('P3 the page shows the other contact', /Sumi/.test($('#cv').textContent));
   click($('#cedit')); await wait(20);
-  set('c', 0, { left: true }); set('c', 1, { main: true, name: 'Sumi Akter' });
-  click($('#b50 [data-add="a"]')); set('a', 1, { type: 'Head office', house: '10 Anson Road', district: 'Singapore', country: 'Singapore', main: true });
+  set('c', 0, { left: true }); set('c', 1, { name: 'Sumi Akter' });
+  click($('#b50 [data-add="a"]')); set('a', 1, { type: 'Head office', house: '10 Anson Road', district: 'Singapore', country: 'Singapore' }); /* B51: the added one is the default */
   click($('#dyes')); await wait(200);
   r = cu();
   ok('P4 edit: typo fixed, resigned contact kept as left, new main contact and overseas address', r.ContactPerson === 'Sumi Akter' && r.Phone === '01855123123' && r.Address === '10 Anson Road, Singapore, Singapore' && JSON.parse(r.ContactList)[0].left === true && JSON.parse(r.AddrList).length === 2, r);

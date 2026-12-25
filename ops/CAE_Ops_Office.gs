@@ -1297,7 +1297,7 @@ function oQRevFix_(env, db, no) {
   if (rc && env.now() - (+rc.at || 0) > 600000 && (!rc.nr || rc.done)) env.del(rk); // receipts are kept 10 min only
 }
 function oQView_(db, env, q, L) {
-  var a = oAcc_(L), M = oCanSeeMoney_(a), no = q.QuoteNo, cu = find(db.rows('Customers'), 'CustID', q.CustID) || {}, site = blank(q.SiteID) ? null : find(db.rows('Sites'), 'SiteID', q.SiteID);
+  var a = oAcc_(L), M = oCanSeeMoney_(a), no = q.QuoteNo, cu = oPtCu_(find(db.rows('Customers'), 'CustID', q.CustID) || {}, q), site = blank(q.SiteID) ? null : find(db.rows('Sites'), 'SiteID', q.SiteID);
   var T = oQTerms_(db, q), tv = oQTv_(db, q), job = oQJob_(db, no), items = {}, t = M ? quoteTotals(db, no) : null, pv = oQPdfVer_(db, no);
   db.rows('Items').forEach(function (i) { items[String(i.ItemCode)] = i; });
   var stf = blank(q.PreparedBy) ? null : find(db.rows('Staff'), 'StaffID', q.PreparedBy), d0 = oQDn_(q.QuoteDate);
@@ -1312,7 +1312,7 @@ function oQView_(db, env, q, L) {
   });
   return {
     no: no, rev: num(q.Rev), date: oQDay_(d0), type: oQType_(q), status: String(q.Status || 'Draft'),
-    cust: String(cu.Name || q.CustID || ''), contact: String(q.Attention || cu.ContactPerson || ''), phone: String(cu.Phone || ''), email: String(cu.Email || ''),
+    cust: String(cu.Name || q.CustID || ''), contact: String(q.Attention || cu.ContactPerson || ''), phone: String(cu.Phone || ''), email: String(cu.Email || ''), address: oUncell_(cu.Address),
     project: site && !blank(site.Project) ? String(site.Project) : String(q.Subject || ''), site: site ? String(site.Address || '') : '', subject: String(q.Subject || ''), sc: oB9Sc_(q),
     job: job ? String(job.JobNo) : '', ct: !!(job && oCtLive_(job)), preparedBy: stf ? String(stf.Name || '') : String(q.PreparedBy || ''), valid: d0 == null ? '' : oQDay_(d0 + vd),
     pdf: oQPdfFresh_(env, q, pv.v, true) || (oQLocked_(db, q) ? String(q.PDF || '') : ''), myEmail: String(L.email), tv: tv, money: M, can: oQCan_(a), locked: oQLocked_(db, q), lines: lines,
@@ -1695,13 +1695,14 @@ function officeQuoteForm(token, no, cor) {
   list.forEach(function (i) { if (i.isSet && typeof kitParts_ === 'function') { try { kits[i.code] = kitParts_(db, i.code).map(function (p) { return [p.item, p.qty]; }); } catch (e) { /* a set without parts: no kit */ } } });
   var units = uiList_(db, 'Unit').map(String);
   var out = { sectors: oD10List_(db), secDef: oD10Def_(db), scTypes: OB9_SC_.slice(), picOk: db.headers('Quotes').indexOf('PicID') >= 0, money: M, today: oDayOf_(env.now()), myStaff: String(L.staff || ''), set: oQeSet_(db, q), mpReady: oQeMpReady_(db), mp: M ? oQeMpRates_(db, q) : null, units: units, items: list, kits: kits,
-    customers: db.rows('Customers').filter(function (c) { return !blank(c.CustID) && (oCuSt_(c) === 'Active' || (q && String(c.CustID) === String(q.CustID))); }).map(oQeCustOut_), // M1: Inactive ones are not offered (an edit keeps its own)
+    customers: db.rows('Customers').filter(function (c) { return !blank(c.CustID) && (oCuSt_(c) === 'Active' || (q && String(c.CustID) === String(q.CustID))); }).map(oPtCustOut_), // M1: Inactive ones are not offered (an edit keeps its own)
     sites: db.rows('Sites').filter(function (s) { return !blank(s.SiteID); }).map(oQeSiteOut_),
     staff: db.rows('Staff').filter(function (s) { return !blank(s.StaffID) && !blank(s.Name); }).map(function (s) { return { id: String(s.StaffID), name: oUncell_(s.Name) }; }), quote: null, last: q ? {} : oB22Last_(db, '') }; // B22: a new quote follows the customer's last one
   if (q) {
     var d0 = oQDn_(q.QuoteDate), vd = qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : out.set.validDays;
+    var pt = oPtRead_(q), qcu = find(db.rows('Customers'), 'CustID', q.CustID);
     out.quote = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), type: oQType_(q) === 'Service' ? 'Project' : oQType_(q), cust: String(q.CustID || ''), site: String(q.SiteID || ''),
-      attention: oUncell_(q.Attention), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q), vat: oB4Mode_(q), cash: cashOk_(q), sc: oB9Sc_(q), sector: oD10Sec_(q),
+      attention: oUncell_(q.Attention), billAddr: pt && pt.id === String(q.CustID) ? pt.a : oUncell_(qcu && qcu.Address), subject: oUncell_(q.Subject), date: oQDay_(d0), valid: d0 == null ? '' : oQDay_(d0 + vd), prep: String(q.PreparedBy || ''), adv: r2(num(q.AdvancePct) * 100), ev: oQeEv_(db, q), svc: oQType_(q) === 'Service', pic: oQPicView_(db, q), vat: oB4Mode_(q), cash: cashOk_(q), sc: oB9Sc_(q), sector: oD10Sec_(q),
       lines: oQLines_(db, q.QuoteNo).map(function (l) {
         var mo = num(l.Months) > 0, lump = String(l.RateBasis) === 'Lump sum', dim = !blank(l.DimL) || !blank(l.DimH);
         var o = { code: String(l.ItemCode || ''), desc: oUncell_(l.Description), size: oQeSizeOf_(l, items), qty: num(l.Qty), unit: String(l.Unit || '') + (mo ? ' / month' : String(l.Billing) === 'Daily' ? ' / day' : String(l.Billing) === 'Weekly' ? ' / week' : ''),
@@ -1726,7 +1727,7 @@ function officeCustomerAdd(token, c) {
     qfReadyUp_(db);
     var w = qfCustWrite_(db, cp);
     if (x) oB50Put_(env.db() || db, 'Customers', 'CustID', w.id, x);
-    return oQeCustOut_(must(env.db() || db, 'Customers', 'CustID', w.id));
+    return oPtCustOut_(must(env.db() || db, 'Customers', 'CustID', w.id));
   });
 }
 function officeSiteAdd(token, s) {
@@ -1766,7 +1767,7 @@ function oB50Row_(x, keys, flags) {
   return o;
 }
 function oB50Main_(list, off) { // exactly one main among those in use
-  var m = list.filter(function (x) { return x.main && !x[off]; })[0] || list.filter(function (x) { return !x[off]; })[0] || null;
+  var m = list.filter(function (x) { return x.main && !x[off]; })[0] || list.filter(function (x) { return !x[off]; }).pop() || null; // B51: else the newest one in use
   list.forEach(function (x) { x.main = x === m; });
   return m;
 }
@@ -1811,6 +1812,121 @@ function oB50Put_(db, tab, key, id, x) { // after the normal write: the two list
   var r = must(db, tab, key, id), a = oCell_(JSON.stringify(x.a)), c = oCell_(JSON.stringify(x.c));
   if (String(r.AddrList || '') === a && String(r.ContactList || '') === c) return;
   db.update(tab, r, { AddrList: a, ContactList: c }); log_(db, 'Contacts / addresses saved', id, '');
+}
+// ----------------------------------------------------------------- B51 (25 Dec): each document keeps its own address + contact (column Party, JSON)
+// {id (customer / supplier), sid, a: address, c: contact, p: phone, e: email, s: site address, sr: site rep, sp: rep phone}
+// Quote: written at save (the two dropdowns). Others: written when the first PDF is made. A document with no Party prints the record (as before).
+var OPT_ = { Quote: ['Quotes', 'QuoteNo'], PI: ['Proformas', 'PINo'], Invoice: ['Invoices', 'InvNo'], Receipt: ['Payments', 'PayID'], Note: ['Notes', 'NoteNo'], Challan: ['Challans', 'ChallanNo'], PO: ['POs', 'PONo'] };
+function oPtRead_(row) { try { var x = JSON.parse(oUncell_(row && row.Party) || 'null'); return x && typeof x === 'object' ? x : null; } catch (e) { return null; } }
+function oPtName_(c) { return [c.name, c.title].filter(Boolean).join(', '); }
+function oPtAct_(row, tab) { // the addresses / contacts in use, the default first
+  var v = oB50View_(row, tab), use = function (l, off) { return l.filter(function (x) { return !x[off]; }).sort(function (x, y) { return (y.main ? 1 : 0) - (x.main ? 1 : 0); }); };
+  return { a: use(v.addresses, 'old').map(oB50Line_).filter(Boolean), c: use(v.contacts, 'left').filter(function (x) { return x.name; }), all: v.contacts };
+}
+function oPtFind_(list, att) { // the contact an Attention text names
+  var t = String(att || '').trim().toLowerCase(); if (!t) return null;
+  return list.filter(function (c) { var n = String(c.name || '').trim().toLowerCase(); return n && (t === n || t === oPtName_(c).toLowerCase() || t.indexOf(n + ',') === 0); })[0] || null;
+}
+function oPtRefs_(db, tab, row) { // -> {cid, sid, q: the quote behind it, sup}
+  var quote = function (no) { return blank(no) ? null : find(db.rows('Quotes'), 'QuoteNo', no); }, job = function (no) { return blank(no) ? null : find(db.rows('Jobs'), 'JobNo', no); };
+  var o = { cid: '', sid: '', q: null, sup: tab === 'POs' }, j;
+  if (tab === 'Quotes') { o.cid = row.CustID; o.sid = row.SiteID; }
+  else if (tab === 'Proformas') { o.cid = row.CustID; o.q = quote(row.QuoteNo); o.sid = o.q ? o.q.SiteID : ''; }
+  else if (tab === 'Invoices' || tab === 'Notes') { o.cid = row.CustID; j = job(row.JobNo); if (j) { o.q = quote(j.QuoteNo); o.sid = j.SiteID; } }
+  else if (tab === 'Challans') { j = job(row.JobNo) || quote(row.QuoteNo); if (j) { o.cid = j.CustID; o.sid = j.SiteID; o.q = quote(j.QuoteNo); } }
+  else if (tab === 'Payments') { if (String(row.Direction) === 'In') o.cid = row.PartyID; }
+  else if (tab === 'POs') o.cid = row.SupID;
+  o.cid = String(o.cid == null ? '' : o.cid); o.sid = String(o.sid == null ? '' : o.sid);
+  return o;
+}
+function oPtSiteOf_(db, sid) {
+  var s = blank(sid) ? null : find(db.rows('Sites'), 'SiteID', sid), v = function (k) { return s ? oUncell_(s[k]) : ''; };
+  return { sid: String(sid || ''), s: v('Address'), sr: v('SiteRep'), sp: v('SiteRepPhone') };
+}
+// asPrinted = true (the upgrade of existing documents): exactly what they print today. Else a new document: the choice made on its quote while it is still in use, otherwise the default.
+function oPtMake_(db, tab, row, asPrinted) {
+  var r = oPtRefs_(db, tab, row), rec = r.cid ? find(db.rows(r.sup ? 'Suppliers' : 'Customers'), r.sup ? 'SupID' : 'CustID', r.cid) : null;
+  if (!rec) return null;
+  var v = function (k) { return oUncell_(rec[k]); };
+  var o = { id: r.cid, a: v('Address'), c: v('ContactPerson'), p: v('Phone'), e: v('Email') };
+  if (!asPrinted) {
+    var act = oPtAct_(rec, r.sup ? 'Suppliers' : 'Customers'), src = r.q || (tab === 'Quotes' ? row : null), qp = r.q ? oPtRead_(r.q) : null;
+    if (qp && qp.id !== r.cid) qp = null;
+    if (qp && act.a.indexOf(qp.a) >= 0) o.a = qp.a;
+    var att = src ? oUncell_(src.Attention).trim() : '', m = oPtFind_(act.all, att);
+    if (att && !(m && m.left)) { o.c = att; if (qp) { o.p = qp.p; o.e = qp.e; } else if (m) { o.p = oB50Phone_(m); o.e = m.email || ''; } }
+  }
+  var s = oPtSiteOf_(db, r.sid); Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+  return o;
+}
+function oPtPut_(db, tab, row, o) { oB4Col_(db, tab, 'Party'); db.update(tab, row, { Party: oCell_(JSON.stringify(o)) }); }
+function oPtStamp_(db, what, no) { // makePdf: an issued document fixes its address + contact (nothing before the upgrade added the column)
+  var t = OPT_[what]; if (!t || db.headers(t[0]).indexOf('Party') < 0) return;
+  var row = find(db.rows(t[0]), t[1], no); if (!row) return;
+  var r = oPtRefs_(db, t[0], row), old = oPtRead_(row);
+  if (old && old.id === r.cid) {
+    if (old.sid === r.sid) return;
+    var s = oPtSiteOf_(db, r.sid); Object.keys(s).forEach(function (k) { old[k] = s[k]; }); oPtPut_(db, t[0], row, old); return; // corrected to another site
+  }
+  var o = oPtMake_(db, t[0], row); if (o) oPtPut_(db, t[0], row, o);
+}
+function oPtCu_(rec, row) { // the customer / supplier as this document shows it
+  var p = oPtRead_(row); if (!rec || !p || p.id !== String(rec.CustID || rec.SupID || '')) return rec;
+  var o = {}; Object.keys(rec).forEach(function (k) { o[k] = rec[k]; });
+  o.Address = p.a; o.ContactPerson = p.c; o.Phone = p.p; o.Email = p.e; return o;
+}
+function oPtSite_(site, row) {
+  var p = oPtRead_(row); if (!site || !p || p.sid !== String(site.SiteID || '')) return site;
+  var o = {}; Object.keys(site).forEach(function (k) { o[k] = site[k]; });
+  o.Address = p.s; o.SiteRep = p.sr; o.SiteRepPhone = p.sp; return o;
+}
+function oPtMail_(rec, row) { // who an email goes to: the document's contact while still in use, else today's default
+  var p = oPtRead_(row); if (!rec || !p || p.id !== String(rec.CustID || rec.SupID || '') || !p.e) return rec;
+  var used = oPtAct_(rec, rec.SupID ? 'Suppliers' : 'Customers').c.some(function (c) { return String(c.email || '') === p.e; });
+  if (!used) return rec;
+  var o = {}; Object.keys(rec).forEach(function (k) { o[k] = rec[k]; }); o.Email = p.e; o.ContactPerson = p.c; return o;
+}
+// quote save: d.billAddr = the picked address, att = the Attention text. -> the Party to store
+function oPtPick_(db, prev, d, cid, sid, att) {
+  var cu = find(db.rows('Customers'), 'CustID', cid); if (!cu) return null;
+  var old = prev ? oPtRead_(prev) : null; if (old && old.id !== String(cid)) old = null;
+  if (!old && prev && String(prev.CustID) === String(cid)) old = oPtMake_(db, 'Quotes', prev, true);
+  var act = oPtAct_(cu, 'Customers'), main = oUncell_(cu.Address), a = old ? old.a : main;
+  if (d.billAddr != null && d.billAddr !== a) {
+    if (typeof d.billAddr !== 'string' || (d.billAddr !== main && act.a.indexOf(d.billAddr) < 0)) oFail_('BADINPUT|address');
+    a = d.billAddr;
+  }
+  att = String(att || '').trim();
+  var same = !!old && !!prev && att === oUncell_(prev.Attention).trim(), m = oPtFind_(act.all, att), p, e;
+  if (same) { p = old.p; e = old.e; }
+  else {
+    if (m && m.left) oFail_('BADINPUT|contact (marked as left)');
+    p = m ? oB50Phone_(m) : oUncell_(cu.Phone); e = m ? m.email || '' : oUncell_(cu.Email);
+  }
+  var o = { id: String(cid), a: a, c: att, p: p, e: e }, s = oPtSiteOf_(db, sid); Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+  return o;
+}
+function oPtKey_(o) { return o ? JSON.stringify([o.id, o.a, o.p, o.e]) : ''; }
+function oPtCustOut_(c) { // a customer for the quote form: + the addresses and contacts a new choice can use
+  var o = oQeCustOut_(c), act = oPtAct_(c, 'Customers');
+  o.addrs = act.a; o.cons = act.c.map(function (x) { return { v: oPtName_(x), phone: oB50Phone_(x), email: x.email || '' }; });
+  return o;
+}
+// one-time, safe to repeat: every existing document keeps what it prints today
+function oPtUp_(db) {
+  var out = [];
+  Object.keys(OPT_).forEach(function (w) {
+    var tab = OPT_[w][0], key = OPT_[w][1]; if (!db.hasTab(tab)) return;
+    oB4Col_(db, tab, 'Party');
+    var n = 0; db.rows(tab).forEach(function (row) { if (blank(row[key]) || !blank(row.Party)) return; var o = oPtMake_(db, tab, row, true); if (o) { db.update(tab, row, { Party: oCell_(JSON.stringify(o)) }); n++; } });
+    if (n) out.push(tab + ' ' + n);
+  });
+  if (out.length) log_(db, 'Upgrade B51', '', out.join('; '));
+  return out;
+}
+function upgradeB51Live() {
+  var env = oEnv_(), o = env.lock(function () { var db = env.db(); if (!db) throw new Error('BUSY'); return oPtUp_(db); });
+  SpreadsheetApp.flush(); Logger.log('B51: ' + (o.join('; ') || 'already up to date'));
 }
 // ======================================================================= M1 customers & projects (SC)
 function oCuSt_(c) { return String(c && c.Status == null ? '' : c.Status).trim() === 'Inactive' ? 'Inactive' : 'Active'; }
@@ -3834,7 +3950,8 @@ function oQSave_(token, d, cor) { // cor = {why} (B33: Correct quote on an accep
     if (!oIsDir_(oAcc_(L)) && !(d.prep == null || d.prep === '' || (typeof d.prep === 'string' && !!L.staff && d.prep === String(L.staff)))) oFail_('BADINPUT|prepared by'); // D2: own name only
     var x = oQeArgs_(db, d, q, env), was = q ? String(q.Status || 'Draft') : '', ty0 = q ? oQType_(q) : '', b4 = oB4Args_(d), b9 = oB9Arg_(d), d10 = oD10Arg_(db, d, q);
     if (cor) { b9 = null; d10 = null; } // B33: scaffold type / sector are not corrected here
-    if (q && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oB33Same_(cor, db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
+    var pt = oPtPick_(db, q, d, x.a.header.CustID, x.a.header.SiteID, oUncell_(x.a.header.Attention)), ptNew = !!q && oPtKey_(oPtRead_(q) || oPtMake_(db, 'Quotes', q, true)) !== oPtKey_(pt); // B51
+    if (q && !ptNew && x.pic === oQPicOf_(db, q) && !Object.keys(oB4Patch_(db, q, b4)).length && oB33Same_(cor, db, q, x, ty0)) { // W4g: nothing would change -> no row write, no Log, no refetch; the view from this lock's batch
       if (cor) oFail_('NOTHING');
       var o5 = { no: String(q.QuoteNo), rev: num(q.Rev), status: String(q.Status || 'Draft'), was: was, changed: false, ev: d.ev };
       if (oB9Put_(db, String(q.QuoteNo), b9)) { oCtLog_(db, 'Scaffold type', String(q.QuoteNo), b9 || 'cleared'); o5.ev = oQeEv_(db, must(db, 'Quotes', 'QuoteNo', String(q.QuoteNo))); } // B9: the type alone = no revision
@@ -3858,7 +3975,8 @@ function oQSave_(token, d, cor) { // cor = {why} (B33: Correct quote on an accep
     if (d2.headers('Quotes').indexOf('ValidityDays') >= 0) { var std = num(S(d2, 'QuoteValidityDays', 30)), v = x.days === std ? '' : x.days; if (String(q2.ValidityDays == null ? '' : q2.ValidityDays) !== String(v)) p.ValidityDays = v; }
     if (d2.headers('Quotes').indexOf('PicID') >= 0 && oQPicOf_(d2, q2) !== x.pic) p.PicID = x.pic; /* QP: the quote's picture */
     var bp = oB4Patch_(d2, q2, b4); Object.keys(bp).forEach(function (k) { p[k] = bp[k]; }); // B4: VAT / cash choice
-    var changed = !q || oQeEv_(d2, q2) !== d.ev || ('ValidityDays' in p) || ('PicID' in p) || Object.keys(bp).length > 0; // a save that changed nothing makes no new Rev
+    if (pt && JSON.stringify(oPtRead_(q2)) !== JSON.stringify(pt)) { oB4Col_(d2, 'Quotes', 'Party'); p.Party = oCell_(JSON.stringify(pt)); } // B51
+    var changed = !q || ptNew || oQeEv_(d2, q2) !== d.ev || ('ValidityDays' in p) || ('PicID' in p) || Object.keys(bp).length > 0; // a save that changed nothing makes no new Rev
     if (q && changed) oQPdfStale_(env, d2, ref, true); else if (rk) env.del(rk); // CR7 first, before any other write; CR10 record kept only for a change
     if (q && ty0 !== String(x.a.header.QuoteType)) { // CR11: another type = its standard terms (this quote's changes dropped)
       uiDelRows_(d2, 'QuoteTerms', qtRows_(d2, ref));
@@ -5168,7 +5286,7 @@ var ODE_T_ = { PO: ['Purchase order', 'POs', 'PONo', 'SupID'], Invoice: ['Invoic
 function oDeCust_(db, what, no) {
   var t = ODE_T_[what], r = find(db.rows(t[1]), t[2], no) || {}, id = t[3] ? String(r[t[3]] || '') : '';
   if (what === 'Challan') { var j = blank(r.JobNo) ? (blank(r.QuoteNo) ? null : find(db.rows('Quotes'), 'QuoteNo', r.QuoteNo)) : find(db.rows('Jobs'), 'JobNo', r.JobNo); id = j ? String(j.CustID || '') : ''; }
-  return (what === 'PO' ? find(db.rows('Suppliers'), 'SupID', id) : find(db.rows('Customers'), 'CustID', id)) || {}; // Batch 10: a PO goes to its supplier
+  return oPtMail_((what === 'PO' ? find(db.rows('Suppliers'), 'SupID', id) : find(db.rows('Customers'), 'CustID', id)) || {}, r); // Batch 10: a PO goes to its supplier; B51: the document's contact
 }
 function officeDocEmail(token, what, no, o) {
   var L = officeGate_(token, null), L0 = L, t = ODE_T_[typeof what === 'string' && oHas_(ODE_T_, what) ? what : oFail_('BADINPUT|document')], a0 = oAcc_(L0), env0 = oEnv_(), db0 = env0.db(); if (!db0) oFail_('BUSY');

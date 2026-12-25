@@ -1,0 +1,9 @@
+        // ---- B51 (25 Dec, harness only): default address / contact, chosen per document.
+        (function () { var LAST = '', EQ = function (n) { LAST = n; return eq.apply(this, arguments); }; try {
+          var F = function (fn) { try { fn(); return 'ok'; } catch (x) { return String(x.message).split('|').slice(0, 2).join('|'); } };
+          var A = function (o) { var a = { country: 'Bangladesh', area: o.area, district: 'Dhaka' }; if (o.main) a.main = true; if (o.old) a.old = true; return a; };
+          var x = oB50In_({ addresses: [A({ area: 'One' }), A({ area: 'Two' }), A({ area: 'Three', main: true, old: true })], contacts: [{ name: 'Old', main: true, left: true }, { name: 'Mid' }, { name: 'Newest' }] });
+          EQ('B51-1 a marked default moves to the newest one in use', x.flat.address + '|' + x.flat.contact, 'Two, Dhaka|Newest');
+          EQ('B51-2 a snapshot is shown only for its own customer', [oPtCu_({ CustID: 'C1', Address: 'now' }, { Party: '{"id":"C1","a":"then"}' }).Address, oPtCu_({ CustID: 'C2', Address: 'now' }, { Party: '{"id":"C1","a":"then"}' }).Address, oPtCu_({ CustID: 'C1', Address: 'now' }, {}).Address].join('|'), 'then|now|now');
+          EQ('B51-3 an Attention text finds its contact', [oPtFind_([{ name: 'Karim', title: 'PM' }], 'Karim, PM').name, oPtFind_([{ name: 'Karim' }], 'Karim').name, oPtFind_([{ name: 'Kar' }], 'Karim')].join('|'), 'Karim|Karim|');
+        } catch (x) { eq('B51 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();

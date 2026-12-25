@@ -709,6 +709,7 @@ function qf3Sig_(db, p) {
 // the email as proposed (panel: Email to client) — nothing is written
 function qf3Draft_(db, no) {
   var q = must(db, 'Quotes', 'QuoteNo', no), c = find(db.rows('Customers'), 'CustID', q.CustID) || {}, s = blank(q.SiteID) ? null : find(db.rows('Sites'), 'SiteID', q.SiteID);
+  if (typeof oPtMail_ === 'function') c = oPtMail_(c, q);
   var t = quoteTotals(db, no), rev = num(q.Rev), ref = no + (rev ? ' Rev ' + rev : ''), proj = s && !blank(s.Project) ? qfStr_(s.Project) : qfStr_(q.Subject);
   var who = qfStr_(q.Attention) || qfStr_(c.ContactPerson), m = qf3Mail_(), url = qfStr_(q.PDF), nm = '';
   var ps = qf3Signers_(db), def = qf3DefSigner_(db, q, m), sigs = { CO: qf3Sig_(db) }, froms = { CO: qf3From_(m).label };
