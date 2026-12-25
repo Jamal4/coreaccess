@@ -1618,6 +1618,7 @@ function oQeEv_(db, q) {
   var h = ['Rev', 'Status', 'QuoteType', 'CustID', 'SiteID', 'QuoteDate', 'AdvancePct', 'VATPct', 'Attention', 'Subject', 'PreparedBy', 'ValidityDays', 'YourRef', 'Notes', 'PicID', 'VATIncl', 'CashOK'].map(function (k) { var x = q[k]; return x instanceof Date ? x.getTime() : String(x == null ? '' : x); });
   if (oB9Sc_(q)) h.push(oB9Sc_(q)); // B9: only when set (the ev of every other quote stays as it was)
   if (oD10Sec_(q)) h.push('S:' + oD10Sec_(q)); // D10: the same way
+  var pk = oPtKey_(oPtRead_(q)); if (pk) h.push('P:' + pk); // B51: a picked address / contact change makes an older open form stale
   return oQHash_(JSON.stringify([h, L]));
 }
 // B37: an aluminium / tower set line carries its own Size text (QuoteLines.SizeText, typed by hand: the height); the item's Size is never used for it (it only said "set on quotation")
@@ -1825,7 +1826,9 @@ function oPtAct_(row, tab) { // the addresses / contacts in use, the default fir
 }
 function oPtFind_(list, att) { // the contact an Attention text names
   var t = String(att || '').trim().toLowerCase(); if (!t) return null;
-  return list.filter(function (c) { var n = String(c.name || '').trim().toLowerCase(); return n && (t === n || t === oPtName_(c).toLowerCase() || t.indexOf(n + ',') === 0); })[0] || null;
+  var full = list.filter(function (c) { return c.name && t === oPtName_(c).toLowerCase(); })[0]; if (full) return full; // the whole label first: two contacts may share a name
+  var by = list.filter(function (c) { var n = String(c.name || '').trim().toLowerCase(); return n && (t === n || t.indexOf(n + ',') === 0); });
+  return by.length === 1 ? by[0] : null;
 }
 function oPtRefs_(db, tab, row) { // -> {cid, sid, q: the quote behind it, sup}
   var quote = function (no) { return blank(no) ? null : find(db.rows('Quotes'), 'QuoteNo', no); }, job = function (no) { return blank(no) ? null : find(db.rows('Jobs'), 'JobNo', no); };

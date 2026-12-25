@@ -107,5 +107,7 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
   ok('P17 contact and address are dropdowns showing what the quote has', ad && at && ad.tagName === 'SELECT' && at.tagName === 'SELECT' && ad.value === 'Mirpur, Dhaka' && at.value === 'Sumi' && /as on this quote/.test(at.textContent), [ad && ad.value, at && at.value]);
   w.viewQuoteEdit(''); await wait(300); w.QE.q.type = 'Sale'; w.QE.q.cust = cid; w.qePartyNew(); w.qeDraw();
   ok('P18 a new quote is preset to the defaults', $('#qead2').value === 'Moved, Dhaka' && $('#qeat').value === 'Karim', [$('#qead2') && $('#qead2').value, $('#qeat') && $('#qeat').value]);
-  console.log('page-b51 ' + pass + '/' + (pass + fail)); if (global.ERRS) console.log(global.ERRS.slice(0, 5)); process.exit(0);
+  w.QE.d.customers.forEach(c => { if (c.id === cid) c.cons = []; }); w.QE.q.attention = 'Typed name'; w.qeDraw();
+  ok('P19 with no contacts the Attention text stays editable', $('#qeat').tagName === 'INPUT' && $('#qeat').value === 'Typed name', [$('#qeat').tagName, $('#qeat').value]);
+  console.log('page-b51 ' + pass + '/' + (pass + fail)); if (global.ERRS) console.log(global.ERRS.slice(0, 5)); process.exit(fail ? 1 : 0);
 })();

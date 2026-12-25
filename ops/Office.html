@@ -6053,8 +6053,8 @@ function qePartyHtml(c){
   var sel=function(id,list,cur,extra){var has=list.some(function(x){return x[0]===cur;});
     return '<select class="inp np" id="'+id+'">'+(cur&&!has?'<option value="'+esc(cur)+'" selected>'+esc(cur)+extra+'</option>':'')+(!cur&&!has?'<option value="" selected>—</option>':'')+
       list.map(function(x){return '<option value="'+esc(x[0])+'"'+(x[0]===cur?' selected':'')+'>'+esc(x[1])+'</option>';}).join('')+'</select>';};
-  return '<label class="fld"><span>Attention (contact)</span>'+(cons.length||q.attention?sel('qeat',cons.map(function(x){return [x.v,x.v+(x.phone?' · '+x.phone:'')];}),q.attention,' (as on this quote)')
-      :'<input class="inp np" id="qeat" value="" placeholder="Contact person" maxlength="80">')+'</label>'+
+  return '<label class="fld"><span>Attention (contact)</span>'+(cons.length?sel('qeat',cons.map(function(x){return [x.v,x.v+(x.phone?' · '+x.phone:'')];}),q.attention,' (as on this quote)')
+      :'<input class="inp np" id="qeat" value="'+esc(q.attention||'')+'" placeholder="Contact person" maxlength="80">')+'</label>'+
     (c?'<label class="fld"><span>Address</span>'+sel('qead2',addrs.map(function(a){return [a,a];}),q.billAddr||'',' (as on this quote)')+'</label>':'');
 }
 function qeCust(){var o=null;(QE.d.customers||[]).forEach(function(c){if(c.id===QE.q.cust)o=c;});return o;}

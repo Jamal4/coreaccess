@@ -6,4 +6,8 @@
           EQ('B51-1 a marked default moves to the newest one in use', x.flat.address + '|' + x.flat.contact, 'Two, Dhaka|Newest');
           EQ('B51-2 a snapshot is shown only for its own customer', [oPtCu_({ CustID: 'C1', Address: 'now' }, { Party: '{"id":"C1","a":"then"}' }).Address, oPtCu_({ CustID: 'C2', Address: 'now' }, { Party: '{"id":"C1","a":"then"}' }).Address, oPtCu_({ CustID: 'C1', Address: 'now' }, {}).Address].join('|'), 'then|now|now');
           EQ('B51-3 an Attention text finds its contact', [oPtFind_([{ name: 'Karim', title: 'PM' }], 'Karim, PM').name, oPtFind_([{ name: 'Karim' }], 'Karim').name, oPtFind_([{ name: 'Kar' }], 'Karim')].join('|'), 'Karim|Karim|');
+          var two = [{ name: 'Alice', title: 'Manager' }, { name: 'Alice', title: 'Buyer' }];
+          EQ('B51-4 two contacts with one name: the whole label decides, the name alone picks neither', [oPtFind_(two, 'Alice, Buyer').title, oPtFind_(two, 'Alice')].join('|'), 'Buyer|');
+          var db0 = { rows: function () { return []; }, hasTab: function () { return false; } }, ev = function (a) { return oQeEv_(db0, a == null ? { QuoteNo: 'x' } : { QuoteNo: 'x', Party: JSON.stringify({ id: 'C1', a: a, s: 'site' }) }); };
+          EQ('B51-5 another picked address changes the edit version, the same one does not', [ev('One') === ev('One'), ev('One') !== ev('Two'), ev('One') !== ev(null)].join('|'), 'true|true|true');
         } catch (x) { eq('B51 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();
