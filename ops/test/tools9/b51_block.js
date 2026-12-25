@@ -10,4 +10,7 @@
           EQ('B51-4 two contacts with one name: the whole label decides, the name alone picks neither', [oPtFind_(two, 'Alice, Buyer').title, oPtFind_(two, 'Alice')].join('|'), 'Buyer|');
           var db0 = { rows: function () { return []; }, hasTab: function () { return false; } }, ev = function (a) { return oQeEv_(db0, a == null ? { QuoteNo: 'x' } : { QuoteNo: 'x', Party: JSON.stringify({ id: 'C1', a: a, s: 'site' }) }); };
           EQ('B51-5 another picked address changes the edit version, the same one does not', [ev('One') === ev('One'), ev('One') !== ev('Two'), ev('One') !== ev(null)].join('|'), 'true|true|true');
+          var mk = function (k) { var T = { Customers: [{ CustID: 'C1', ContactPerson: 'Beth', Phone: '222', Email: 'b@x.co', Address: 'Road' }], Sites: [], Quotes: [{ QuoteNo: 'q', CustID: 'C1', SiteID: '', Attention: 'Alex', Party: JSON.stringify({ id: 'C1', a: 'Road', c: 'Alex', p: '111', e: 'a@x.co', k: k }) }] };
+            var o = oPtMake_({ rows: function (t) { return T[t] || []; } }, 'Proformas', { CustID: 'C1', QuoteNo: 'q' }); return [o.c, o.p, o.e].join(' '); };
+          EQ('B51-6 a removed contact is not carried to a new document, typed Attention text is', [mk(1), mk(0)].join('|'), 'Beth 222 b@x.co|Alex 111 a@x.co');
         } catch (x) { eq('B51 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();
