@@ -17,6 +17,14 @@
             pinHeads_('x', [0], { texts: ['2.  TERMS'], tables: [0] });
             EQ('B52-11 headings and short tables are kept with what follows', got.map(function (r) { var k = Object.keys(r)[0]; return k === 'updateParagraphStyle' ? 'keep' + r[k].range.startIndex : k; }).join(), 'pinTableHeaderRows,updateTableRowStyle,keep1,keep12');
             Docs = had || undefined; })();
+          (function () { var ql = quoteLines; quoteLines = function () { return [{ Qty: 10, Rate: 100, Months: 4 }, { Qty: 1, Rate: 500, Months: '' }, { Qty: 2, Rate: 50, Months: 0.5 }]; };
+            try { EQ('B52-13 rental = one month of the lines; other types = the subtotal; no lines = still to fill', [qtLineAmt_(null, { QuoteType: 'Rental' }), qtLineAmt_(null, { QuoteType: 'Project' }), (quoteLines = function () { return []; }, qtLineAmt_(null, { QuoteType: 'Project' }))].join('|'), '1,550|4,550|[amount]'); }
+            finally { quoteLines = ql; } })();
+          (function () { var had = typeof Docs === 'undefined' ? null : Docs, got = null, P = function (a, b, t) { return { startIndex: a, endIndex: b, paragraph: { elements: [{ textRun: { content: t + '\n' } }] } }; };
+            Docs = { Documents: { get: function () { return { body: { content: [P(1, 5, 'x'), P(5, 9, '9.  ACCEPTANCE'), { startIndex: 9, endIndex: 20, table: { tableRows: [{ tableCells: [{ content: [{ startIndex: 12, endIndex: 15 }] }] }] } }, P(20, 25, 'Company seal'), P(25, 30, 'return')] } }; }, batchUpdate: function (r) { got = r.requests; } } };
+            pinHeads_('x', [], { texts: [], tables: [], from: '9.  ACCEPTANCE' });
+            EQ('B52-14 the acceptance section is held together from its heading to the last line', got.filter(function (r) { return r.updateParagraphStyle; }).map(function (r) { return r.updateParagraphStyle.range.startIndex; }).join(), '5,12,20');
+            Docs = had || undefined; })();
           EQ('B52-9 no Per column; a per-kg line prints kg as its unit', G.cols.map(function (c) { return c.h; }).join() + '|' + G.rows.map(function (r) { return r[6]; }).join(), 'No.,Item,Specification,Unit wt (kg),Qty,Total wt (kg),Unit,Rate (BDT),Amount (BDT)|kg / month,pc');
           EQ('B52-10 Item and Specification the same width', G.cols[1].w === G.cols[2].w && G.cols[1].w > 60, true);
         } catch (x) { eq('B52 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();

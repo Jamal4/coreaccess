@@ -1167,7 +1167,7 @@ var OQ_NEED_ = { dept: 'SC', level: 1 }, OQ_WRITE_ = { dept: 'SC', level: 2 };
 var OQ_TOK_ = { AdvancePct: 'AdvancePct', PaymentDays: 'PaymentDays', ValidityDays: 'ValidityDays', LateInterestPct: 'LateInterest', MinMonths: 'MinMonths', NoticeDays: 'NoticeDays', PartPeriodRule: 'PartPeriod',
   HourRate: 'HourRate', DayHours: 'DayHours', OTMult: 'OTMult', MobFeet: 'MobFeet', BillCycle: 'BillCycle' }; // B39: the last five = Manpower / Subcontract quotes
 var OQ_LIM_ = { AdvancePct: [0, 100], PaymentDays: [1, 365], ValidityDays: [1, 365], LateInterestPct: [0, 10], MinMonths: [1, 60], NoticeDays: [0, 90], HourRate: [1, 100000], DayHours: [1, 24], OTMult: [1, 5], MobFeet: [0, 5000] };
-var OQ_FIXED_ = { PeriodDays: 'Hire month (days)', BillingSchedule: 'Billing schedule', OTRate: 'Overtime rate per hour (worked out)', DayRate: 'Day rate (hourly rate × paid hours, worked out)' };
+var OQ_FIXED_ = { LineAmount: 'Amount from the quote lines', PeriodDays: 'Hire month (days)', BillingSchedule: 'Billing schedule', OTRate: 'Overtime rate per hour (worked out)', DayRate: 'Day rate (hourly rate × paid hours, worked out)' };
 var OQ_PH_ = /\[(?!to fill in Settings\]|verify with accountant\])[^\]"]*\]/g; // as makePdf counts them (any length, newlines, empty too)
 var OQ_CLOSED_ = ['Lost', 'Expired', 'Cancelled'];
 var OQ_ACT_ = ''; // the office login acting now (log + UpdatedBy), else the Google user
@@ -1302,6 +1302,7 @@ function oQView_(db, env, q, L) {
   db.rows('Items').forEach(function (i) { items[String(i.ItemCode)] = i; });
   var stf = blank(q.PreparedBy) ? null : find(db.rows('Staff'), 'StaffID', q.PreparedBy), d0 = oQDn_(q.QuoteDate);
   var vd = qtHas_(q, 'ValidityDays') ? num(q.ValidityDays) : num(S(db, 'QuoteValidityDays', 30));
+  if (!M) T.view.vars.forEach(function (v) { if (v.k === 'LineAmount') v.tok = '—'; });
   var lines = oQLines_(db, no).map(function (l, i) {
     var it = items[String(l.ItemCode)] || {}, dim = typeof qfDimTxt_ === 'function' ? qfDimTxt_(l) : '';
     var o = { n: num(l.LineNo) || i + 1, desc: String(l.Description || it.Name || ''), size: oQeSizeOf_(l, items), unit: String(l.Unit || ''), qty: num(l.Qty),
@@ -9001,7 +9002,7 @@ function selfTestOffice() {
         eq('O196 list: any SC level, 4 quotes, read only for SC View, amounts sent', L1.rows.length + ':' + L1.can + ':' + L1.money + ':' + (typeof L1.rows[0].total), '4:false:true:number');
         eq('O197 list refused for yard / bad token; Sales can write', [err(function () { officeQuoteList(tY); }), err(function () { officeQuoteList('x'); }), officeQuoteList(tS).can].join(), 'NOACCESS,NOSESSION,true');
         var v1 = G(tV), r1 = L1.rows.filter(function (r) { return r.no === Q1; })[0];
-        eq('O198 Rental fields (page names) + fixed tokens', v1.terms.vars.map(function (x) { return x.k + (x.kind === 'fixed' ? '*' : ''); }).join(), 'AdvancePct,PaymentDays,ValidityDays,LateInterest,MinMonths,NoticeDays,PartPeriod,PeriodDays*,BillingSchedule*');
+        eq('O198 Rental fields (page names) + fixed tokens', v1.terms.vars.map(function (x) { return x.k + (x.kind === 'fixed' ? '*' : ''); }).join(), 'AdvancePct,PaymentDays,ValidityDays,LateInterest,MinMonths,NoticeDays,PartPeriod,PeriodDays*,BillingSchedule*,LineAmount*');
         eq('O199 Sale has no hire fields', G(tV, Q2).terms.vars.filter(function (x) { return x.kind !== 'fixed'; }).length, 4);
         eq('O200 clause text {Token} on the page, never {{ }}', j(G(tV, Q2).terms.secs).indexOf('{{') < 0 && /\{PaymentDays\}/.test(j(G(tV, Q2).terms.secs)), true);
         eq('O201 list + view agree on fill / changed (min hire 2 = 1 change, 8 [ ] to fill)', [r1.fill, r1.changed, v1.fill, v1.changed].join(), '8,1,8,1');
@@ -9602,8 +9603,6 @@ function selfTestOffice() {
 // The terms' [ ] fill-ins are filled from what the quote already says (lines, 📐 measure, project, scaffold type) and from
 // HR › Settings defaults; nothing is guessed (a price, a date or an unknown stays red). Fill all = every fill-in in one save.
 OB15_F_.push(['StartWorkingDays', 'hire', 'Start within (working days)', 'i', 0, 365, 'Fills "within [__] working days" (Programme / Delivery) on new quotes. 0 = leave it to fill by hand.'],
-  ['SecurityDepositTk', 'hire', 'Security deposit (Tk)', 'n', 0, 1e9, 'Fills the security deposit "BDT [amount]" on new Rental / Project quotes. 0 = leave it to fill by hand.'],
-  ['CancelMinChargeTk', 'hire', 'Minimum cancellation charge (Tk)', 'n', 0, 1e9, 'Fills "a minimum charge of BDT [amount]" on new Rental / Project quotes. 0 = leave it to fill by hand.'],
   ['ReturnHandlingPct', 'hire', 'Sale returns handling charge (%)', 'n', 0, 100, 'Fills "a handling charge of [__]%" on new Sale quotes. 0 = leave it to fill by hand.']);
 var OB22_NOFILL_ = ['to fill in Settings', 'verify with accountant'];
 var OB22_SYS_ = { 'Ringlock scaffold': 'Ringlock scaffolding', 'Tubular scaffold': 'Tube and coupler scaffolding', 'Frame scaffold': 'Frame scaffolding', 'Aluminium scaffold': 'Aluminium mobile towers' };
@@ -9624,7 +9623,7 @@ function oB22Ctx_(db, q) {
   var sc = oB9Sc_(q), ty = oQType_(q), works;
   if (ty === 'Rental' || ty === 'Sale') works = (sc ? sc.toLowerCase().replace('scaffold', 'scaffolding') : 'scaffolding') + (ty === 'Sale' ? ' supplied' : ' on hire') + (proj ? ' for ' + proj : '');
   else works = ds.length ? ds.slice(0, 3).join('; ') + (ds.length > 3 ? ' and ' + (ds.length - 3) + ' more item' + (ds.length > 4 ? 's' : '') : '') + (proj ? ' — ' + proj : '') : '';
-  return { proj: proj, area: area, vol: vol, h: h, sc: sc, works: works.charAt(0).toUpperCase() + works.slice(1) };
+  return { amt: qtLineAmt_(db, q) !== '[amount]', proj: proj, area: area, vol: vol, h: h, sc: sc, works: works.charAt(0).toUpperCase() + works.slice(1) };
 }
 // one fill-in -> its value ('' = stays to fill)
 function oB22One_(db, C, what, ctx) {
@@ -9644,24 +9643,21 @@ function oB22One_(db, C, what, ctx) {
     if (/handling charge/.test(cx)) { var p = oB22Set_(db, 'ReturnHandlingPct'); return p ? oB22Nm_(p) : ''; }
     return '';
   }
-  if (lw === 'amount') {
-    if (/security deposit/.test(cx)) { var s = oB22Set_(db, 'SecurityDepositTk'); return s ? oB22Tk_(s) : ''; }
-    if (/minimum charge/.test(cx)) { var m = oB22Set_(db, 'CancelMinChargeTk'); return m ? oB22Tk_(m) : ''; }
-  }
+  if (lw === 'amount') return C.amt ? '{LineAmount}' : ''; // B52 r7: a token, so it follows later line edits
   return '';
 }
 // {clauseId: [value per fill-in, in order]} for every clause still holding a fill-in (page text, {Key} tokens)
-function oB22Sug_(db, q, T) {
+function oB22Sug_(db, q, T, auto) { // auto: the save may write the {LineAmount} token; the page's suggestions never hold one
   var C = oB22Ctx_(db, q), out = {};
   T.view.secs.forEach(function (s) { s.cl.forEach(function (c) {
     if (c.st === 'removed') return; var hs = oB22Hits_(c.text); if (!hs.length) return;
-    out[c.id] = hs.map(function (h) { var v = oB22One_(db, C, h.what, c.text.slice(Math.max(0, h.at - 90), h.at + h.len + 60)); return /[\[\]{}"]/.test(v) ? '' : String(v).slice(0, 200); });
+    out[c.id] = hs.map(function (h) { var v = oB22One_(db, C, h.what, c.text.slice(Math.max(0, h.at - 90), h.at + h.len + 60)); return /[\[\]{}"]/.test(v) && !(auto && v === '{LineAmount}') ? '' : String(v).slice(0, 200); });
   }); });
   return out;
 }
 function oB22Put_(text, vals) { var hs = oB22Hits_(text), t = String(text); for (var i = hs.length - 1; i >= 0; i--) if (vals[i]) t = t.slice(0, hs[i].at) + vals[i] + t.slice(hs[i].at + hs[i].len); return t; }
 function oB22Auto_(db, q, T) { // the clause changes auto-fill makes (only fill-ins with a value)
-  var sg = oB22Sug_(db, q, T), ops = [];
+  var sg = oB22Sug_(db, q, T, true), ops = [];
   T.view.secs.forEach(function (s) { s.cl.forEach(function (c) { var v = sg[c.id]; if (!v || !v.some(Boolean)) return; ops.push({ k: 'clause', id: c.id, text: oB22Put_(oUncell_(c.text), v) }); }); });
   return ops;
 }

@@ -52,11 +52,21 @@
             var tv = function () { return oQTv_(db, oQRow_(db, no)); };
             var e1 = E(function () { rc(); officeQuoteTerm(tS, no, tv(), { k: 'auto' }); });
             rc(); var g = officeSetGet(tD), keys = g.f.filter(function (x) { return x.g === 'hire'; }).map(function (x) { return x.k; });
-            rc(); officeSetSave(tD, { ev: g.ev, v: { SecurityDepositTk: '150000', CancelMinChargeTk: '25000', StartWorkingDays: '5' } });
-            rc(); var r = officeQuoteTerm(tS, no, tv(), { k: 'auto' });
-            EQ('B22-4/5 Settings › Hire defaults has start days, deposit, minimum charge, handling %; auto with nothing to work out = NOAUTO; after the settings: deposit 1,50,000 + minimum 25,000 filled in one go',
-              [['StartWorkingDays', 'SecurityDepositTk', 'CancelMinChargeTk', 'ReturnHandlingPct'].every(function (k) { return keys.indexOf(k) >= 0; }), e1, U(cl(r, 'TC-B22-4').text), U(cl(r, 'TC-B22-8').text), v1.fill - r.fill].join('|'),
-              'true|NOAUTO|Before mobilisation the client shall provide a security deposit of BDT 1,50,000, returned on final settlement.|Inspections at weekly intervals; minimum charge of BDT 25,000 on cancellation.|4');
+            rc(); var r = officeQuoteGet(tS, no);
+            EQ('B22-4/5 Settings › Hire defaults has start days and handling %, no deposit / minimum charge (B52 r7: from the lines); auto with nothing to work out = NOAUTO; the save had filled both amounts',
+              [['StartWorkingDays', 'ReturnHandlingPct'].every(function (k) { return keys.indexOf(k) >= 0; }), keys.indexOf('SecurityDepositTk') + keys.indexOf('CancelMinChargeTk'), e1, U(cl(r, 'TC-B22-4').text), U(cl(r, 'TC-B22-8').text), v1.fill - r.fill].join('|'),
+              'true|-2|NOAUTO|Before mobilisation the client shall provide a security deposit of BDT {LineAmount}, returned on final settlement.|Inspections at weekly intervals; minimum charge of BDT {LineAmount} on cancellation.|2');
+          });
+          T(function () {
+            var amt = function (v) { return v.terms.vars.filter(function (x) { return x.k === 'LineAmount'; })[0].tok; };
+            var lines = function (qty) { return base().lines.map(function (l, i) { return i ? Object.assign({}, l, { qty: qty }) : l; }); };
+            var save = function (qty) { rc(); var F = officeQuoteForm(tS, no).quote; return officeQuoteSave(tS, base({ no: no, ev: F.ev, subject: 'B22 auto 2', lines: lines(qty) })).view; };
+            rc(); var a1 = amt(officeQuoteGet(tS, no)), v2 = save(4), a2 = amt(v2), spec = JSON.stringify(PDF_SPECS.Quote(db, no).blocks);
+            rc(); officeQuoteTerm(tS, no, oQTv_(db, oQRow_(db, no)), { k: 'clause', id: 'TC-B22-4', text: 'Deposit of BDT 5,000 applies.' });
+            var v3 = save(2);
+            EQ('B52-12 "BDT [amount]" reads the lines, follows an edit, prints; a typed figure stays',
+              [a1, a2, spec.indexOf('security deposit of BDT 30,800,') >= 0, U(cl(v3, 'TC-B22-4').text), amt(v3)].join('|'),
+              '20,800|30,800|true|Deposit of BDT 5,000 applies.|20,800');
           });
           T(function () {
             rc(); var q0 = oQRow_(db, no); db.update('Quotes', q0, { Status: 'Sent' });

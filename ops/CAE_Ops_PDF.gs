@@ -211,8 +211,7 @@ function specQuote(db, quoteNo) {
   // acceptance page
   var accNo = secs.length && /^\d+$/.test(secs[secs.length - 1].no) ? (num(secs[secs.length - 1].no) + 1) + '.  ' : '';
   var encl = type === 'Sale' ? 'Our purchase order and advance payment are enclosed.' : (type === 'Service' || type === 'Manpower' || type === 'Subcontract') ? 'Our work order and advance payment are enclosed.' : 'Our work order, advance payment and security deposit are enclosed.';
-  b.push({ t: 'page' });
-  b.push({ t: 'h', text: accNo + 'ACCEPTANCE' });
+  b.push({ t: 'h', text: accNo + 'ACCEPTANCE', whole: true }); // B52 r7: no forced new page
   b.push({ t: 'p', text: 'We accept Quotation No. ' + no + ' dated ' + longDate(q.QuoteDate) + ', including all its terms and conditions, and authorise Core Access Engineering Ltd. to proceed. ' + encl, size: 9, after: 6 });
   if (hireType) b.push({ t: 'p', text: 'Optional engineering services selected (tick):   ☐ Design calculations and certified drawings (Singapore PE firm)     ☐ On-site PE verification (Bangladesh-registered PE)     ☐ None', size: 8.5, after: 8 });
   b.push({ t: 'sig', cols: [{ head: 'For the client', rows: [['Company', ''], ['Signature', ''], ['Name', ''], ['Designation', '']] }, { head: ' ', rows: [['Date', ''], [type === 'Sale' ? 'PO no.' : 'Work order no.', ''], ['Client BIN', ''], ['Phone', '']] }] });
@@ -542,6 +541,7 @@ function renderInto(doc, spec, co) {
     var next = spec.blocks[at + 1], text = segs_(b.text || '').map(function (s) { return s[0]; }).join('').trim();
     if (b.t === 'h' || (b.t === 'p' && next && (next.t === 'grid' || next.t === 'sig' || next.t === 'seal' || next.t === 'kv' || /:$/.test(text) || /^(We trust|Yours faithfully)/.test(text) || (next.t === 'p' && /^Yours faithfully/.test(segs_(next.text || '')[0][0]))))) keep.texts.push(text);
     if (b.head) keep.texts.push(String(b.head).trim());
+    if (b.whole) keep.from = String(b.text).trim();
     if (b.t === 'sig' && b.cols.length === 1) keep.texts.push(String(b.cols[0].head).trim());
     if (b.t === 'sums' || b.t === 'sig' || b.t === 'kv' || (b.t === 'grid' && b.rows.length <= 5)) for (var j = was; j < tables(); j++) keep.tables.push(j); });
   spec.heads = heads; spec.keep = keep;
@@ -558,12 +558,18 @@ function pinHeads_(docId, at, keep) {
   try {
     var all = Docs.Documents.get(docId, { fields: 'body(content(startIndex,endIndex,paragraph(elements(textRun(content))),table(rows,tableRows(tableCells(content(startIndex,endIndex))))))' }).body.content;
     var tables = all.filter(function (c) { return c.table; }), reqs = [];
+    var textOf = function (c) { return ((c.paragraph && c.paragraph.elements) || []).map(function (e) { return (e.textRun && e.textRun.content) || ''; }).join('').trim(); };
     var hold = function (from, to) { reqs.push({ updateParagraphStyle: { range: { startIndex: from, endIndex: to }, paragraphStyle: { keepWithNext: true, keepLinesTogether: true }, fields: 'keepWithNext,keepLinesTogether' } }); };
     (at || []).forEach(function (i) { if (tables[i]) reqs.push({ pinTableHeaderRows: { tableStartLocation: { index: tables[i].startIndex }, pinnedHeaderRowsCount: 1 } }); });
     tables.forEach(function (t) { reqs.push({ updateTableRowStyle: { tableStartLocation: { index: t.startIndex }, tableRowStyle: { preventOverflow: true }, fields: 'preventOverflow' } }); });
     if (keep) {
-      all.forEach(function (c) { if (!c.paragraph) return; var t = (c.paragraph.elements || []).map(function (e) { return (e.textRun && e.textRun.content) || ''; }).join('').trim(); if (t && keep.texts.indexOf(t) >= 0) hold(c.startIndex, c.endIndex); });
+      all.forEach(function (c) { if (!c.paragraph) return; var t = textOf(c); if (t && keep.texts.indexOf(t) >= 0) hold(c.startIndex, c.endIndex); });
       keep.tables.forEach(function (i) { var rows = tables[i] && tables[i].table.tableRows || []; rows.slice(0, -1).forEach(function (r) { (r.tableCells || []).forEach(function (cl) { (cl.content || []).forEach(function (p) { hold(p.startIndex, p.endIndex); }); }); }); });
+      var from = -1; all.forEach(function (c, i) { if (keep.from && c.paragraph && textOf(c) === keep.from) from = i; }); // B52 r7: the last section, every line with the next
+      if (from >= 0) all.slice(from).forEach(function (c, i, part) {
+        if (c.table) (c.table.tableRows || []).forEach(function (r) { (r.tableCells || []).forEach(function (cl) { (cl.content || []).forEach(function (p) { hold(p.startIndex, p.endIndex); }); }); });
+        else if (c.paragraph && i < part.length - 1) hold(c.startIndex, c.endIndex);
+      });
     }
     if (reqs.length) Docs.Documents.batchUpdate({ requests: reqs }, docId);
   } catch (e) { console.log('B52 page breaks not set: ' + e); }
