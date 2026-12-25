@@ -1908,7 +1908,8 @@ function oPtPick_(db, prev, d, cid, sid, att) {
     p = m ? oB50Phone_(m) : oUncell_(cu.Phone); e = m ? m.email || '' : oUncell_(cu.Email);
   }
   var o = { id: String(cid), a: a, c: att, p: p, e: e }, s = oPtSiteOf_(db, sid);
-  if (same ? old.k || m : m) o.k = 1; // Attention names a contact on the record (not free text) Object.keys(s).forEach(function (k) { o[k] = s[k]; });
+  if (same ? old.k || m : m) o.k = 1; // Attention names a contact on the record (not free text)
+  Object.keys(s).forEach(function (k) { o[k] = s[k]; });
   return o;
 }
 function oPtKey_(o) { return o ? JSON.stringify([o.id, o.a, o.p, o.e]) : ''; }

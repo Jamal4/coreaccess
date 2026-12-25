@@ -13,4 +13,7 @@
           var mk = function (k) { var T = { Customers: [{ CustID: 'C1', ContactPerson: 'Beth', Phone: '222', Email: 'b@x.co', Address: 'Road' }], Sites: [], Quotes: [{ QuoteNo: 'q', CustID: 'C1', SiteID: '', Attention: 'Alex', Party: JSON.stringify({ id: 'C1', a: 'Road', c: 'Alex', p: '111', e: 'a@x.co', k: k }) }] };
             var o = oPtMake_({ rows: function (t) { return T[t] || []; } }, 'Proformas', { CustID: 'C1', QuoteNo: 'q' }); return [o.c, o.p, o.e].join(' '); };
           EQ('B51-6 a removed contact is not carried to a new document, typed Attention text is', [mk(1), mk(0)].join('|'), 'Beth 222 b@x.co|Alex 111 a@x.co');
+          var T7 = { Customers: [{ CustID: 'C1', Address: 'Road', Phone: '222' }], Sites: [{ SiteID: 'S1', Address: 'Plot 9', SiteRep: 'Rep', SiteRepPhone: '333' }] };
+          var pk = oPtPick_({ rows: function (t) { return T7[t] || []; } }, null, {}, 'C1', 'S1', '');
+          EQ('B51-7 a quote pick keeps the site address, representative and phone', [pk.sid, pk.s, pk.sr, pk.sp].join('|'), 'S1|Plot 9|Rep|333');
         } catch (x) { eq('B51 block ran to the end (after ' + LAST + ')', String(x && x.stack || x), 'no error'); } })();
