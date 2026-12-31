@@ -4197,7 +4197,7 @@ function oQePdfGrid_(db, no, spec) {
   if (!g) return spec;
   var items = {}, lines = oQLines_(db, no).filter(function (l) { return l.Selected === 'Yes' || l.Optional === 'Yes'; }), more = false;
   db.rows('Items').forEach(function (i) { items[String(i.ItemCode)] = i; });
-  g.cols = [{ h: 'No.', w: 24, al: 'C' }, { h: 'Description', w: 160 }, { h: 'Size', w: 70 }, { h: 'Qty', w: 36, al: 'R' }, { h: 'Unit', w: 50 }, { h: 'Rate (BDT)', w: 57, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
+  g.cols = [{ h: 'No.', w: 30, al: 'C' }, { h: 'Description', w: 154 }, { h: 'Size', w: 70 }, { h: 'Qty', w: 36, al: 'R' }, { h: 'Unit', w: 50 }, { h: 'Rate (BDT)', w: 57, al: 'R' }, { h: 'Amount (BDT)', w: 85, al: 'R' }];
   g.rows = lines.map(function (l, i) {
     var amt = lineAmt(l), off = l.Selected !== 'Yes', m = blank(l.Months) ? 0 : num(l.Months), ms = typeof isMilestone === 'function' && isMilestone(l);
     var u = dash(l.Unit) + (ms ? ' (stages)' : m > 0 ? ' / month' : String(l.Billing) === 'Daily' ? ' / day' : String(l.Billing) === 'Weekly' ? ' / week' : '') + (m > 1 && !ms ? ' × ' + qtyTxt(m) : '');
