@@ -5,6 +5,7 @@
 4. Repo mirror: `ops/plan/` in Jamal4/coreaccess holds the same files (project: `claude/ops/plan/`) — keep both equal at each commit.
 
 ## LOCKED (short — details in the archive)
+- **B53 quote item photo beside the description + 5 new items LIVE 31 Dec 2026**: main deployment = **V216** (`3e3e472`; rollback V214; TEST V215; PR #101). Website has the 5 items (PR #100). Harness 2136 / 0.
 - **B52 material weights, price per piece / per kg, Item = name + Specification, pick-or-Add items LIVE 25 Dec 2026**: main deployment = **V214** (`8b954d1`; rollback V205; TEST V213). `upgradeB52Live` run (columns already there, formulas refilled), speed cache cleared. Harness 2136 / 0, 43 page files at r8 (b32, b52, ar rerun after r9 / r10). CodeRabbit 4 runs. Apps Script versions: 18 (old ones not deleted yet).
 - **B51b CodeRabbit fixes LIVE 25 Dec 2026**: main deployment = **V205** (`7b8a624`; rollback V201; TEST V204). `upgradeB51Live` run (contact marks 13), speed cache cleared. PR #94 merged. Harness 2119 / 0, 42 page tests. Apps Script versions kept: 197-205 (9; user chose not to delete 197-200 yet).
 - **B51 default address / contact, picked per document LIVE 25 Dec 2026**: main deployment = **V201** (`e16e5f8`; rollback V199; TEST V200). Issued documents keep their address and contact (column Party). Customer addresses split (8 of 9; Adrian left as written). Harness 2113 / 0, pg_b51 18/18. Versions kept: 5.
