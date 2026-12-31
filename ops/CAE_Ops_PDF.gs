@@ -491,7 +491,7 @@ var BLOCKS_ = {
     });
     var tb = table_(body, [head].concat(rows), b.cols.map(function (c) { return c.w; }), b.pad ? { pad: b.pad } : undefined);
     if (b.pics && b.pics.length && typeof oSgImgAt_ === 'function') b.pics.forEach(function (f, i) { /* B2: the item's photo at the start of its line's cell; a file that can't be read = no photo (the PDF is still made) */
-      if (f && i < b.rows.length) { try { var cl = tb.getCell(i + 1, b.picCol || 1); if (!(String(f).indexOf('b9:') !== 0 && typeof oSgTileAt_ === 'function' && oSgTileAt_(cl, f, b.picW || 40, b.picH || 30))) oSgImgAt_(cl.getChild(0).asParagraph(), f, b.picW || 40, b.picH || 30); } catch (e) { /* no photo */ } } // B21: quote item photos in a white tile
+      if (f && i < b.rows.length) { try { oSgImgAt_(tb.getCell(i + 1, b.picCol || 1).getChild(0).asParagraph(), f, b.picW || 36, b.picH || 36); } catch (e) { /* no photo */ } } // B53: photo in the text's own line (beside it, wraps below when full); its light border is part of the picture file
     });
   },
   sums: function (body, b) {

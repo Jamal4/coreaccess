@@ -4514,21 +4514,6 @@ function oSgImgAt_(p, fileId, w, h) { // B2: a small photo put at the start of p
     return true;
   } catch (e) { return false; }
 }
-function oSgTileAt_(cell, fileId, w, h) { // B21 (user 30 Nov): a quote line's item photo in a white tile (thin black border, padding) above the line's text; false = not done (inline photo then)
-  if (!fileId || OSG_NOIMG_ || !cell || typeof cell.insertTable !== 'function') return false;
-  var bl = null, t = null;
-  try { var d = oSgDrv_(); bl = (d.thumb && d.thumb(fileId)) || d.blob(fileId); } catch (e) { bl = null; }
-  if (!bl) return false;
-  OSG_IMGUSED_ = true;
-  try {
-    t = cell.insertTable(0, [['']]); t.setBorderWidth(0.5); t.setBorderColor('#000000'); t.setColumnWidth(0, w + 8);
-    var c = t.getCell(0, 0); c.setBackgroundColor('#FFFFFF'); c.setPaddingTop(3); c.setPaddingBottom(3); c.setPaddingLeft(4); c.setPaddingRight(4);
-    var p = c.getChild(0).asParagraph(); p.setSpacingBefore(0); p.setSpacingAfter(0); p.setLineSpacing(1); p.setAlignment(DocumentApp.HorizontalAlignment.CENTER);
-    var im = p.insertInlineImage(0, bl), iw = im.getWidth(), ih = im.getHeight(), k = Math.min(w / iw, h / ih, 1);
-    im.setWidth(Math.max(1, Math.round(iw * k))).setHeight(Math.max(1, Math.round(ih * k)));
-    return true;
-  } catch (e) { try { if (t) t.removeFromParent(); } catch (x) { /* left as it is */ } return false; }
-}
 // B23b (user 1 Dec 21:45 "the whole sign block should stay in the same page, not split"): a table row runs across a page
 // at a line break (live: the heading stayed at the foot of page 1); DocumentApp has no "keep together" and the Docs API is
 // off in this project. A row whose other cell holds ONE picture as tall as the block has no line break to split at, so Docs
