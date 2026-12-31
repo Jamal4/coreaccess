@@ -6432,7 +6432,7 @@ function qeRowsHtml(){
       (W?'<td class="wt">'+(qeMat(l)?'<input class="c n" data-f="kg" inputmode="decimal" value="'+esc(l.kg)+'" aria-label="Line '+(i+1)+' unit weight in kg">':'')+'</td>':'')+
       '<td class="q"><input class="c n" data-f="qty" inputmode="decimal" value="'+esc(l.qty)+'"'+(l.basis==='lump'||l.dim?' readonly':'')+' aria-label="Line '+(i+1)+' quantity"></td>'+
       (W?'<td class="tw r" data-tw>'+(qeMat(l)?qeKgTxt(qeTw(l)):'—')+'</td>':'')+
-      '<td class="u"><select class="c" data-f="unit" aria-label="Line '+(i+1)+' unit">'+qeUnitOpts(qeMat(l)&&l.by==='kg'?qeKgU(l.unit):l.unit)+'</select></td>'+
+      '<td class="u"><select class="c" data-f="unit" aria-label="Line '+(i+1)+' unit">'+qeUnitOpts(qeMat(l)&&l.by==='kg'?qeKgU(l.unit):l.unit,q.type==='Project'&&qeLab(qeItem(l.code)))+'</select></td>'+
       (M?'<td class="ra"><input class="c n" data-f="rate" inputmode="decimal" value="'+esc(l.rate)+'" aria-label="Line '+(i+1)+' rate"></td>'+'<td class="am r" data-am>'+(a===null?'—':(qeOff(l)?'(':'')+tk(a)+(qeOff(l)?')':''))+'</td>':'')+
       '<td class="ac"><button type="button" class="mini" data-a="menu" title="More: optional, lump sum, copy, move" aria-label="More for line '+(i+1)+'">⋯</button> '+
         '<button type="button" class="mini del" data-a="del" title="Delete row" aria-label="Delete line '+(i+1)+'">🗑</button></td></tr>';
@@ -6446,8 +6446,11 @@ function qeUnits(){
   else u=base.slice();
   return u;
 }
-function qeUnitOpts(cur){ /* the unit is picked from the list (a unit not in it any more stays as it is) */
-  var u=qeUnits();cur=String(cur||'');if(u.indexOf(cur)<0)u=[cur].concat(u);
+/* B54: Project quotes also price workers (scaffolder, helper) and supervisors, per man-day or man-hour (the Manpower items, reused) */
+function qeLab(x){return !!x&&/^MP-(SCF|HLP|SUP)$/.test(x.code);}
+function qeLabRate(x,u){var m=QE.d&&QE.d.mp,r=m&&x&&x.rk==='day'?(u==='man-day'?m.day:u==='man-hour'?m.hour:null):null;return typeof r==='number'&&r>0?r:'';}
+function qeUnitOpts(cur,lab){ /* the unit is picked from the list (a unit not in it any more stays as it is) */
+  var u=qeUnits();cur=String(cur||'');if(lab){var f=['man-day','man-hour'].filter(function(x){return u.indexOf(x)>=0;});u=f.concat(u.filter(function(x){return f.indexOf(x)<0;}));}if(u.indexOf(cur)<0)u=[cur].concat(u);
   return u.map(function(x){return '<option value="'+esc(x)+'"'+(x===cur?' selected':'')+'>'+(x?esc(x):'— pick —')+'</option>';}).join('');
 }
 function qePicDraw(){ /* QP: the quote's picture (PNG / JPG, max 1 MB): uploaded at once, kept on the quote by Save */
@@ -6487,6 +6490,8 @@ function qeBindRows(){
       if(nb==='kg'){var bu=qeBaseUnit(l.unit);if(!bu||bu==='kg'||bu==='lot')bu=(x0&&x0.unit)||'pc';v0=bu+v0.slice(qeBaseUnit(v0).length);}}
     if(f==='unit'&&v0!==l.unit&&(l.basis==='lump'||(l.dim&&qeBaseUnit(v0)!==qeBaseUnit(l.unit)))){ /* any unit on any line: another unit ends lump sum / the measure (qty typed) */
       l.unit=v0;l.basis='unit';if(l.dim)l.size='';l.dim=null;QE.dirty=true;qeRedrawRows([i,'qty']);return;}
+    if(f==='unit'&&q.type==='Project'&&qeLab(qeItem(l.code))){var xl=qeItem(l.code),od2=qeLabRate(xl,l.unit);
+      if(l.rate===''||qeSame(l.rate,od2)){l.unit=v0;l.rate=qeLabRate(xl,v0);QE.dirty=true;qeRedrawRows([i,'unit']);return;}}
     l[f]=v0;QE.dirty=true;
     if(f==='unit'){qePaint(i);return;}
     if(f==='desc'){qeGrow(e.target);qeItemPick(e.target,i);}
@@ -6542,19 +6547,19 @@ function qeGoods(x){return x.cat!=='Manpower scope'&&x.cat!=='Subcontract scope'
 function qeMo(t,x){return t==='Rental'&&x.forHire?' / month':'';}
 function qeItemPick(inp,i){
   var q=QE.q,t=inp.value.trim().toLowerCase(),P=q.type==='Project';
-  var all=QE.d.items.filter(function(x){return qeMpT(q.type)?x.cat===(q.type==='Manpower'?'Manpower scope':'Subcontract scope'):qeGoods(x);});
+  var all=QE.d.items.filter(function(x){return qeMpT(q.type)?x.cat===(q.type==='Manpower'?'Manpower scope':'Subcontract scope'):qeGoods(x)||(P&&qeLab(x));});
   var fams=[];all.forEach(function(x){if(fams.indexOf(x.cat)<0)fams.push(x.cat);});
-  var rank=function(f){return f==='Project scope'?(P?0:3):f==='Service'?(P?1:2):1.5;};fams.sort(function(a,b){return rank(a)-rank(b);});
+  var rank=function(f){return f==='Project scope'?(P?0:3):P&&f==='Manpower scope'?0.5:f==='Service'?(P?1:2):1.5;};fams.sort(function(a,b){return rank(a)-rank(b);});
   if(QE.fam&&fams.indexOf(QE.fam)<0)QE.fam='';
   var words=t.split(/\s+/).filter(Boolean);
-  var hits=all.filter(function(x){if(QE.fam&&x.cat!==QE.fam)return false;var hay=(x.code+' '+x.name+' '+x.size).toLowerCase();return words.every(function(w){return hay.indexOf(w)>=0;})||(words.length>0&&hay.replace(/\s/g,'').indexOf(words.join(''))>=0);});
+  var hits=all.filter(function(x){if(QE.fam&&x.cat!==QE.fam)return false;var hay=(x.code+' '+x.name+' '+x.size+(P&&qeLab(x)&&x.code!=='MP-SUP'?' worker':'')).toLowerCase();return words.every(function(w){return hay.indexOf(w)>=0;})||(words.length>0&&hay.replace(/\s/g,'').indexOf(words.join(''))>=0);});
   hits.sort(function(a,b){return fams.indexOf(a.cat)-fams.indexOf(b.cat);});
   var add=itCan()&&t&&!all.some(function(x){return qeNm(x.name)===qeNm(t);});
   if(t&&!hits.length&&!add&&!itCan()){qePickClose();return;}
   var M=QE.d.money===true,W=qeMatT(),cnt={};
   if(W){all.forEach(function(x){if(!qeTower(x)){var k=qeNm(x.name);cnt[k]=(cnt[k]||0)+1;}});var seen={};hits=hits.filter(function(x){if(qeTower(x))return true;var k=qeNm(x.name);if(seen[k])return false;seen[k]=1;return true;});}
-  var ops=hits.slice(0,500).map(function(x){var n=W&&!qeTower(x)?cnt[qeNm(x.name)]||1:1;if(n>1)return {g:x.cat,v:x.code,html:'<b>'+esc(x.name)+'</b><small>'+n+' specifications · pick one next</small>'};var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;
-    return {g:x.cat,v:x.code,html:(M&&r!=null?'<span class="pr">Tk '+tk(r)+(q.type==='Rental'?' / mo':qeMpT(q.type)?' / '+esc(x.unit):'')+'</span>':'')+'<b>'+esc(x.name)+'</b><small>'+esc(x.code)+(x.size?' · '+esc(x.size):'')+' · '+esc(x.unit)+(x.isSet?' · set':'')+'</small>'};});
+  var ops=hits.slice(0,500).map(function(x){var n=W&&!qeTower(x)?cnt[qeNm(x.name)]||1:1;if(n>1)return {g:x.cat,v:x.code,html:'<b>'+esc(x.name)+'</b><small>'+n+' specifications · pick one next</small>'};var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)||qeLab(x)?qeMpRate(x):null;
+    return {g:x.cat,v:x.code,html:(M&&r!=null?'<span class="pr">Tk '+tk(r)+(q.type==='Rental'?' / mo':qeMpT(q.type)||qeLab(x)?' / '+esc(x.unit):'')+'</span>':'')+'<b>'+esc(x.name)+'</b><small>'+esc(x.code)+(x.size?' · '+esc(x.size):'')+' · '+esc(x.unit)+(x.isSet?' · set':'')+'</small>'};});
   var head='<div class="fam">'+['All'].concat(fams).map(function(f){var v=f==='All'?'':f;return '<button type="button" data-fam="'+esc(v)+'"'+(QE.fam===v?' class="on"':'')+'>'+esc(f)+'</button>';}).join('')+'</div>';
   if(add||(itCan()&&!t))ops.push({v:'+',html:'<b>+ Add'+(t?' “'+esc(inp.value.trim())+'”':'')+'</b><small>a new item, saved to inventory</small>'});
   var p=qePickOpen(inp,ops,function(code){if(code==='+'){itNew({name:t?inp.value.trim():'',use:q.type==='Rental'?'hire':q.type==='Sale'?'sale':'',cat:q.type==='Manpower'?'Manpower scope':q.type==='Subcontract'?'Subcontract scope':q.type==='Project'?'Project scope':QE.fam||''},function(it){qeAdded(it);qeUseItem(i,it.code);});return;}var x=qeItem(code),many=W&&x&&!qeTower(x)&&cnt[qeNm(x.name)]>1;qeUseItem(i,code);if(many){var l=q.lines[i];l.size='';l.kg='';l.rate='';qeRedrawRows([i,'size']);}},head);
@@ -6565,7 +6570,7 @@ function qeUseItem(i,code){
   if(l.dim&&x.cat!=='Project scope'){l.dim=null;if(l.basis!=='lump')l.qty='';}
   var gn=qeGenName(x);l.code=x.code;l.desc=gn;delete l.add;if(!l.dim)l.size=qeTower(x)?qeTwSize(x):(gn!==x.name?'':(x.size||''));
   if(l.basis!=='lump')l.unit=q.type==='Rental'?x.unit+qeMo(q.type,x):q.type==='Project'&&x.cat==='Project scope'?'m² / month':x.unit;
-  var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)?qeMpRate(x):null;l.rate=r!=null?r:'';
+  var r=q.type==='Rental'?x.hire:q.type==='Sale'?x.sale:qeMpT(q.type)||(q.type==='Project'&&qeLab(x))?qeMpRate(x):null;l.rate=r!=null?r:'';
   l.kg=qeMatT()&&x.kg!=null?x.kg:'';l.by='pc';if(qeMatT()&&!l.dim&&!qeTower(x))l.size=qeFmt(x,l.size);if(qeMatT()&&l.rate===''&&qeDef(x,'kg')!==''){l.by='kg';l.rate=qeDef(x,'kg');}
   QE.dirty=true;qeRedrawRows([i,q.type==='Project'&&x.cat==='Project scope'?'rate':'qty']);
 }
